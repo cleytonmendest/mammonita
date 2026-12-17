@@ -1,0 +1,216 @@
+# Spec: app de controle de gastos pessoal
+
+Documento de decisões. Tudo aqui foi discutido e aprovado pelo dono do projeto. O que ainda não foi decidido está na seção "Em aberto" e não deve ser decidido sem perguntar.
+
+## Objetivo
+
+Centralizar os gastos e entradas de todas as contas e cartões num app (web e celular), alimentado principalmente pelas notificações financeiras do celular Android, com um servidor MCP para que o Claude (assinatura do dono) audite os lançamentos e ajude em análises e planejamento financeiro.
+
+Não é produto. Não será vendido nem lançado.
+
+## Fora de escopo
+
+- Pagamento parcial de fatura. A fatura é sempre paga inteira.
+- IA para outros usuários. O MCP e as análises com IA são só do dono.
+- Uso de API paga de IA. A IA usada é a assinatura do Claude do dono, via MCP.
+
+## Usuários
+
+- Inicialmente, só o dono.
+- No futuro, talvez familiares, cada um vendo apenas os próprios dados e sem acesso à IA.
+- Por isso, todo registro tem dono desde o primeiro dia, com permissões por usuário no banco.
+
+## Glossário
+
+- **Instituição:** banco ou emissor (Itaú, Nubank, iFood Benefícios...). Cadastrável pelo usuário.
+- **App de origem:** pacote Android que gera notificações (app de um banco ou Google Wallet). Cadastrável e ligado a uma instituição, exceto o Google Wallet, que serve vários cartões.
+- **Conta:** onde o dinheiro está ou por onde passa. Tipos: corrente, cartão de crédito, benefício, dinheiro.
+- **Conta principal:** a conta centralizadora escolhida pelo usuário (hoje, Nubank).
+- **Despesa:** o que foi gasto ou o que se deve. Alimenta o orçamento.
+- **Movimento:** dinheiro entrando ou saindo de uma conta. Alimenta o fluxo de caixa. Tipos: saída, entrada, transferência, estorno e ajuste.
+- **Fatura:** agrupamento das despesas de crédito de um cartão. O mês de referência é o mês do vencimento.
+- **Parcelamento:** compra parcelada. Gera uma despesa por parcela.
+- **Conta fixa:** compromisso recorrente, de saída (aluguel, escola) ou de entrada (salário, benefícios).
+- **Notificação:** texto recebido do celular. Passa pela caixa de entrada antes de virar qualquer coisa.
+- **Final do cartão:** os 4 últimos dígitos de um cartão (físico, virtual ou adicional). Nunca o número completo.
+- **Dispositivo:** celular pareado que envia as notificações.
+- **Histórico:** registro de toda escrita no banco, com o antes, o depois, quem fez e o motivo.
+
+## Regras de negócio
+
+### Despesa, fatura e movimento
+
+1. Despesa e movimento são coisas separadas. Uma despesa no débito tem um movimento. Uma despesa no crédito não tem movimento próprio: o dinheiro só sai quando a fatura é paga.
+2. Formas de pagamento de uma despesa: débito, Pix, boleto, crédito, benefício, dinheiro ou nenhuma.
+3. Uma despesa pode ser livre (forma "nenhuma") e receber a forma de pagamento depois. A despesa livre sempre abate da conta principal, porque quase sempre é uma compra no débito que não foi lançada: nasce `paga`, com movimento saindo da conta principal do momento.
+4. Estados de uma despesa:
+   - `prevista`: gerada por conta fixa, ainda não aconteceu
+   - `a_pagar`: valor conhecido, ainda não paga
+   - `na_fatura`: feita no crédito, a fatura ainda não foi paga
+   - `paga`
+5. Débito, Pix, benefício e dinheiro: a despesa já nasce `paga`, com o movimento correspondente. No dinheiro, o movimento sai da conta do tipo `dinheiro`.
+   - Boleto: nasce `a_pagar` e passa a `paga` quando é pago, com o movimento da conta que pagou. Se a notificação já disser que o boleto foi pago, nasce `paga`.
+   - Saque no caixa eletrônico é transferência da corrente para a conta do tipo `dinheiro` (regra 23).
+6. Crédito: a despesa entra na fatura do cartão conforme a data de fechamento e fica `na_fatura`. Quando a fatura é paga, todas as despesas dela passam para `paga`.
+   - Compra feita antes da data de fechamento entra na fatura que fecha nessa data. A partir dela, inclusive no próprio dia, vai para a próxima. Vale para compra à vista e para a parcela 1.
+   - Vale a data real de cada fatura, porque o banco muda o fechamento em feriado e fim de semana. Se o banco fizer diferente, a despesa pode ser movida de fatura, e a mudança fica registrada.
+7. O pagamento da fatura é um movimento, nunca uma despesa nova. Isso evita contar a mesma compra duas vezes.
+8. Estados da fatura: `aberta`, `fechada`, `paga`. Não existe pagamento parcial. Fatura paga pode ser editada, para corrigir lançamento errado, e o pagamento dela acompanha o novo total.
+
+### Conta principal
+
+9. O usuário marca uma conta como principal.
+10. Por padrão, faturas e contas fixas são pagas pela conta principal.
+11. Cada cartão e cada conta fixa pode apontar para outra conta pagadora. O padrão continua sendo a principal.
+12. Se a conta principal mudar, tudo que segue o padrão passa a usar a nova.
+
+### Duas visões do mesmo dinheiro
+
+13. **Orçamento** (por categoria): usa a data da compra da despesa. Exceção: no crédito, à vista ou parcelado, a despesa conta no mês de vencimento da fatura, que é quando ela é paga. A data da compra continua guardada.
+   - Ex.: cartão que fecha dia 25 e vence dia 5. Compra em 20/12 entra na fatura que vence em 05/01 e conta em janeiro. Compra em 28/12 entra na fatura que vence em 05/02 e conta em fevereiro.
+   - O mês da fatura é o do vencimento previsto pelo dia do cartão. Se o banco adiar o vencimento para o mês seguinte, a fatura continua no mês original.
+14. **Fluxo de caixa**: usa a data do movimento, ou seja, quando o dinheiro sai ou entra de fato.
+
+### Parcelado
+
+15. Cada parcela é uma despesa na fatura em que cai e conta no orçamento do mês de vencimento dessa fatura (regra 13).
+16. O valor total fica guardado no parcelamento, para análises (ex.: "quanto decidi gastar em compras parceladas este ano").
+
+### Contas fixas
+
+17. Uma conta fixa de saída gera, todo mês, uma despesa `prevista`.
+18. Uma conta fixa de entrada gera, todo mês, uma entrada prevista.
+19. Quando o lançamento real chega, ele é casado com o previsto: a própria prevista vira o lançamento real.
+20. Se o lançamento real não chegar até a data de vencimento, isso vira alerta.
+
+### Entradas
+
+21. Entradas são movimentos do tipo `entrada`, com categorias próprias, separadas das categorias de gasto (ex.: salário, benefícios, freela, reembolso, rendimentos).
+
+### Estorno
+
+22. Estorno abate a despesa original e, se ela foi no crédito, a fatura. Estorno não conta como entrada.
+   - O estorno é uma despesa própria, negativa e ligada à original. Isso permite estorno parcial e preserva o histórico.
+   - No crédito, o estorno segue o banco: entra na fatura aberta na data do estorno, mesmo que a fatura da compra já tenha sido paga. No orçamento, conta pelo mês de vencimento dessa fatura.
+   - No débito ou Pix, o dinheiro volta para a conta num movimento do tipo `estorno`, que entra no fluxo de caixa mas não conta como entrada.
+
+### Transferências
+
+23. Transferência entre contas do próprio usuário é um único movimento do tipo `transferencia`, com conta de origem e de destino. Não conta como gasto nem como entrada.
+24. Se um valor sai de uma conta do usuário e entra em outra conta dele no mesmo dia, a auditoria marca como transferência.
+
+### Benefícios (iFood Benefícios)
+
+25. Benefícios são tratados como dinheiro real: limitado, mas dinheiro.
+26. Cada saldo de benefício (alimentação, auxílio home office etc.) é uma conta própria do tipo `beneficio`, porque o dinheiro de um não serve para o outro.
+27. O usuário sempre usa o benefício antes do dinheiro da conta. O planejamento deve considerar isso: um gasto compatível sai primeiro do saldo do benefício.
+
+### Cadastros
+
+28. Instituições, contas, cartões, apps de origem e categorias são cadastráveis pelo usuário. Banco ou cartão novo é só um cadastro, nunca uma mudança de código.
+
+### Saldo e ajuste
+
+29. O saldo de uma conta é a soma dos movimentos realizados. Não é guardado à parte.
+30. O saldo inicial é informado no cadastro da conta e entra como movimento do tipo `ajuste`.
+31. Ajuste de saldo é um movimento do tipo `ajuste`, com motivo obrigatório. Corrige o saldo sem contar como gasto nem como entrada.
+
+### Finais de cartão
+
+32. Cada cartão guarda seus finais (4 dígitos, nunca o número completo): físico, virtual e adicional. Todos caem no mesmo cartão. Os finais servem para reconhecer o cartão na notificação e para cruzar duplicatas com o app de origem.
+33. O que separa débito de crédito é a forma de pagamento. Compra no débito com o final de um cartão sai da conta corrente do mesmo banco.
+
+### Histórico
+
+34. Toda escrita no banco, de qualquer autor (`regra`, `ia` ou `voce`), fica no histórico com o antes, o depois, o motivo e quando. Desfazer reaplica o "antes" e também fica registrado.
+35. O autor vem da autenticação, nunca de um parâmetro. Escrita da IA sem motivo é recusada.
+
+## Pipeline de notificações
+
+O problema principal que o projeto resolve: apps de finanças que leem notificações e lançam como gasto coisas que não são gasto (ex.: oferta de empréstimo de R$ 30.000 vira gasto de R$ 30.000).
+
+1. **Notificação nunca vira despesa direto.** Toda notificação entra numa caixa de entrada, e o texto original é sempre guardado, inclusive o das descartadas.
+2. **Filtro 1, regras fixas, na hora.** São descartadas automaticamente: oferta ou empréstimo pré-aprovado, aviso de limite, fatura fechada ou disponível, compra recusada ou bloqueada, agendamento futuro, propaganda. O descarte registra o motivo e pode ser desfeito.
+3. **Filtro 2, casos claros.** Ex.: compra aprovada num cartão cadastrado. Entra nas somas com marcação "não auditada".
+4. **Filtro 3, dúvida.** Qualquer coisa que não seja claramente transação nem claramente descarte fica fora das somas até ser decidida.
+5. **Débito ou crédito.** Deve ser identificado pela notificação do banco sempre que possível. Se não der, vai para dúvida.
+6. **Duplicatas.** O Google Wallet e o app do banco notificam a mesma compra. As duas notificações ficam ligadas à mesma despesa: a do banco prevalece, porque costuma dizer se foi débito ou crédito, e a outra fica marcada como duplicata (não é apagada). O critério é mesmo valor, mesmo cartão e poucos minutos de diferença. Duas compras reais iguais em poucos minutos não são decididas pela regra: vão para auditoria.
+   - O cruzamento usa os finais do cartão (regra 32) e o app de origem de cada notificação. Ex.: Itaú e Google Wallet notificam R$ 30 no mesmo cartão no mesmo momento.
+   - Reenvio da mesma notificação (falta de internet, notificação atualizada) não é duplicata: não cria linha nova, por causa da chave de idempotência gerada no celular.
+7. **Auditoria pela IA.** O Claude, via MCP, audita tudo que está "não auditada" e "dúvida": aprova, descarta, corrige ou marca como duplicata/transferência. Toda decisão registra quem decidiu (`regra`, `ia` ou `voce`) e o motivo, e é reversível.
+8. **Quando a auditoria acontece.** Não é em tempo real, porque não há API. Acontece sob demanda, quando o usuário pede numa conversa, ou numa tarefa agendada no Claude (ex.: toda noite).
+9. **Bancos do usuário hoje** (dados iniciais, cadastráveis):
+   - Itaú, com o cartão Latam Pass
+   - Nubank, conta principal e cartão Nubank
+   - Santander, onde cai o salário, sem cartão de crédito
+   - Inter, conta e cartão Inter
+   - iFood Benefícios: auxílio home office, auxílio alimentação etc.
+   - Google Wallet também notifica compras
+10. **Captura no Android.** App nativo (`NotificationListenerService`), no mesmo repositório, na pasta `android/`. Ele:
+   - captura só os apps de origem ativos, cuja lista baixa do servidor, então banco novo é só um cadastro;
+   - guarda no celular antes de enviar e reenvia quando a internet volta, com a hora original da notificação;
+   - guarda o texto completo e todos os campos que o Android entrega;
+   - manda um sinal de vida periódico, e silêncio prolongado vira alerta;
+   - é instalado via ADB e precisa ficar fora da economia de bateria (o celular do dono é um Samsung S25+).
+
+## MCP
+
+- Só do dono. Os dados são financeiros, então o acesso precisa de autenticação forte.
+- Autenticação pelo servidor OAuth 2.1 do Supabase, com um único cliente cadastrado para o Claude (registro dinâmico desligado). A tela de consentimento fica no app e só autoriza quem tem `acesso_ia`, com MFA verificado. O mesmo RLS do app vale para a IA.
+- O conector fica autorizado até ser revogado no app, para a auditoria agendada funcionar sem o dono presente.
+- Capacidades desejadas:
+  - consultas ("quanto gastei com X")
+  - auditoria da caixa de entrada
+  - avisar gasto fora do normal
+  - planejamento com metas (reserva, quitar dívida, juntar para uma compra)
+  - sugerir onde cortar
+  - projeção do mês e dos próximos meses, considerando contas fixas e parcelas futuras
+- Toda escrita feita pela IA é reversível e registrada.
+
+## App (PWA, web e celular)
+
+- Painel de leitura: orçamento, fluxo de caixa, faturas, previstos e caixa de entrada de notificações.
+- Lançar e editar despesas, entradas, contas fixas e parcelamentos.
+- Instalável no Android. Sem internet, mostra o último estado salvo, só para leitura.
+- Cadastro só por convite. MFA (app autenticador) obrigatório para o dono.
+
+## Stack
+
+- Next.js (PWA) na Vercel, com o servidor MCP como rota do mesmo app (`/api/mcp`).
+- Supabase: Postgres, Auth, RLS e `pg_cron`. Regiões em São Paulo (Supabase `sa-east-1`, Vercel `gru1`).
+- Tarefas agendadas (previstas do mês, fechamento de fatura, alertas) rodam no `pg_cron`, não no cron da Vercel.
+- Regras que mudam estado são funções no Postgres, chamadas por todas as portas de entrada (app, MCP, webhook do celular e rotinas). O parser de notificações fica em TypeScript.
+- O webhook do celular é autenticado por token por dispositivo, guardado só como hash e revogável.
+- Repositório único: Next.js na raiz, `supabase/`, `android/` e `docs/`.
+- Supabase no plano gratuito para testar a ideia.
+
+## Modelo de dados (entidades)
+
+Todas as tabelas têm dono (usuário) e permissões por usuário. O schema completo e comentado está em `supabase/migrations/`.
+
+| Entidade | Campos principais |
+|---|---|
+| usuario | nome, conta_principal, acesso_ia |
+| instituicao | nome |
+| app_origem | pacote_android, nome, instituicao (opcional), ativo |
+| conta | instituicao, nome, tipo (corrente, cartao, beneficio, dinheiro), dia_fechamento, dia_vencimento, conta_pagadora (vazio = principal), arquivada |
+| cartao_final | conta, final (4 dígitos), descricao |
+| categoria | nome, tipo (gasto, entrada), orcamento_mensal |
+| despesa | valor, data_compra, categoria, descricao, estabelecimento, forma, conta, status, fatura, parcelamento, numero_parcela, conta_fixa, mes_conta_fixa, estorno_de |
+| fatura | cartao, mes_referencia (mês do vencimento), data_fechamento, vencimento, status |
+| movimento | conta, valor, data, tipo (saida, entrada, transferencia, estorno, ajuste), conta_destino, categoria (para entradas), fatura (se for pagamento de fatura), despesa (despesa fora do crédito, ou o estorno dela), conta_fixa, mes_conta_fixa, status (prevista, realizada), motivo (obrigatório no ajuste) |
+| parcelamento | valor_total, num_parcelas, data_compra, cartao, descricao, estabelecimento |
+| conta_fixa | nome, valor_estimado, dia_vencimento, direcao (saida, entrada), categoria, forma, conta (vazio = principal), ativa |
+| notificacao | dispositivo, app_origem, pacote_android, texto_original, dados_brutos, recebida_em, chave_idempotencia, extraido, classificacao (transacao, informativo, duvida), status (nova, aprovada, descartada, duplicata), decidido_por (regra, ia, voce), motivo, decidido_em, despesa ou movimento gerado, duplicata_de |
+| meta | nome, valor_alvo, prazo, descricao |
+| dispositivo | nome, token_hash, ultimo_contato_em, revogado_em |
+| historico | tabela, registro, operacao, antes, depois, autor (regra, ia, voce), motivo, cliente_oauth, desfaz |
+
+## Em aberto (não decidir sem perguntar)
+
+- **Notificações reais para calibrar o filtro 1.** O usuário vai fornecer textos reais, principalmente os que geraram lançamento falso em outros apps. As regras do parser devem ser testadas contra esses textos.
+- **Open Finance (Meu Pluggy, gratuito, até 5 conexões).** Foi citado como possível fonte de confirmação dos lançamentos. Não foi decidido se entra nem quando.
+- **Critério de "gasto fora do normal".** Ainda não definido.
+- **Intervalo do sinal de vida da captura.** Quanto tempo sem notícia do celular vira alerta.
+- **Criação das parcelas.** Se todas as parcelas são lançadas na compra, já nas faturas futuras, ou uma a uma quando cada fatura abre.
+- **Backup.** O plano gratuito do Supabase não tem backup automático. Decidir entre plano pago e exportação agendada antes de depender dos dados.
