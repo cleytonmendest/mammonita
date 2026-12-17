@@ -172,7 +172,8 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
 - Painel de leitura: orçamento, fluxo de caixa, faturas, previstos e caixa de entrada de notificações.
 - Lançar e editar despesas, entradas, contas fixas e parcelamentos.
 - Instalável no Android. Sem internet, mostra o último estado salvo, só para leitura.
-- Cadastro só por convite. MFA (app autenticador) obrigatório para o dono.
+- Cadastro só por convite. Login por e-mail e senha, seguido do código do app autenticador (MFA), obrigatório para todos.
+- Sem MFA verificado, o banco não entrega nem grava dado nenhum, nem para o app nem para o token OAuth do Claude.
 
 ## Stack
 

@@ -6,12 +6,13 @@ create extension if not exists pgtap with schema extensions;
 select plan(47);
 
 -- "Loga" como um usuário: os mesmos claims que o Supabase põe no JWT. Com
--- cliente, simula o token que o Claude recebe do servidor OAuth.
-create function pg_temp.entrar(sub text, cliente text default null) returns void
+-- cliente, simula o token que o Claude recebe do servidor OAuth. Por padrão a
+-- sessão já passou pelo MFA (aal2); os casos sem MFA estão em mfa.test.sql.
+create function pg_temp.entrar(sub text, cliente text default null, aal text default 'aal2') returns void
 language plpgsql as $$
 begin
   perform set_config('request.jwt.claims',
-    (jsonb_build_object('sub', sub, 'role', 'authenticated')
+    (jsonb_build_object('sub', sub, 'role', 'authenticated', 'aal', aal)
      || case when cliente is null then '{}'::jsonb
              else jsonb_build_object('client_id', cliente) end)::text,
     true);
@@ -171,7 +172,9 @@ select is(
 -- Conferência final, como administrador ----------------------------------------
 reset role;
 
-select is((select count(*) from public.historico where tabela = 'usuario' and operacao = 'INSERT' and autor = 'regra'),
+-- Só os dois perfis deste teste: o banco local pode ter usuários de outros testes.
+select is((select count(*) from public.historico where tabela = 'usuario' and operacao = 'INSERT' and autor = 'regra'
+             and registro_id in ('aaaaaaaa-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000002')),
   2::bigint, 'perfis criados no cadastro ficam como regra');
 select ok((select count(*) from public.historico where autor = 'voce') > 10, 'escritas do dono pelo app ficam como voce');
 select is((select count(*) from public.instituicao where nome in ('Invasão', 'Banco do familiar')),
