@@ -103,6 +103,7 @@ Não é produto. Não será vendido nem lançado.
 
 25. Benefícios são tratados como dinheiro real: limitado, mas dinheiro.
 26. Cada saldo de benefício (alimentação, auxílio home office etc.) é uma conta própria do tipo `beneficio`, porque o dinheiro de um não serve para o outro.
+   - A notificação do iFood não diz de qual saldo saiu a compra, e o cartão tem o mesmo final para todos. Se a instituição tem mais de uma conta de benefício, a compra vai para dúvida, já com valor e estabelecimento lidos, e a auditoria escolhe o saldo. Com uma conta só, a compra entra direto nela.
 27. O usuário sempre usa o benefício antes do dinheiro da conta. O planejamento deve considerar isso: um gasto compatível sai primeiro do saldo do benefício.
 
 ### Cadastros
@@ -132,10 +133,12 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
 1. **Notificação nunca vira despesa direto.** Toda notificação entra numa caixa de entrada, e o texto original é sempre guardado, inclusive o das descartadas.
 2. **Filtro 1, regras fixas, na hora.** São descartadas automaticamente: oferta ou empréstimo pré-aprovado, aviso de limite, fatura fechada ou disponível, compra recusada ou bloqueada, agendamento futuro, propaganda. O descarte registra o motivo e pode ser desfeito.
 3. **Filtro 2, casos claros.** Ex.: compra aprovada num cartão cadastrado. Entra nas somas com marcação "não auditada".
+   - Por ora, só compras com cartão (crédito, débito e benefício) com uma única conta possível. Pix, boleto, transferência, entrada e estorno vão para a dúvida com o que foi lido, e a auditoria decide.
 4. **Filtro 3, dúvida.** Qualquer coisa que não seja claramente transação nem claramente descarte fica fora das somas até ser decidida.
 5. **Débito ou crédito.** Deve ser identificado pela notificação do banco sempre que possível. Se não der, vai para dúvida.
-6. **Duplicatas.** O Google Wallet e o app do banco notificam a mesma compra. As duas notificações ficam ligadas à mesma despesa: a do banco prevalece, porque costuma dizer se foi débito ou crédito, e a outra fica marcada como duplicata (não é apagada). O critério é mesmo valor, mesmo cartão e poucos minutos de diferença. Duas compras reais iguais em poucos minutos não são decididas pela regra: vão para auditoria.
-   - O cruzamento usa os finais do cartão (regra 32) e o app de origem de cada notificação. Ex.: Itaú e Google Wallet notificam R$ 30 no mesmo cartão no mesmo momento.
+6. **Duplicatas.** O Google Wallet e o app do banco notificam a mesma compra. As duas notificações ficam ligadas à mesma despesa: a do banco prevalece, porque costuma dizer se foi débito ou crédito, e a outra fica marcada como duplicata (não é apagada). O critério é mesmo valor, mesmo cartão e até 10 minutos de diferença, em qualquer ordem de chegada. Duas compras reais iguais em poucos minutos não são decididas pela regra: vão para auditoria.
+   - O cruzamento usa os finais do cartão (regra 32) e o app de origem de cada notificação. Ex.: Itaú e Google Wallet notificam R$ 30 no mesmo cartão no mesmo momento. Quando o banco não manda o final, como o iFood, vale a instituição do app de origem.
+   - O Google Wallet sozinho não diz se foi débito ou crédito: sem a notificação do banco, vai para dúvida.
    - Reenvio da mesma notificação (falta de internet) não é duplicata: não cria linha nova, por causa da chave de idempotência gerada no celular. Notificação atualizada com o mesmo texto também não cria linha nova; com texto diferente, vira linha nova, porque o banco pode reusar a mesma notificação para outra compra.
 7. **Auditoria pela IA.** O Claude, via MCP, audita tudo que está "não auditada" e "dúvida": aprova, descarta, corrige ou marca como duplicata/transferência. Toda decisão registra quem decidiu (`regra`, `ia` ou `voce`) e o motivo, e é reversível.
 8. **Quando a auditoria acontece.** Não é em tempo real, porque não há API. Acontece sob demanda, quando o usuário pede numa conversa, ou numa tarefa agendada no Claude (ex.: toda noite).
@@ -154,6 +157,7 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
    - guarda o texto completo e todos os campos que o Android entrega;
    - manda um sinal de vida periódico, e silêncio prolongado vira alerta;
    - é instalado via ADB e precisa ficar fora da economia de bateria (o celular do dono é um Samsung S25+).
+11. **Testes do parser.** Todo texto real de notificação vira caso de teste. Como o repositório é público, o texto entra com a redação do banco, mas com valor, estabelecimento, finais e nomes trocados.
 
 ## MCP
 
@@ -182,7 +186,7 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
 - Next.js (PWA) na Vercel, com o servidor MCP como rota do mesmo app (`/api/mcp`).
 - Supabase: Postgres, Auth, RLS e `pg_cron`. Regiões em São Paulo (Supabase `sa-east-1`, Vercel `gru1`).
 - Tarefas agendadas (previstas do mês, fechamento de fatura, alertas) rodam no `pg_cron`, não no cron da Vercel.
-- Regras que mudam estado são funções no Postgres, chamadas por todas as portas de entrada (app, MCP, webhook do celular e rotinas). O parser de notificações fica em TypeScript.
+- Regras que mudam estado são funções no Postgres, chamadas por todas as portas de entrada (app, MCP, webhook do celular e rotinas). O parser de notificações fica em TypeScript, numa rota da Vercel que só lê o texto e não acessa o banco: o `pg_cron` manda as notificações ainda não lidas para ela pelo `pg_net`, com um segredo, e aplica a leitura com funções no Postgres.
 - O webhook do celular é autenticado por token por dispositivo, guardado só como hash e revogável. São funções no Postgres, chamadas pela API do Supabase com a chave pública do projeto; a função confere o token antes de qualquer coisa.
 - Repositório único: Next.js na raiz, `supabase/`, `android/` e `docs/`.
 - Supabase no plano gratuito, sem backup, enquanto o app é teste. Se der certo, passa para o plano pago com o backup ligado.
@@ -215,4 +219,4 @@ Todas as tabelas têm dono (usuário) e permissões por usuário. O schema compl
 - **Open Finance (Meu Pluggy, gratuito, até 5 conexões).** Foi citado como possível fonte de confirmação dos lançamentos. Não foi decidido se entra nem quando.
 - **Critério de "gasto fora do normal".** Ainda não definido.
 - **Intervalo do sinal de vida da captura.** Quanto tempo sem notícia do celular vira alerta.
-- **Criação das parcelas.** Se todas as parcelas são lançadas na compra, já nas faturas futuras, ou uma a uma quando cada fatura abre.
+- **Criação das parcelas.** Se todas as parcelas são lançadas na compra, já nas faturas futuras, ou uma a uma quando cada fatura abre. Enquanto não for decidido, compra parcelada lida numa notificação vai para dúvida.

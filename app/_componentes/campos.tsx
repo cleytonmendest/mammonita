@@ -1,4 +1,7 @@
-import type { InputHTMLAttributes } from "react";
+import type { InputHTMLAttributes, SelectHTMLAttributes } from "react";
+
+const estiloDoCampo =
+  "rounded-md border border-zinc-300 bg-white px-3 py-2 text-base outline-none focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/20 dark:border-zinc-700 dark:bg-zinc-900 dark:focus:border-zinc-100";
 
 export function Campo({
   rotulo,
@@ -14,8 +17,28 @@ export function Campo({
       <input
         id={id}
         {...props}
-        className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-base outline-none focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/20 dark:border-zinc-700 dark:bg-zinc-900 dark:focus:border-zinc-100"
+        className={estiloDoCampo}
       />
+      {dica && <p className="text-xs text-zinc-500">{dica}</p>}
+    </div>
+  );
+}
+
+export function Selecao({
+  rotulo,
+  dica,
+  children,
+  ...props
+}: SelectHTMLAttributes<HTMLSelectElement> & { rotulo: string; dica?: string }) {
+  const id = props.id ?? props.name;
+  return (
+    <div className="flex flex-col gap-1">
+      <label htmlFor={id} className="text-sm font-medium">
+        {rotulo}
+      </label>
+      <select id={id} {...props} className={estiloDoCampo}>
+        {children}
+      </select>
       {dica && <p className="text-xs text-zinc-500">{dica}</p>}
     </div>
   );

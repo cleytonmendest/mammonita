@@ -1,0 +1,44 @@
+import { describe, expect, it } from "vitest";
+import { lerDia, lerValor } from "./valor";
+
+describe("lerValor", () => {
+  it("lê o formato brasileiro, com milhar e centavos", () => {
+    expect(lerValor("1.234,56")).toBe(1234.56);
+    expect(lerValor("1.234.567,8")).toBe(1234567.8);
+    expect(lerValor("10,5")).toBe(10.5);
+  });
+
+  it("aceita R$, espaços e valor negativo", () => {
+    expect(lerValor("R$ 1.500,00")).toBe(1500);
+    expect(lerValor(" -50 ")).toBe(-50);
+    expect(lerValor("R$ -10,90")).toBe(-10.9);
+  });
+
+  it("sem vírgula, ponto a cada três dígitos é milhar", () => {
+    expect(lerValor("1.234")).toBe(1234);
+    expect(lerValor("12.50")).toBe(12.5);
+    expect(lerValor("0")).toBe(0);
+  });
+
+  it("recusa o que não é valor em reais", () => {
+    expect(lerValor("")).toBeNull();
+    expect(lerValor("abc")).toBeNull();
+    expect(lerValor("1,234")).toBeNull();
+    expect(lerValor("1,2,3")).toBeNull();
+    expect(lerValor("10,")).toBeNull();
+  });
+});
+
+describe("lerDia", () => {
+  it("aceita de 1 a 31", () => {
+    expect(lerDia("1")).toBe(1);
+    expect(lerDia("31")).toBe(31);
+  });
+
+  it("recusa vazio, zero, 32 e fração", () => {
+    expect(lerDia("")).toBeNull();
+    expect(lerDia("0")).toBeNull();
+    expect(lerDia("32")).toBeNull();
+    expect(lerDia("5.5")).toBeNull();
+  });
+});
