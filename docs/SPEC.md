@@ -147,6 +147,7 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
    - iFood Benefícios: auxílio home office, auxílio alimentação etc.
    - Google Wallet também notifica compras
 10. **Captura no Android.** App nativo (`NotificationListenerService`), no mesmo repositório, na pasta `android/`. Ele:
+   - é pareado pela tela Celular do app web: o link abre o app Android já configurado, e o token aparece só nessa hora;
    - captura só os apps de origem ativos, cuja lista baixa do servidor, então banco novo é só um cadastro;
    - guarda no celular antes de enviar e reenvia quando a internet volta, com a hora original da notificação;
    - guarda o texto completo e todos os campos que o Android entrega;

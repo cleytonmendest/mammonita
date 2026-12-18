@@ -20,6 +20,9 @@ async function Saudacao() {
   return (
     <>
       <p>Olá, {data?.nome ?? "você"}. O app ainda está em construção.</p>
+      <Link href="/celular" className="text-sm underline">
+        Celular
+      </Link>
       <Link href="/mfa/cadastrar" className="text-sm underline">
         Cadastrar outro autenticador
       </Link>
