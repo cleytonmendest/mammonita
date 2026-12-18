@@ -13,10 +13,10 @@ select is(
          order by 1),
   array['acertar_pagamento', 'conta_com_saldo', 'corrigir_datas_fatura', 'criar_conta', 'desfazer_pagamento',
         'dispensar_prevista', 'excluir_conta_fixa', 'excluir_despesa', 'excluir_movimento', 'excluir_parcelamento',
-        'fatura_da_compra', 'fatura_do_mes', 'fechar_fatura', 'gerar_prevista', 'hash_do_token', 'hoje',
-        'mover_despesa', 'pagar_fatura', 'parear_celular', 'pode_acessar', 'revogar_celular', 'salvar_conta_fixa',
-        'salvar_despesa', 'salvar_estorno', 'salvar_movimento', 'salvar_parcela', 'salvar_parcelamento',
-        'tipo_conta_da_forma', 'vencimento_no_mes'],
+        'fatura_da_compra', 'fatura_do_mes', 'faturas_a_pagar', 'fechar_fatura', 'fluxo_do_mes', 'gerar_prevista',
+        'hash_do_token', 'hoje', 'mover_despesa', 'orcamento_do_mes', 'pagar_fatura', 'parear_celular',
+        'pode_acessar', 'revogar_celular', 'saldos', 'salvar_conta_fixa', 'salvar_despesa', 'salvar_estorno',
+        'salvar_movimento', 'salvar_parcela', 'salvar_parcelamento', 'tipo_conta_da_forma', 'vencimento_no_mes'],
   'quem está logado executa só as funções que o app chama');
 
 select is(
