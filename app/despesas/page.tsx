@@ -114,7 +114,11 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
   const cadastros = { contas: contas.data, categorias: categorias.data, principal, hoje };
 
   function situacao(d: Despesa) {
-    if (d.status === "na_fatura") return d.fatura ? `Na fatura de ${mesCurto(d.fatura.mes_referencia)}` : "Na fatura";
+    if (d.forma === "credito" && d.fatura) {
+      const fatura = mesCurto(d.fatura.mes_referencia);
+      return d.status === "paga" ? `Na fatura paga de ${fatura}` : `Na fatura de ${fatura}`;
+    }
+    if (d.status === "na_fatura") return "Na fatura";
     if (d.status === "a_pagar") return "A pagar";
     if (d.status === "prevista") return "Prevista";
     if (d.estorno_de) return "Devolvido à conta";

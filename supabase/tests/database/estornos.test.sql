@@ -101,17 +101,29 @@ select is((select sum(d.valor) from public.despesa d join public.despesa c on c.
             where c.id = pg_temp.id('cred')),
           200.00, 'a fatura passa a somar a compra menos o estorno');
 
--- A fatura de janeiro foi paga; o estorno seguinte vai para a aberta.
-update public.fatura set status = 'paga' where cartao_id = pg_temp.id('latam') and mes_referencia = '2027-01-01';
-select throws_ok(format($$select public.salvar_estorno(null, %L, 10, '2026-12-23')$$, pg_temp.id('cred')),
-                 '22023', 'Essa data cai numa fatura já paga', 'estorno com data numa fatura paga é recusado');
-select throws_ok(format($$select public.salvar_estorno(%L, null, 90, '2026-12-22')$$, pg_temp.id('ec')),
-                 '22023', 'Este estorno está numa fatura já paga', 'nem se edita estorno de fatura paga');
+-- A fatura de janeiro foi paga. Fatura paga continua editável, e o pagamento
+-- dela acompanha o novo total (regra 8).
+reset role;
+create or replace function public.hoje() returns date language sql stable set search_path = ''
+as $$ select '2027-01-05'::date $$;
+set local role authenticated;
+select public.pagar_fatura((select fatura_id from public.despesa where id = pg_temp.id('cred')), pg_temp.id('itau'),
+                           '2027-01-05');
+insert into ids values ('ec3', public.salvar_estorno(null, pg_temp.id('cred'), 10, '2026-12-23'));
+select is((select (d.status, m.valor)::text from public.despesa d join public.movimento m on m.fatura_id = d.fatura_id
+            where d.id = pg_temp.id('ec3')),
+          ('paga', 190.00)::text, 'estorno com data numa fatura paga nasce pago e abate o pagamento dela');
+select public.salvar_estorno(pg_temp.id('ec'), null, 90, '2026-12-22');
+select is((select m.valor from public.movimento m join public.despesa d on d.fatura_id = m.fatura_id
+            where d.id = pg_temp.id('ec')),
+          200.00, 'editar estorno de fatura paga acompanha o pagamento');
 insert into ids values ('ec2', public.salvar_estorno(null, pg_temp.id('cred'), 50, '2026-12-27'));
 select is((select f.mes_referencia from public.despesa d join public.fatura f on f.id = d.fatura_id where d.id = pg_temp.id('ec2')),
           '2027-02-01'::date, 'mesmo com a fatura da compra paga, o estorno entra na fatura aberta na data dele');
-select throws_ok(format($$select public.excluir_despesa(%L)$$, pg_temp.id('ec')),
-                 '22023', 'Esta despesa está numa fatura já paga', 'estorno de fatura paga não se exclui');
+select public.excluir_despesa(pg_temp.id('ec'));
+select is((select m.valor from public.movimento m join public.despesa d on d.fatura_id = m.fatura_id
+            where d.id = pg_temp.id('cred')),
+          290.00, 'excluir estorno de fatura paga devolve o valor ao pagamento');
 
 
 -- Boleto, sem forma e outras despesas -------------------------------------------
