@@ -1,0 +1,147 @@
+import { describe, expect, it } from "vitest";
+import {
+  completarNomes,
+  dataEHora,
+  descreverRegistro,
+  mudancas,
+  resumoDaOperacao,
+  tituloDaOperacao,
+  type Linha,
+  type Nomes,
+  type Registro,
+} from "./descrever";
+
+const nomes: Nomes = new Map([
+  ["nubank", "Nubank conta"],
+  ["itau", "Itaú conta"],
+  ["latam", "Latam"],
+  ["mercado", "Mercado"],
+  ["casa", "Casa"],
+  ["jan", "Latam · jan/2027"],
+  ["fev", "Latam · fev/2027"],
+  ["aluguel", "Aluguel"],
+]);
+
+let proximo = 1;
+function reg(tabela: string, operacao: Registro["operacao"], antes: Linha | null, depois: Linha | null, desfaz: number | null = null): Registro {
+  const linha = depois ?? antes ?? {};
+  return { id: proximo++, tabela, registro_id: String(linha.id ?? `r${proximo}`), operacao, antes, depois, desfaz };
+}
+
+const feira = { id: "d1", valor: 100, data_compra: "2027-01-05", forma: "debito", conta_id: "nubank", categoria_id: "mercado", descricao: "Feira", status: "paga", estorno_de: null };
+const movFeira = { id: "m1", tipo: "saida", valor: 100, data: "2027-01-05", conta_id: "nubank", despesa_id: "d1", status: "realizada" };
+
+describe("resumoDaOperacao", () => {
+  it("lançar no débito é a despesa, com o valor", () => {
+    expect(resumoDaOperacao([reg("despesa", "INSERT", null, feira), reg("movimento", "INSERT", null, movFeira)], nomes)).toMatch(
+      /^Despesa lançada: Feira · R\$\s100,00$/,
+    );
+  });
+
+  it("estorno, edição e exclusão", () => {
+    const estorno = { ...feira, id: "d2", valor: -30, estorno_de: "d1", descricao: null };
+    expect(resumoDaOperacao([reg("despesa", "INSERT", null, estorno)], nomes)).toMatch(/^Estorno lançado: Mercado · R\$\s30,00$/);
+    expect(resumoDaOperacao([reg("despesa", "UPDATE", feira, { ...feira, valor: 120 })], nomes)).toBe("Despesa editada: Feira");
+    expect(resumoDaOperacao([reg("despesa", "DELETE", feira, null)], nomes)).toMatch(/^Despesa excluída: Feira/);
+  });
+
+  it("pagar a fatura, desfazer o pagamento, fechar e mover a compra", () => {
+    const jan = { id: "jan", cartao_id: "latam", mes_referencia: "2027-01-01", status: "fechada", vencimento: "2027-01-05" };
+    const pagamento = { id: "m9", tipo: "saida", valor: 280, fatura_id: "jan", conta_id: "nubank" };
+    expect(
+      resumoDaOperacao(
+        [reg("fatura", "UPDATE", jan, { ...jan, status: "paga" }), reg("despesa", "UPDATE", feira, { ...feira, status: "paga" }), reg("movimento", "INSERT", null, pagamento)],
+        nomes,
+      ),
+    ).toMatch(/^Fatura paga: Latam · jan\/2027 · R\$\s280,00$/);
+    expect(resumoDaOperacao([reg("fatura", "UPDATE", { ...jan, status: "paga" }, jan)], nomes)).toBe(
+      "Pagamento da fatura desfeito: Latam · jan/2027",
+    );
+    expect(resumoDaOperacao([reg("fatura", "UPDATE", { ...jan, status: "aberta" }, jan)], nomes)).toBe("Fatura fechada: Latam · jan/2027");
+    const compra = { ...feira, forma: "credito", conta_id: "latam", status: "na_fatura", fatura_id: "jan" };
+    expect(resumoDaOperacao([reg("despesa", "UPDATE", compra, { ...compra, fatura_id: "fev" })], nomes)).toBe("Compra movida de fatura: Feira");
+  });
+
+  it("contas fixas: criar, confirmar e dispensar a prevista", () => {
+    const fixa = { id: "aluguel", nome: "Aluguel", valor_estimado: 2000, ativa: true, gerada_ate: null };
+    const prevista = { id: "p1", valor: 2000, status: "prevista", conta_fixa_id: "aluguel", descricao: null };
+    expect(resumoDaOperacao([reg("conta_fixa", "INSERT", null, fixa), reg("despesa", "INSERT", null, prevista)], nomes)).toBe(
+      "Conta fixa criada: Aluguel",
+    );
+    expect(resumoDaOperacao([reg("despesa", "UPDATE", prevista, { ...prevista, status: "a_pagar", valor: 1950 })], nomes)).toMatch(
+      /^Conta fixa confirmada: Aluguel · R\$\s1\.950,00$/,
+    );
+    expect(
+      resumoDaOperacao([reg("despesa", "DELETE", prevista, null), reg("conta_fixa", "UPDATE", fixa, { ...fixa, gerada_ate: "2027-01-01" })], nomes),
+    ).toBe("Prevista dispensada: Aluguel");
+    expect(resumoDaOperacao([reg("conta_fixa", "UPDATE", fixa, { ...fixa, ativa: false })], nomes)).toBe("Conta fixa desativada: Aluguel");
+  });
+
+  it("movimentos e cadastros", () => {
+    const transferencia = { id: "t1", tipo: "transferencia", valor: 300, conta_id: "itau", conta_destino_id: "nubank", descricao: null };
+    expect(resumoDaOperacao([reg("movimento", "INSERT", null, transferencia)], nomes)).toMatch(
+      /^Transferência lançada: Itaú conta → Nubank conta · R\$\s300,00$/,
+    );
+    const conta = { id: "c9", nome: "Inter", tipo: "corrente", arquivada: false };
+    expect(
+      resumoDaOperacao([reg("conta", "INSERT", null, conta), reg("movimento", "INSERT", null, { id: "a1", tipo: "ajuste", valor: 50, conta_id: "c9", descricao: "Saldo inicial" })], nomes),
+    ).toBe("Conta criada: Inter");
+    expect(resumoDaOperacao([reg("conta", "UPDATE", conta, { ...conta, arquivada: true })], nomes)).toBe("Conta arquivada: Inter");
+    expect(resumoDaOperacao([reg("categoria", "INSERT", null, { id: "k1", nome: "Lazer", tipo: "gasto" })], nomes)).toBe(
+      "Categoria criada: Lazer",
+    );
+    const perfil = { id: "u1", nome: "Dono", conta_principal_id: "nubank" };
+    expect(resumoDaOperacao([reg("usuario", "UPDATE", perfil, { ...perfil, conta_principal_id: "itau" })], nomes)).toBe(
+      "Conta principal trocada: Nubank conta → Itaú conta",
+    );
+  });
+});
+
+describe("descreverRegistro", () => {
+  it("na edição, lista só o que mudou, com nomes no lugar dos ids", () => {
+    const depois = { ...feira, valor: 120, categoria_id: "casa" };
+    const detalhe = descreverRegistro(reg("despesa", "UPDATE", feira, depois), nomes);
+    expect(detalhe.titulo).toBe("Despesa alterada: Feira");
+    expect(detalhe.mudancas).toEqual([expect.stringMatching(/^valor: R\$\s100,00 → R\$\s120,00$/), "categoria: Mercado → Casa"]);
+  });
+
+  it("datas, situação, forma e o que já foi excluído", () => {
+    const antes = { ...feira, data_compra: "2027-01-05", status: "a_pagar", forma: "boleto", conta_id: "sumiu" };
+    const depois = { ...antes, data_compra: "2027-01-06", status: "paga", forma: "pix" };
+    expect(mudancas(antes, depois, nomes)).toEqual(["data da compra: 05/01/2027 → 06/01/2027", "forma: Boleto → Pix", "situação: a pagar → paga"]);
+    expect(mudancas({ ...antes }, { ...antes, conta_id: "nubank" }, nomes)).toEqual(["conta: (excluído) → Nubank conta"]);
+  });
+});
+
+describe("tituloDaOperacao", () => {
+  const lancar = [reg("despesa", "INSERT", null, feira), reg("movimento", "INSERT", null, movFeira)];
+  const desfazer = [reg("movimento", "DELETE", movFeira, null, lancar[1].id), reg("despesa", "DELETE", feira, null, lancar[0].id)];
+  const refazer = [reg("despesa", "INSERT", null, feira, desfazer[1].id), reg("movimento", "INSERT", null, movFeira, desfazer[0].id)];
+
+  it("o desfazer leva o resumo do que desfez", () => {
+    const titulo = tituloDaOperacao({ registros: desfazer, desfaz_id: lancar[0].id, desfeitos: lancar }, nomes);
+    expect(titulo.titulo).toMatch(/^Desfez: Despesa lançada: Feira/);
+    expect(titulo.desfaz).toBe(true);
+  });
+
+  it("o desfazer de um desfazer refaz", () => {
+    const titulo = tituloDaOperacao({ registros: refazer, desfaz_id: desfazer[0].id, desfeitos: desfazer }, nomes);
+    expect(titulo.titulo).toMatch(/^Refez: Despesa lançada: Feira/);
+    expect(titulo.refaz).toBe(true);
+  });
+});
+
+describe("completarNomes e dataEHora", () => {
+  it("o nome do que foi excluído vem do próprio registro", () => {
+    const completo = completarNomes(new Map([["latam", "Latam"]]), [
+      reg("categoria", "DELETE", { id: "k1", nome: "Lazer" }, null),
+      reg("fatura", "DELETE", { id: "f1", cartao_id: "latam", mes_referencia: "2027-03-01" }, null),
+    ]);
+    expect(completo.get("k1")).toBe("Lazer");
+    expect(completo.get("f1")).toBe("Latam · mar/2027");
+  });
+
+  it("a hora sai no horário de Brasília", () => {
+    expect(dataEHora("2026-12-18T18:12:24.422732+00:00")).toBe("18/12/2026 às 15:12");
+  });
+});

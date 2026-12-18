@@ -1,0 +1,351 @@
+// Texto da tela de histórico: o resumo de cada operação e o que mudou em cada
+// registro. Uma operação é tudo o que uma ação gravou junto (regra 34).
+import { formatarValor } from "@/lib/contas/valor";
+import { dataCompleta, mesCurto } from "@/lib/datas/mes";
+import { rotuloDaForma, type Forma } from "@/lib/despesas/formas";
+
+export type Linha = Record<string, unknown>;
+export type Registro = {
+  id: number;
+  tabela: string;
+  registro_id: string;
+  operacao: "INSERT" | "UPDATE" | "DELETE";
+  antes: Linha | null;
+  depois: Linha | null;
+  desfaz: number | null; // a linha que este registro desfez
+};
+export type Autor = "voce" | "ia" | "regra";
+
+// Nomes para mostrar no lugar dos ids. Fatura: "Latam · jan/2027".
+export type Nomes = Map<string, string>;
+
+// "2026-12-18T18:12:24+00:00" vira "18/12/2026 às 15:12", no horário de Brasília.
+export function dataEHora(iso: string): string {
+  const texto = new Date(iso).toLocaleString("pt-BR", {
+    timeZone: "America/Sao_Paulo",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  return texto.replace(", ", " às ");
+}
+
+export function rotuloDoAutor(autor: Autor): string {
+  return autor === "voce" ? "Você" : autor === "ia" ? "IA" : "Automático";
+}
+
+// Completa os nomes com o que está nos próprios registros, para o que já foi
+// excluído (uma categoria apagada não está mais na tabela).
+export function completarNomes(nomes: Nomes, registros: Registro[]): Nomes {
+  const completo = new Map(nomes);
+  for (const r of registros) {
+    const linha = r.depois ?? r.antes;
+    if (!linha || completo.has(r.registro_id)) continue;
+    if (r.tabela === "fatura") {
+      const cartao = completo.get(String(linha.cartao_id)) ?? "Cartão";
+      completo.set(r.registro_id, `${cartao} · ${mesCurto(String(linha.mes_referencia))}`);
+    } else if (typeof linha.nome === "string") {
+      completo.set(r.registro_id, linha.nome);
+    }
+  }
+  return completo;
+}
+
+// --- Valores --------------------------------------------------------------------------
+
+const ROTULOS: Record<string, string> = {
+  valor: "valor",
+  valor_total: "valor total",
+  valor_estimado: "valor estimado",
+  valor_alvo: "valor da meta",
+  orcamento_mensal: "orçamento mensal",
+  data_compra: "data da compra",
+  data: "data",
+  vencimento: "vencimento",
+  data_fechamento: "fechamento",
+  mes_referencia: "mês",
+  mes_conta_fixa: "mês da conta fixa",
+  prazo: "prazo",
+  categoria_id: "categoria",
+  conta_id: "conta",
+  conta_destino_id: "conta de destino",
+  conta_principal_id: "conta principal",
+  conta_pagadora_id: "conta pagadora",
+  cartao_id: "cartão",
+  instituicao_id: "instituição",
+  fatura_id: "fatura",
+  conta_fixa_id: "conta fixa",
+  descricao: "descrição",
+  estabelecimento: "estabelecimento",
+  forma: "forma",
+  status: "situação",
+  tipo: "tipo",
+  direcao: "tipo",
+  nome: "nome",
+  final: "final",
+  numero_parcela: "parcela",
+  num_parcelas: "parcelas",
+  dia_vencimento: "dia do vencimento",
+  dia_fechamento: "dia do fechamento",
+  ativa: "ativa",
+  ativo: "ativo",
+  arquivada: "arquivada",
+  motivo: "motivo",
+  revogado_em: "revogado em",
+  pacote_android: "pacote",
+};
+
+const DINHEIRO = new Set(["valor", "valor_total", "valor_estimado", "valor_alvo", "orcamento_mensal"]);
+const DATAS = new Set(["data_compra", "data", "vencimento", "data_fechamento", "prazo"]);
+const MESES = new Set(["mes_referencia", "mes_conta_fixa"]);
+const IDS = new Set([
+  "categoria_id", "conta_id", "conta_destino_id", "conta_principal_id", "conta_pagadora_id", "cartao_id",
+  "instituicao_id", "fatura_id", "conta_fixa_id",
+]);
+const SITUACOES: Record<string, string> = {
+  prevista: "prevista",
+  a_pagar: "a pagar",
+  na_fatura: "na fatura",
+  paga: "paga",
+  aberta: "aberta",
+  fechada: "fechada",
+  realizada: "realizada",
+};
+const TIPOS: Record<string, string> = {
+  saida: "saída",
+  entrada: "entrada",
+  transferencia: "transferência",
+  estorno: "estorno",
+  ajuste: "ajuste",
+  corrente: "corrente",
+  cartao: "cartão",
+  beneficio: "benefício",
+  dinheiro: "dinheiro",
+  gasto: "gasto",
+};
+
+export function formatarCampo(campo: string, valor: unknown, nomes: Nomes): string {
+  if (valor === null || valor === undefined || valor === "") return "vazio";
+  if (typeof valor === "boolean") return valor ? "sim" : "não";
+  const texto = String(valor);
+  if (DINHEIRO.has(campo)) return formatarValor(Number(valor));
+  if (DATAS.has(campo)) return dataCompleta(texto.slice(0, 10));
+  if (MESES.has(campo)) return mesCurto(texto.slice(0, 10));
+  if (IDS.has(campo)) return nomes.get(texto) ?? "(excluído)";
+  if (campo === "status") return SITUACOES[texto] ?? texto;
+  if (campo === "forma") return rotuloDaForma(texto as Forma);
+  if (campo === "tipo" || campo === "direcao") return TIPOS[texto] ?? texto;
+  if (campo === "revogado_em") return dataCompleta(texto.slice(0, 10));
+  return texto;
+}
+
+// O que mudou numa edição, como "valor: R$ 100,00 → R$ 120,00". Só os campos
+// que a pessoa reconhece; os internos (ids, dono, datas de criação) ficam fora.
+export function mudancas(antes: Linha, depois: Linha, nomes: Nomes): string[] {
+  return Object.keys(ROTULOS)
+    .filter((campo) => campo in antes && JSON.stringify(antes[campo]) !== JSON.stringify(depois[campo]))
+    .map((campo) => `${ROTULOS[campo]}: ${formatarCampo(campo, antes[campo], nomes)} → ${formatarCampo(campo, depois[campo], nomes)}`);
+}
+
+// --- Registros ---------------------------------------------------------------------------
+
+const ENTIDADES: Record<string, { nome: string; feminino: boolean }> = {
+  despesa: { nome: "Despesa", feminino: true },
+  movimento: { nome: "Movimento", feminino: false },
+  fatura: { nome: "Fatura", feminino: true },
+  parcelamento: { nome: "Compra parcelada", feminino: true },
+  conta_fixa: { nome: "Conta fixa", feminino: true },
+  conta: { nome: "Conta", feminino: true },
+  categoria: { nome: "Categoria", feminino: true },
+  cartao_final: { nome: "Final do cartão", feminino: false },
+  instituicao: { nome: "Instituição", feminino: true },
+  app_origem: { nome: "App de origem", feminino: false },
+  usuario: { nome: "Perfil", feminino: false },
+  dispositivo: { nome: "Celular", feminino: false },
+  notificacao: { nome: "Notificação", feminino: true },
+  meta: { nome: "Meta", feminino: true },
+};
+
+function valorDe(linha: Linha): number {
+  return Number(linha.valor ?? linha.valor_total ?? linha.valor_estimado ?? 0);
+}
+
+// Como reconhecer o registro: a descrição, o nome ou a fatura.
+function quem(tabela: string, linha: Linha, registroId: string, nomes: Nomes): string {
+  if (tabela === "fatura") return nomes.get(registroId) ?? "fatura";
+  if (tabela === "despesa" || tabela === "movimento") {
+    const texto = linha.descricao ?? linha.estabelecimento;
+    if (typeof texto === "string" && texto) return texto;
+    if (linha.conta_fixa_id) return nomes.get(String(linha.conta_fixa_id)) ?? "conta fixa";
+    if (tabela === "movimento") {
+      const conta = formatarCampo("conta_id", linha.conta_id, nomes);
+      return linha.tipo === "transferencia" ? `${conta} → ${formatarCampo("conta_id", linha.conta_destino_id, nomes)}` : conta;
+    }
+    return linha.categoria_id ? (nomes.get(String(linha.categoria_id)) ?? "sem descrição") : "sem descrição";
+  }
+  if (tabela === "parcelamento") return String(linha.descricao ?? linha.estabelecimento ?? "compra parcelada");
+  if (tabela === "cartao_final") return `final ${String(linha.final)}`;
+  if (tabela === "usuario") return String(linha.nome ?? "perfil");
+  return typeof linha.nome === "string" ? linha.nome : (nomes.get(registroId) ?? "");
+}
+
+function comValor(tabela: string, linha: Linha): string {
+  if (!["despesa", "movimento", "parcelamento", "conta_fixa"].includes(tabela)) return "";
+  return ` · ${formatarValor(Math.abs(valorDe(linha)))}`;
+}
+
+export type Detalhe = { titulo: string; mudancas: string[] };
+
+export function descreverRegistro(r: Registro, nomes: Nomes): Detalhe {
+  const entidade = ENTIDADES[r.tabela] ?? { nome: r.tabela, feminino: false };
+  const o = entidade.feminino ? "a" : "o";
+  const linha = (r.depois ?? r.antes ?? {}) as Linha;
+  const nome = r.tabela === "despesa" && linha.estorno_de ? "Estorno" : entidade.nome;
+  const verbo =
+    r.operacao === "INSERT"
+      ? r.tabela === "despesa" || r.tabela === "movimento" ? `lançad${o}` : `criad${o}`
+      : r.operacao === "DELETE" ? `excluíd${o}` : `alterad${o}`;
+  const alvo = quem(r.tabela, linha, r.registro_id, nomes);
+  const titulo = `${nome} ${verbo}${alvo ? `: ${alvo}` : ""}${r.operacao === "UPDATE" ? "" : comValor(r.tabela, linha)}`;
+  return {
+    titulo,
+    mudancas: r.operacao === "UPDATE" && r.antes && r.depois ? mudancas(r.antes, r.depois, nomes) : [],
+  };
+}
+
+// --- Resumo da operação ----------------------------------------------------------------------
+
+function mudou(r: Registro, campo: string): boolean {
+  return JSON.stringify(r.antes?.[campo]) !== JSON.stringify(r.depois?.[campo]);
+}
+
+function so(r: Registro, campos: string[]): boolean {
+  return Object.keys(ROTULOS).every((campo) => campos.includes(campo) || !mudou(r, campo));
+}
+
+export function resumoDaOperacao(registros: Registro[], nomes: Nomes): string {
+  const de = (tabela: string) => registros.filter((r) => r.tabela === tabela);
+  const linha = (r: Registro) => (r.depois ?? r.antes ?? {}) as Linha;
+  const valor = (r: Registro) => formatarValor(Math.abs(valorDe(linha(r))));
+
+  // Fatura: pagar, desfazer o pagamento, fechar, corrigir as datas.
+  for (const f of de("fatura").filter((r) => r.operacao === "UPDATE")) {
+    const fatura = nomes.get(f.registro_id) ?? "fatura";
+    const antes = f.antes?.status;
+    const depois = f.depois?.status;
+    if (depois === "paga" && antes !== "paga") {
+      const pagamento = de("movimento").find((m) => m.operacao === "INSERT" && m.depois?.fatura_id === f.registro_id);
+      return `Fatura paga: ${fatura}${pagamento ? ` · ${valor(pagamento)}` : ""}`;
+    }
+    if (antes === "paga" && depois !== "paga") return `Pagamento da fatura desfeito: ${fatura}`;
+    if (antes === "aberta" && depois === "fechada") return `Fatura fechada: ${fatura}`;
+    if (mudou(f, "vencimento") || mudou(f, "data_fechamento")) return `Datas da fatura corrigidas: ${fatura}`;
+  }
+
+  const parcelamento = de("parcelamento")[0];
+  if (parcelamento) {
+    const l = linha(parcelamento);
+    const alvo = quem("parcelamento", l, parcelamento.registro_id, nomes);
+    if (parcelamento.operacao === "INSERT") {
+      return `Compra parcelada lançada: ${alvo} · ${valor(parcelamento)} em ${String(l.num_parcelas)}x`;
+    }
+    return parcelamento.operacao === "DELETE" ? `Compra parcelada excluída: ${alvo}` : `Compra parcelada editada: ${alvo}`;
+  }
+
+  const contaFixa = de("conta_fixa").find((r) => r.operacao !== "UPDATE" || !so(r, []));
+  if (contaFixa) {
+    const alvo = String(linha(contaFixa).nome);
+    if (contaFixa.operacao === "INSERT") return `Conta fixa criada: ${alvo}`;
+    if (contaFixa.operacao === "DELETE") return `Conta fixa excluída: ${alvo}`;
+    if (contaFixa.antes?.ativa === true && contaFixa.depois?.ativa === false) return `Conta fixa desativada: ${alvo}`;
+    if (contaFixa.antes?.ativa === false && contaFixa.depois?.ativa === true) return `Conta fixa reativada: ${alvo}`;
+    return `Conta fixa editada: ${alvo}`;
+  }
+
+  // Criar ou excluir uma conta grava junto o saldo inicial e, na primeira, a
+  // conta principal: o resumo é a conta.
+  const contaNova = de("conta").find((r) => r.operacao !== "UPDATE");
+  if (contaNova) {
+    const l = linha(contaNova);
+    const cartao = l.tipo === "cartao";
+    const verbo = contaNova.operacao === "INSERT" ? "criad" : "excluíd";
+    return `${cartao ? "Cartão" : "Conta"} ${verbo}${cartao ? "o" : "a"}: ${String(l.nome)}`;
+  }
+
+  for (const tabela of ["despesa", "movimento"]) {
+    const r = de(tabela)[0];
+    if (!r) continue;
+    const l = linha(r);
+    const alvo = quem(tabela, l, r.registro_id, nomes);
+    const prevista = r.antes?.status === "prevista" || r.depois?.status === "prevista";
+    if (r.operacao === "UPDATE" && r.antes?.status === "prevista" && r.depois?.status !== "prevista") {
+      return `Conta fixa confirmada: ${alvo} · ${valor(r)}`;
+    }
+    if (prevista && r.operacao === "INSERT") return `Prevista gerada: ${alvo} · ${valor(r)}`;
+    if (prevista && r.operacao === "DELETE") return `Prevista dispensada: ${alvo}`;
+    if (tabela === "despesa") {
+      const estorno = Boolean(l.estorno_de);
+      const nome = estorno ? "Estorno" : "Despesa";
+      if (r.operacao === "INSERT") return `${nome} lançad${estorno ? "o" : "a"}: ${alvo} · ${valor(r)}`;
+      if (r.operacao === "DELETE") return `${nome} excluíd${estorno ? "o" : "a"}: ${alvo} · ${valor(r)}`;
+      if (so(r, ["fatura_id"])) return `Compra movida de fatura: ${alvo}`;
+      return `${nome} editad${estorno ? "o" : "a"}: ${alvo}`;
+    }
+    const tipo = String(l.tipo);
+    const nome =
+      tipo === "transferencia" ? "Transferência" : tipo === "ajuste" ? "Ajuste de saldo" : tipo === "entrada" ? "Entrada" : "Movimento";
+    const feminino = nome !== "Movimento" && nome !== "Ajuste de saldo";
+    const o = feminino ? "a" : "o";
+    if (r.operacao === "INSERT") return `${nome} lançad${o}: ${alvo} · ${valor(r)}`;
+    if (r.operacao === "DELETE") return `${nome} excluíd${o}: ${alvo} · ${valor(r)}`;
+    return `${nome} editad${o}: ${alvo}`;
+  }
+
+  const usuario = de("usuario").find((r) => r.operacao === "UPDATE");
+  if (usuario && mudou(usuario, "conta_principal_id")) {
+    return `Conta principal trocada: ${formatarCampo("conta_principal_id", usuario.antes?.conta_principal_id, nomes)} → ${formatarCampo("conta_principal_id", usuario.depois?.conta_principal_id, nomes)}`;
+  }
+
+  const notificacoes = de("notificacao").filter((r) => r.operacao === "INSERT");
+  if (notificacoes.length > 0) {
+    return notificacoes.length === 1 ? "Notificação recebida do celular" : `${notificacoes.length} notificações recebidas do celular`;
+  }
+
+  const celular = de("dispositivo")[0];
+  if (celular) {
+    const alvo = String(linha(celular).nome);
+    if (celular.operacao === "INSERT") return `Celular pareado: ${alvo}`;
+    if (celular.depois?.revogado_em && !celular.antes?.revogado_em) return `Celular revogado: ${alvo}`;
+  }
+
+  const conta = de("conta")[0];
+  if (conta) {
+    const l = linha(conta);
+    const nome = l.tipo === "cartao" ? "Cartão" : "Conta";
+    const o = nome === "Cartão" ? "o" : "a";
+    if (conta.antes?.arquivada === false && conta.depois?.arquivada === true) return `${nome} arquivad${o}: ${String(l.nome)}`;
+    if (conta.antes?.arquivada === true && conta.depois?.arquivada === false) return `${nome} reativad${o}: ${String(l.nome)}`;
+    return `${nome} editad${o}: ${String(l.nome)}`;
+  }
+
+  // O resto: o primeiro registro, como nos detalhes.
+  const primeiro = registros[0];
+  return primeiro ? descreverRegistro(primeiro, nomes).titulo : "Operação vazia";
+}
+
+// O título da operação na lista. O desfazer leva o resumo do que desfez; o
+// desfazer de um desfazer refaz, e o resumo é o dos próprios registros.
+export type Operacao = { registros: Registro[]; desfaz_id: number | null; desfeitos: Registro[] | null };
+
+export function tituloDaOperacao(op: Operacao, nomes: Nomes): { titulo: string; refaz: boolean; desfaz: boolean } {
+  const desfeitos = op.desfeitos ?? [];
+  if (op.desfaz_id === null || desfeitos.length === 0) {
+    return { titulo: resumoDaOperacao(op.registros, nomes), refaz: false, desfaz: false };
+  }
+  if (desfeitos.some((r) => r.desfaz !== null)) {
+    return { titulo: `Refez: ${resumoDaOperacao(op.registros, nomes)}`, refaz: true, desfaz: false };
+  }
+  return { titulo: `Desfez: ${resumoDaOperacao(desfeitos, nomes)}`, refaz: false, desfaz: true };
+}
