@@ -2,6 +2,14 @@
 -- Rodam com `pnpm test:db`.
 begin;
 create extension if not exists pgtap with schema extensions;
+
+-- Cartão de crédito para os testes: tabela própria, sem saldo.
+create function pg_temp.cartao(nome text, fecha int, vence int, pagadora uuid default null,
+                                instituicao uuid default null) returns uuid
+language sql as $$
+  insert into public.cartao (nome, dia_fechamento, dia_vencimento, conta_pagadora_id, instituicao_id)
+  values (nome, fecha, vence, pagadora, instituicao) returning id
+$$;
 select plan(28);
 
 create or replace function public.hoje() returns date language sql stable set search_path = ''
@@ -55,7 +63,7 @@ set local role authenticated;
 insert into ids values
   ('nubank', public.criar_conta('Nubank conta', 'corrente', saldo_inicial => 1000)),   -- vira a principal
   ('itau', public.criar_conta('Itaú conta', 'corrente')),
-  ('latam', public.criar_conta('Latam', 'cartao', null, 25::smallint, 5::smallint));
+  ('latam', pg_temp.cartao('Latam', 25, 5));
 insert into public.categoria (nome, tipo, orcamento_mensal) values ('Mercado', 'gasto', 1000);
 insert into ids select 'mercado', id from public.categoria where nome = 'Mercado';
 select pg_temp.passo();
@@ -82,7 +90,7 @@ select is(pg_temp.bloqueio(pg_temp.ultima()), 'Pareamento ou revogação do celu
 
 -- Uma operação é tudo o que uma ação gravou junto -----------------------------------------
 insert into ids values
-  ('feira', public.salvar_despesa(null, 100, '2027-01-05', 'debito', pg_temp.id('nubank'), pg_temp.id('mercado'), 'Feira'));
+  ('feira', public.salvar_despesa(null, 100, '2027-01-05', 'debito', pg_temp.id('nubank'), null, pg_temp.id('mercado'), 'Feira'));
 select pg_temp.passo();
 insert into ops values ('lancar', pg_temp.ultima());
 select set_eq(
@@ -97,7 +105,7 @@ select results_eq(
 
 
 -- Desfazer e refazer uma edição -------------------------------------------------------------
-select public.salvar_despesa(pg_temp.id('feira'), 120, '2027-01-05', 'debito', pg_temp.id('nubank'),
+select public.salvar_despesa(pg_temp.id('feira'), 120, '2027-01-05', 'debito', pg_temp.id('nubank'), null,
                              pg_temp.id('mercado'), 'Feira');
 select pg_temp.passo();
 insert into ops values ('editar', pg_temp.ultima());
@@ -148,7 +156,7 @@ select is(pg_temp.bloqueio(pg_temp.op('refazer')),
 
 -- Desfazer uma exclusão --------------------------------------------------------------------
 insert into ids values
-  ('padaria', public.salvar_despesa(null, 50, '2027-01-06', 'debito', pg_temp.id('itau'), null, 'Padaria'));
+  ('padaria', public.salvar_despesa(null, 50, '2027-01-06', 'debito', pg_temp.id('itau'), null, null, 'Padaria'));
 select pg_temp.passo();
 insert into ids select 'mov_padaria', id from public.movimento where despesa_id = pg_temp.id('padaria');
 select public.excluir_despesa(pg_temp.id('padaria'));
@@ -165,8 +173,8 @@ select results_eq(
 -- O lugar para onde algo voltaria mudou depois -------------------------------------------------
 -- Fecha dia 25 e vence dia 5: as duas compras de dezembro são da fatura de janeiro.
 insert into ids values
-  ('presente', public.salvar_despesa(null, 200, '2026-12-20', 'credito', pg_temp.id('latam'), pg_temp.id('mercado'))),
-  ('livro', public.salvar_despesa(null, 80, '2026-12-21', 'credito', pg_temp.id('latam'), pg_temp.id('mercado')));
+  ('presente', public.salvar_despesa(null, 200, '2026-12-20', 'credito', null, pg_temp.id('latam'), pg_temp.id('mercado'))),
+  ('livro', public.salvar_despesa(null, 80, '2026-12-21', 'credito', null, pg_temp.id('latam'), pg_temp.id('mercado')));
 select pg_temp.passo();
 insert into ids select 'janeiro', fatura_id from public.despesa where id = pg_temp.id('presente');
 select public.mover_despesa(pg_temp.id('livro'), 'proxima');
@@ -204,7 +212,7 @@ select is((select conta_principal_id from public.usuario), pg_temp.id('nubank'),
 insert into public.categoria (nome, tipo) values ('Lazer', 'gasto');
 select pg_temp.passo();
 insert into ops values ('lazer', pg_temp.ultima());
-select public.salvar_despesa(null, 30, '2027-01-07', 'debito', pg_temp.id('nubank'),
+select public.salvar_despesa(null, 30, '2027-01-07', 'debito', pg_temp.id('nubank'), null,
                              (select id from public.categoria where nome = 'Lazer'));
 select pg_temp.passo();
 select throws_ok(format('select public.desfazer_operacao(%s)', pg_temp.op('lazer')), 'P0001',

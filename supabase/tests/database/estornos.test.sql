@@ -1,6 +1,14 @@
 -- Testes do estorno (regra 22, passo 3 do web). Rodam com `pnpm test:db`.
 begin;
 create extension if not exists pgtap with schema extensions;
+
+-- Cartão de crédito para os testes: tabela própria, sem saldo.
+create function pg_temp.cartao(nome text, fecha int, vence int, pagadora uuid default null,
+                                instituicao uuid default null) returns uuid
+language sql as $$
+  insert into public.cartao (nome, dia_fechamento, dia_vencimento, conta_pagadora_id, instituicao_id)
+  values (nome, fecha, vence, pagadora, instituicao) returning id
+$$;
 select plan(33);
 
 create function pg_temp.entrar(sub text, aal text default 'aal2') returns void
@@ -25,13 +33,13 @@ set local role authenticated;
 insert into ids values
   ('nubank', public.criar_conta('Nubank conta', 'corrente')),   -- vira a principal
   ('itau', public.criar_conta('Itaú conta', 'corrente')),
-  ('latam', public.criar_conta('Latam', 'cartao', null, 25::smallint, 5::smallint));
+  ('latam', pg_temp.cartao('Latam', 25, 5));
 insert into public.categoria (nome, tipo) values ('Mercado', 'gasto'), ('Casa', 'gasto');
 insert into ids select lower(nome), id from public.categoria;
 
 
 -- Débito: o dinheiro volta para a conta -----------------------------------------
-insert into ids values ('compra', public.salvar_despesa(null, 100, '2026-12-10', 'debito', pg_temp.id('itau'),
+insert into ids values ('compra', public.salvar_despesa(null, 100, '2026-12-10', 'debito', pg_temp.id('itau'), null,
                                                         pg_temp.id('mercado'), null, 'Mercado da esquina'));
 insert into ids values ('e1', public.salvar_estorno(null, pg_temp.id('compra'), 30, '2026-12-12', '  Item faltando  '));
 select is((select (valor, data_compra, forma, conta_id, categoria_id, estabelecimento, descricao, status, estorno_de)::text
@@ -79,7 +87,7 @@ select throws_ok(format($$select public.salvar_despesa(%L, 79, '2026-12-10', 'de
 select throws_ok(format($$select public.salvar_despesa(%L, 100, '2026-12-13', 'debito', %L)$$,
                         pg_temp.id('compra'), pg_temp.id('itau')),
                  '22023', 'A compra não pode ficar depois do estorno dela', 'nem fica depois do estorno');
-select public.salvar_despesa(pg_temp.id('compra'), 120, '2026-12-11', 'debito', pg_temp.id('itau'), pg_temp.id('casa'),
+select public.salvar_despesa(pg_temp.id('compra'), 120, '2026-12-11', 'debito', pg_temp.id('itau'), null, pg_temp.id('casa'),
                              null, 'Loja de casa');
 select is((select array_agg(distinct (categoria_id, estabelecimento)::text) from public.despesa where estorno_de = pg_temp.id('compra')),
           array[(pg_temp.id('casa'), 'Loja de casa')::text],
@@ -90,7 +98,7 @@ select throws_ok(format($$select public.salvar_despesa(%L, 5, '2026-12-12', 'deb
 
 -- Crédito: entra na fatura da data do estorno ----------------------------------
 -- Latam fecha dia 25 e vence dia 5.
-insert into ids values ('cred', public.salvar_despesa(null, 300, '2026-12-20', 'credito', pg_temp.id('latam')));
+insert into ids values ('cred', public.salvar_despesa(null, 300, '2026-12-20', 'credito', null, pg_temp.id('latam')));
 insert into ids values ('ec', public.salvar_estorno(null, pg_temp.id('cred'), 100, '2026-12-22'));
 select is((select (d.status, d.fatura_id = c.fatura_id)::text from public.despesa d, public.despesa c
             where d.id = pg_temp.id('ec') and c.id = pg_temp.id('cred')),

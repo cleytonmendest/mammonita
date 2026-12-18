@@ -2,6 +2,14 @@
 -- `pnpm test:db`.
 begin;
 create extension if not exists pgtap with schema extensions;
+
+-- Cartão de crédito para os testes: tabela própria, sem saldo.
+create function pg_temp.cartao(nome text, fecha int, vence int, pagadora uuid default null,
+                                instituicao uuid default null) returns uuid
+language sql as $$
+  insert into public.cartao (nome, dia_fechamento, dia_vencimento, conta_pagadora_id, instituicao_id)
+  values (nome, fecha, vence, pagadora, instituicao) returning id
+$$;
 select plan(48);
 
 -- O dia de hoje fica fixo em 10/01/2027 (só nesta transação).
@@ -48,7 +56,7 @@ set local role authenticated;
 insert into ids values
   ('nubank', public.criar_conta('Nubank conta', 'corrente')),   -- vira a principal
   ('itau', public.criar_conta('Itaú conta', 'corrente')),
-  ('latam', public.criar_conta('Latam', 'cartao', null, 25::smallint, 5::smallint));
+  ('latam', pg_temp.cartao('Latam', 25, 5));
 insert into public.categoria (nome, tipo) values ('Casa', 'gasto');
 insert into ids select 'casa', id from public.categoria where nome = 'Casa';
 
@@ -63,7 +71,7 @@ select is((select (valor_total, num_parcelas, data_compra, estabelecimento)::tex
 select is(pg_temp.valores('a'), array[100, 100, 100, 100, 100, 100]::numeric[], 'todas as parcelas nascem na compra');
 select is(pg_temp.meses('a'), array['2027-01', '2027-02', '2027-03', '2027-04', '2027-05', '2027-06'],
           'a 1ª cai na fatura pela data da compra, e cada seguinte na fatura do mês seguinte');
-select is((select array_agg(distinct (d.data_compra, d.forma, d.conta_id, d.status, d.estabelecimento)::text)
+select is((select array_agg(distinct (d.data_compra, d.forma, d.cartao_id, d.status, d.estabelecimento)::text)
              from public.despesa d where d.parcelamento_id = pg_temp.id('a')),
           array[('2026-12-10'::date, 'credito', pg_temp.id('latam'), 'na_fatura', 'Loja A')::text],
           'toda parcela guarda a data da compra, no crédito do cartão, na fatura');
@@ -160,7 +168,7 @@ select ok(exists (select 1 from public.historico h
 
 
 -- O que continua por outro caminho -------------------------------------------------
-select throws_ok(format($$select public.salvar_despesa(%L, 10, '2026-12-10', 'credito', %L)$$, pg_temp.parcela('b', 1), pg_temp.id('latam')),
+select throws_ok(format($$select public.salvar_despesa(%L, 10, '2026-12-10', 'credito', null, %L)$$, pg_temp.parcela('b', 1), pg_temp.id('latam')),
                  '22023', 'Parcela de compra parcelada não se edita por aqui', 'a parcela não se edita como despesa comum');
 select throws_ok(format($$select public.excluir_despesa(%L)$$, pg_temp.parcela('b', 1)),
                  '22023', 'Parcela de compra parcelada não se exclui por aqui', 'nem se exclui sozinha');

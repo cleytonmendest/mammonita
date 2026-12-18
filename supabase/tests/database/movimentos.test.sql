@@ -1,6 +1,14 @@
 -- Testes de entradas, transferências e ajustes (passo 3 do web). Rodam com `pnpm test:db`.
 begin;
 create extension if not exists pgtap with schema extensions;
+
+-- Cartão de crédito para os testes: tabela própria, sem saldo.
+create function pg_temp.cartao(nome text, fecha int, vence int, pagadora uuid default null,
+                                instituicao uuid default null) returns uuid
+language sql as $$
+  insert into public.cartao (nome, dia_fechamento, dia_vencimento, conta_pagadora_id, instituicao_id)
+  values (nome, fecha, vence, pagadora, instituicao) returning id
+$$;
 select plan(27);
 
 create function pg_temp.entrar(sub text, aal text default 'aal2') returns void
@@ -27,7 +35,7 @@ set local role authenticated;
 insert into ids values
   ('nubank', public.criar_conta('Nubank conta', 'corrente')),
   ('itau', public.criar_conta('Itaú conta', 'corrente')),
-  ('latam', public.criar_conta('Latam', 'cartao', null, 25::smallint, 5::smallint)),
+  ('latam', pg_temp.cartao('Latam', 25, 5)),
   ('carteira', public.criar_conta('Carteira', 'dinheiro'));
 insert into public.categoria (nome, tipo) values ('Salário', 'entrada'), ('Mercado', 'gasto');
 insert into ids select lower(nome), id from public.categoria;
@@ -53,8 +61,7 @@ select throws_ok(format($$select public.salvar_movimento(null, 'entrada', 10, '2
                         pg_temp.id('nubank'), pg_temp.id('mercado')),
                  '23503', null, 'entrada não aceita categoria de gasto');
 select throws_ok(format($$select public.salvar_movimento(null, 'entrada', 10, '2026-12-05', %L)$$, pg_temp.id('latam')),
-                 '22023', 'Cartão de crédito não tem saldo: o dinheiro dele sai no pagamento da fatura',
-                 'cartão de crédito não recebe entrada');
+                 'P0002', 'Conta não encontrada', 'cartão de crédito não recebe entrada: não é conta');
 select throws_ok(format($$select public.salvar_movimento(null, 'entrada', 0, '2026-12-05', %L)$$, pg_temp.id('nubank')),
                  '22023', 'O valor precisa ser maior que zero', 'entrada de valor zero é recusada');
 select throws_ok(format($$select public.salvar_movimento(null, 'saida', 10, '2026-12-05', %L)$$, pg_temp.id('nubank')),
@@ -74,8 +81,7 @@ select throws_ok(format($$select public.salvar_movimento(null, 'transferencia', 
                  '22023', 'A conta de destino precisa ser outra', 'transferência para a mesma conta é recusada');
 select throws_ok(format($$select public.salvar_movimento(null, 'transferencia', 10, '2026-12-06', %L, %L)$$,
                         pg_temp.id('nubank'), pg_temp.id('latam')),
-                 '22023', 'Cartão de crédito não tem saldo: o dinheiro dele sai no pagamento da fatura',
-                 'transferência para o cartão não é pagamento de fatura');
+                 'P0002', 'Conta não encontrada', 'transferência para o cartão não é pagamento de fatura');
 
 
 -- Ajuste (regra 31) -----------------------------------------------------------
