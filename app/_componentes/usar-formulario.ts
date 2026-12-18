@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useActionState, useEffect, useRef, type FormEvent } from "react";
+import { startTransition, useActionState, useEffect, useRef, useSyncExternalStore, type FormEvent } from "react";
 import type { EstadoDoFormulario } from "./estado-do-formulario";
 
 const inicial: EstadoDoFormulario = { erro: null };
@@ -9,11 +9,17 @@ const inicial: EstadoDoFormulario = { erro: null };
 // que limparia o formulário também no erro. Aqui ele só é limpo quando a ação
 // dá certo, para não perder o que foi digitado. `limpar: false` mantém tudo,
 // como num seletor que salva ao mudar.
+//
+// `pendente` também vale enquanto a página não hidratou. Antes disso o
+// onSubmit ainda não existe, e um clique ou um Enter faria o envio nativo do
+// formulário, que é GET: os valores digitados iriam para a URL (e para os logs
+// do servidor) sem salvar nada. Com o botão desativado, nem o Enter envia.
 export function useFormulario(
   acao: (anterior: EstadoDoFormulario, dados: FormData) => Promise<EstadoDoFormulario>,
   { limpar = true }: { limpar?: boolean } = {},
 ) {
-  const [estado, despachar, pendente] = useActionState(acao, inicial);
+  const [estado, despachar, enviando] = useActionState(acao, inicial);
+  const hidratado = useHidratado();
   const ref = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
@@ -26,7 +32,18 @@ export function useFormulario(
     startTransition(() => despachar(dados));
   }
 
-  return { estado, enviar, pendente, ref };
+  return { estado, enviar, pendente: enviando || !hidratado, ref };
+}
+
+const semAssinatura = () => () => {};
+
+// Falso no HTML do servidor e durante a hidratação; verdadeiro depois dela.
+function useHidratado() {
+  return useSyncExternalStore(
+    semAssinatura,
+    () => true,
+    () => false,
+  );
 }
 
 // Esvazia o que foi digitado e mantém o que foi escolhido nos seletores e nas
