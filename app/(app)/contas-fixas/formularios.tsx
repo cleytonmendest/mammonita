@@ -10,7 +10,8 @@ import { salvarMovimento } from "@/app/(app)/movimentos/acoes";
 import { CamposDoMovimento, type CadastrosDoMovimento, type MovimentoEditavel } from "@/app/(app)/movimentos/formularios";
 import type { Direcao } from "@/lib/contas-fixas/ler";
 import { valorParaDigitar } from "@/lib/contas/valor";
-import { FORMAS, tipoDaConta, type Forma, type TipoDeConta } from "@/lib/despesas/formas";
+import type { OpcaoDeDestino } from "@/lib/contas/destinos";
+import { FORMAS, destinoDaForma, type Forma } from "@/lib/despesas/formas";
 import { dispensarPrevista, excluirContaFixa, salvarContaFixa } from "./acoes";
 
 type Opcao = { id: string; nome: string };
@@ -23,11 +24,12 @@ export type ContaFixaEditavel = {
   categoria_id: string;
   forma: Forma;
   conta_id: string | null;
+  cartao_id: string | null; // só no crédito
   ativa: boolean;
 };
-// Contas não arquivadas, categorias de gasto e de entrada, e a conta principal.
+// Contas e cartões não arquivados, categorias de gasto e de entrada, e a conta principal.
 export type CadastrosDaContaFixa = {
-  contas: (Opcao & { tipo: TipoDeConta })[];
+  contas: OpcaoDeDestino[];
   gastos: Opcao[];
   entradas: Opcao[];
   principal: Opcao | null;
@@ -46,12 +48,13 @@ function CamposDaContaFixa({
 }: CadastrosDaContaFixa & { prefixo: string; contaFixa?: ContaFixaEditavel }) {
   const [direcao, setDirecao] = useState<Direcao>(contaFixa?.direcao ?? "saida");
   const [forma, setForma] = useState<Forma>(contaFixa?.direcao === "saida" ? contaFixa.forma : "boleto");
-  const tipo = tipoDaConta(forma);
+  const tipo = destinoDaForma(forma);
   // Saída: conta do tipo da forma. Entrada: qualquer conta com saldo. Vazio é
   // a conta principal do momento, que só vale para conta corrente.
   const opcoes = direcao === "saida" ? contas.filter((c) => c.tipo === tipo) : contas.filter((c) => c.tipo !== "cartao");
   const aceitaPrincipal = direcao === "entrada" || tipo === "corrente";
-  const contaInicial = contaFixa?.conta_id && opcoes.some((c) => c.id === contaFixa.conta_id) ? contaFixa.conta_id : "";
+  const escolhida = direcao === "saida" && tipo === "cartao" ? contaFixa?.cartao_id : contaFixa?.conta_id;
+  const contaInicial = escolhida && opcoes.some((c) => c.id === escolhida) ? escolhida : "";
   const categorias = direcao === "saida" ? gastos : entradas;
   const rotuloDaConta = direcao === "entrada" ? "Conta que recebe" : forma === "credito" ? "Cartão" : "Conta que paga";
 

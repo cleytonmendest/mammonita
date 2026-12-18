@@ -3,7 +3,7 @@
 -- no fim.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(47);
+select plan(50);
 
 -- "Loga" como um usuário: os mesmos claims que o Supabase põe no JWT. Com
 -- cliente, simula o token que o Claude recebe do servidor OAuth. Por padrão a
@@ -35,12 +35,14 @@ select lives_ok($$insert into public.instituicao (id, nome) values
   ('10000000-0000-0000-0000-000000000001', 'Nubank'),
   ('10000000-0000-0000-0000-000000000002', 'Itaú')$$,
   'cadastra instituições');
-select lives_ok($$insert into public.conta (id, nome, tipo, instituicao_id, dia_fechamento, dia_vencimento) values
-  ('20000000-0000-0000-0000-000000000001', 'Nubank conta', 'corrente', '10000000-0000-0000-0000-000000000001', null, null),
-  ('20000000-0000-0000-0000-000000000002', 'Nubank cartão', 'cartao', '10000000-0000-0000-0000-000000000001', 25, 5),
-  ('20000000-0000-0000-0000-000000000003', 'Latam Pass', 'cartao', '10000000-0000-0000-0000-000000000002', 3, 10),
-  ('20000000-0000-0000-0000-000000000004', 'Carteira', 'dinheiro', null, null, null)$$,
-  'cadastra corrente, dois cartões e carteira');
+select lives_ok($$insert into public.conta (id, nome, tipo, instituicao_id) values
+  ('20000000-0000-0000-0000-000000000001', 'Nubank conta', 'corrente', '10000000-0000-0000-0000-000000000001'),
+  ('20000000-0000-0000-0000-000000000004', 'Carteira', 'dinheiro', null)$$,
+  'cadastra corrente e carteira');
+select lives_ok($$insert into public.cartao (id, nome, instituicao_id, dia_fechamento, dia_vencimento) values
+  ('20000000-0000-0000-0000-000000000002', 'Nubank cartão', '10000000-0000-0000-0000-000000000001', 25, 5),
+  ('20000000-0000-0000-0000-000000000003', 'Latam Pass', '10000000-0000-0000-0000-000000000002', 3, 10)$$,
+  'cadastra dois cartões');
 select lives_ok($$update public.usuario set conta_principal_id = '20000000-0000-0000-0000-000000000001' where id = auth.uid()$$,
   'conta corrente vira a principal');
 select lives_ok($$insert into public.categoria (id, nome, tipo, orcamento_mensal) values
@@ -50,10 +52,10 @@ select lives_ok($$insert into public.categoria (id, nome, tipo, orcamento_mensal
 select lives_ok($$insert into public.fatura (id, cartao_id, mes_referencia, data_fechamento, vencimento) values
   ('40000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000002', '2027-01-01', '2026-12-25', '2027-01-05')$$,
   'cria fatura do cartão (mês do vencimento)');
-select lives_ok($$insert into public.despesa (id, valor, data_compra, categoria_id, forma, conta_id, status, fatura_id) values
+select lives_ok($$insert into public.despesa (id, valor, data_compra, categoria_id, forma, cartao_id, status, fatura_id) values
   ('50000000-0000-0000-0000-000000000001', 300, '2026-12-20', '30000000-0000-0000-0000-000000000001', 'credito', '20000000-0000-0000-0000-000000000002', 'na_fatura', '40000000-0000-0000-0000-000000000001')$$,
   'despesa no crédito, na fatura');
-select lives_ok($$insert into public.despesa (valor, data_compra, forma, conta_id, status, fatura_id, estorno_de) values
+select lives_ok($$insert into public.despesa (valor, data_compra, forma, cartao_id, status, fatura_id, estorno_de) values
   (-100, '2026-12-22', 'credito', '20000000-0000-0000-0000-000000000002', 'na_fatura', '40000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000001')$$,
   'estorno no crédito: negativo e ligado à original');
 select lives_ok($$with d as (
@@ -73,7 +75,7 @@ select lives_ok($$insert into public.movimento (tipo, valor, data, conta_id, mot
 select lives_ok($$insert into public.movimento (tipo, valor, data, conta_id, conta_destino_id) values
   ('transferencia', 200, '2026-12-05', '20000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000004')$$,
   'saque é transferência para a carteira');
-select lives_ok($$insert into public.cartao_final (conta_id, final, descricao) values ('20000000-0000-0000-0000-000000000002', '1234', 'físico')$$,
+select lives_ok($$insert into public.cartao_final (cartao_id, final, descricao) values ('20000000-0000-0000-0000-000000000002', '1234', 'físico')$$,
   'cadastra final do cartão');
 select lives_ok($$insert into public.notificacao (pacote_android, texto_original, recebida_em, chave_idempotencia, classificacao) values
   ('com.nu.production', 'Compra de R$ 30,00 aprovada', '2026-12-17 10:00-03', 'k1', 'duvida')$$,
@@ -86,11 +88,17 @@ select throws_ok($$insert into public.fatura (cartao_id, mes_referencia, data_fe
   '23503', null, 'recusa fatura numa conta corrente');
 select throws_ok($$insert into public.despesa (valor, data_compra, forma, conta_id, status, fatura_id) values
   (10, '2026-12-20', 'credito', '20000000-0000-0000-0000-000000000001', 'na_fatura', '40000000-0000-0000-0000-000000000001')$$,
-  '23503', null, 'recusa crédito numa conta corrente');
-select throws_ok($$insert into public.despesa (valor, data_compra, forma, conta_id, status, fatura_id) values
+  '23514', null, 'recusa crédito numa conta');
+select throws_ok($$insert into public.despesa (valor, data_compra, forma, cartao_id, status, fatura_id) values
+  (10, '2026-12-20', 'credito', '20000000-0000-0000-0000-000000000001', 'na_fatura', '40000000-0000-0000-0000-000000000001')$$,
+  '23503', null, 'recusa crédito com uma conta corrente no lugar do cartão');
+select throws_ok($$insert into public.despesa (valor, data_compra, forma, cartao_id, status) values
+  (10, '2026-12-20', 'debito', '20000000-0000-0000-0000-000000000002', 'paga')$$,
+  '23514', null, 'recusa débito num cartão de crédito');
+select throws_ok($$insert into public.despesa (valor, data_compra, forma, cartao_id, status, fatura_id) values
   (10, '2026-12-20', 'credito', '20000000-0000-0000-0000-000000000003', 'na_fatura', '40000000-0000-0000-0000-000000000001')$$,
   '23503', null, 'recusa crédito na fatura de outro cartão');
-select throws_ok($$insert into public.despesa (valor, data_compra, forma, conta_id, status) values
+select throws_ok($$insert into public.despesa (valor, data_compra, forma, cartao_id, status) values
   (10, '2026-12-20', 'credito', '20000000-0000-0000-0000-000000000002', 'na_fatura')$$,
   '23514', null, 'recusa crédito sem fatura');
 select throws_ok($$insert into public.despesa (valor, data_compra, forma, conta_id, status) values
@@ -111,10 +119,10 @@ select throws_ok($$insert into public.movimento (tipo, valor, data, conta_id, fa
   ('saida', 200, '2027-01-05', '20000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000001'),
   ('saida', 100, '2027-01-05', '20000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000001')$$,
   '23505', null, 'recusa segundo pagamento da mesma fatura');
-select throws_ok($$insert into public.cartao_final (conta_id, final) values ('20000000-0000-0000-0000-000000000002', '12345')$$,
+select throws_ok($$insert into public.cartao_final (cartao_id, final) values ('20000000-0000-0000-0000-000000000002', '12345')$$,
   '22001', null, 'recusa final com mais de 4 dígitos');
-select throws_ok($$insert into public.conta (nome, tipo, dia_fechamento, dia_vencimento) values ('X', 'corrente', 10, null)$$,
-  '23514', null, 'recusa conta corrente com dia de fechamento');
+select throws_ok($$insert into public.conta (nome, tipo) values ('X', 'cartao')$$,
+  '22P02', null, 'recusa cartão como tipo de conta');
 select throws_ok($$update public.usuario set conta_principal_id = '20000000-0000-0000-0000-000000000002' where id = auth.uid()$$,
   '23503', null, 'recusa cartão como conta principal');
 select throws_ok($$update public.usuario set acesso_ia = true where id = auth.uid()$$,
@@ -156,7 +164,8 @@ select throws_ok($$insert into public.instituicao (nome) values ('Banco do famil
 -- Dono pelo Claude, com acesso_ia ----------------------------------------------
 select pg_temp.entrar('aaaaaaaa-0000-0000-0000-000000000001', 'cliente-claude');
 
-select is((select count(*) from public.conta), 4::bigint, 'com acesso_ia, a IA vê as contas do dono');
+select is((select count(*) from public.conta) + (select count(*) from public.cartao), 4::bigint,
+  'com acesso_ia, a IA vê as contas e os cartões do dono');
 select throws_ok($$update public.despesa set descricao = 'mercado' where id = '50000000-0000-0000-0000-000000000001'$$,
   'P0001', null, 'IA não escreve sem motivo');
 select set_config('app.motivo', 'categorizada pela auditoria', true);

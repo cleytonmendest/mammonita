@@ -35,14 +35,12 @@ type Busca = Promise<{ mes?: string | string[] }>;
 
 const ICONE_DA_CONTA: Record<TipoDeConta, LucideIcon> = {
   corrente: Landmark,
-  cartao: CreditCard,
   beneficio: Ticket,
   dinheiro: Wallet,
 };
 
 const TIPO_DA_CONTA: Record<TipoDeConta, string> = {
   corrente: "Conta",
-  cartao: "Cartão",
   beneficio: "Benefício",
   dinheiro: "Dinheiro",
 };

@@ -5,6 +5,7 @@ import { exigirLoginCompleto } from "@/lib/acesso/sessao";
 import { formatarValor } from "@/lib/contas/valor";
 import type { Direcao } from "@/lib/contas-fixas/ler";
 import { diaEMes, hojeEmSaoPaulo, lerMes, mesCurto } from "@/lib/datas/mes";
+import { juntarDestinos } from "@/lib/contas/destinos";
 import { rotuloDaForma, type Forma, type TipoDeConta } from "@/lib/despesas/formas";
 import {
   ConfirmarEntrada,
@@ -21,6 +22,7 @@ type Despesa = {
   data_compra: string;
   forma: Forma;
   conta_id: string | null;
+  cartao_id: string | null;
   categoria_id: string | null;
   descricao: string | null;
   estabelecimento: string | null;
@@ -63,16 +65,16 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
   const mes = lerMes(typeof pedido === "string" ? pedido : undefined, hoje);
   const primeiroDia = `${mes}-01`;
 
-  const [fixas, despesas, movimentos, despesasAtrasadas, entradasAtrasadas, contas, categorias, perfil] =
+  const [fixas, despesas, movimentos, despesasAtrasadas, entradasAtrasadas, contas, cartoes, categorias, perfil] =
     await Promise.all([
       supabase
         .from("conta_fixa")
-        .select("id, nome, direcao, valor_estimado, dia_vencimento, categoria_id, forma, conta_id, ativa")
+        .select("id, nome, direcao, valor_estimado, dia_vencimento, categoria_id, forma, conta_id, cartao_id, ativa")
         .order("nome")
         .returns<ContaFixa[]>(),
       supabase
         .from("despesa")
-        .select("id, valor, data_compra, forma, conta_id, categoria_id, descricao, estabelecimento, status, conta_fixa_id")
+        .select("id, valor, data_compra, forma, conta_id, cartao_id, categoria_id, descricao, estabelecimento, status, conta_fixa_id")
         .eq("mes_conta_fixa", primeiroDia)
         .returns<Despesa[]>(),
       supabase
@@ -95,6 +97,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
         .returns<Atrasada[]>(),
       // Também as arquivadas, para dar nome aos lançamentos antigos.
       supabase.from("conta").select("id, nome, tipo, arquivada").order("nome"),
+      supabase.from("cartao").select("id, nome, arquivado").order("nome"),
       supabase.from("categoria").select("id, nome, tipo").order("nome"),
       supabase.from("usuario").select("conta_principal_id").eq("id", id).maybeSingle(),
     ]);
@@ -105,6 +108,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
     despesasAtrasadas.error ||
     entradasAtrasadas.error ||
     contas.error ||
+    cartoes.error ||
     categorias.error ||
     perfil.error
   ) {
@@ -112,11 +116,12 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
   }
 
   const fixa = new Map(fixas.data.map((f) => [f.id, f]));
-  const nomeDaConta = new Map(contas.data.map((c) => [c.id, c.nome]));
+  const nomeDaConta = new Map([...contas.data, ...cartoes.data].map((c) => [c.id, c.nome]));
   const nomeDaCategoria = new Map(categorias.data.map((c) => [c.id, c.nome]));
-  const abertas = contas.data
-    .filter((c) => !c.arquivada)
-    .map(({ id, nome, tipo }) => ({ id, nome, tipo: tipo as TipoDeConta }));
+  const abertas = juntarDestinos(
+    contas.data.filter((c) => !c.arquivada).map(({ id, nome, tipo }) => ({ id, nome, tipo: tipo as TipoDeConta })),
+    cartoes.data.filter((c) => !c.arquivado),
+  );
   const principalId = perfil.data?.conta_principal_id ?? null;
   const principal = principalId ? { id: principalId, nome: nomeDaConta.get(principalId) ?? "conta principal" } : null;
   const gastos = categorias.data.filter((c) => c.tipo === "gasto").map(({ id, nome }) => ({ id, nome }));
@@ -190,7 +195,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
           [
             `Confirmada em ${diaEMes(d.data_compra)}`,
             rotuloDaForma(d.forma),
-            d.conta_id ? nomeDaConta.get(d.conta_id) : null,
+            nomeDaConta.get(d.cartao_id ?? d.conta_id ?? ""),
             situacao,
           ]
             .filter(Boolean)
@@ -247,7 +252,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
   }
 
   function resumoDaFixa(f: ContaFixa) {
-    const conta = f.conta_id ? nomeDaConta.get(f.conta_id) : "conta principal";
+    const conta = f.cartao_id || f.conta_id ? nomeDaConta.get(f.cartao_id ?? f.conta_id ?? "") : "conta principal";
     return (
       <div className={LINHA_COM_VALOR}>
         <div className="min-w-0">

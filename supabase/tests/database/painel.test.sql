@@ -2,6 +2,14 @@
 -- faturas a pagar (regras 13, 14 e 29, passo 7 do web). Rodam com `pnpm test:db`.
 begin;
 create extension if not exists pgtap with schema extensions;
+
+-- Cartão de crédito para os testes: tabela própria, sem saldo.
+create function pg_temp.cartao(nome text, fecha int, vence int, pagadora uuid default null,
+                                instituicao uuid default null) returns uuid
+language sql as $$
+  insert into public.cartao (nome, dia_fechamento, dia_vencimento, conta_pagadora_id, instituicao_id)
+  values (nome, fecha, vence, pagadora, instituicao) returning id
+$$;
 select plan(16);
 
 -- O dia de hoje fica fixo em 10/01/2027 (só nesta transação).
@@ -33,7 +41,7 @@ insert into ids values
   ('itau', public.criar_conta('Itaú conta', 'corrente')),
   ('vr', public.criar_conta('VR', 'beneficio')),
   ('carteira', public.criar_conta('Carteira', 'dinheiro')),
-  ('latam', public.criar_conta('Latam', 'cartao', null, 25::smallint, 5::smallint)),
+  ('latam', pg_temp.cartao('Latam', 25, 5)),
   ('antiga', public.criar_conta('Antiga', 'corrente')),
   ('reserva', public.criar_conta('Reserva', 'corrente', saldo_inicial => 300));
 update public.conta set arquivada = true where id in (pg_temp.id('antiga'), pg_temp.id('reserva'));
@@ -44,15 +52,15 @@ insert into ids select 'salario', id from public.categoria where nome = 'Salári
 
 -- Despesas -----------------------------------------------------------------------------
 insert into ids values
-  ('feira', public.salvar_despesa(null, 100, '2027-01-05', 'debito', pg_temp.id('nubank'), pg_temp.id('mercado'))),
+  ('feira', public.salvar_despesa(null, 100, '2027-01-05', 'debito', pg_temp.id('nubank'), null, pg_temp.id('mercado'))),
   -- Fecha dia 25 e vence dia 5: a compra de 20/12 é da fatura de janeiro.
-  ('presente', public.salvar_despesa(null, 300, '2026-12-20', 'credito', pg_temp.id('latam'), pg_temp.id('mercado'))),
+  ('presente', public.salvar_despesa(null, 300, '2026-12-20', 'credito', null, pg_temp.id('latam'), pg_temp.id('mercado'))),
   -- E a de 08/01, da fatura de fevereiro.
-  ('compra', public.salvar_despesa(null, 200, '2027-01-08', 'credito', pg_temp.id('latam'), pg_temp.id('mercado'))),
-  ('almoco', public.salvar_despesa(null, 40, '2027-01-04', 'beneficio', pg_temp.id('vr'), pg_temp.id('mercado'))),
-  ('conserto', public.salvar_despesa(null, 500, '2027-01-03', 'boleto', null, pg_temp.id('casa'))),        -- a pagar
+  ('compra', public.salvar_despesa(null, 200, '2027-01-08', 'credito', null, pg_temp.id('latam'), pg_temp.id('mercado'))),
+  ('almoco', public.salvar_despesa(null, 40, '2027-01-04', 'beneficio', pg_temp.id('vr'), null, pg_temp.id('mercado'))),
+  ('conserto', public.salvar_despesa(null, 500, '2027-01-03', 'boleto', null, null, pg_temp.id('casa'))),        -- a pagar
   ('padaria', public.salvar_despesa(null, 50, '2027-01-02', 'debito', pg_temp.id('nubank'))),             -- sem categoria
-  ('cinema', public.salvar_despesa(null, 80, '2026-12-28', 'debito', pg_temp.id('nubank'), pg_temp.id('lazer')));
+  ('cinema', public.salvar_despesa(null, 80, '2026-12-28', 'debito', pg_temp.id('nubank'), null, pg_temp.id('lazer')));
 -- Estorno no débito, em janeiro, e no crédito, que entra na fatura aberta em 09/01: a de fevereiro.
 select public.salvar_estorno(null, pg_temp.id('feira'), 30, '2027-01-09');
 select public.salvar_estorno(null, pg_temp.id('presente'), 20, '2027-01-09');
@@ -121,7 +129,7 @@ select results_eq(
 
 -- Confirmar a prevista leva o valor do previsto para o gasto.
 select public.salvar_despesa((select id from public.despesa where conta_fixa_id = pg_temp.id('aluguel')),
-                             1950, '2027-01-10', 'boleto', null, pg_temp.id('casa'), 'Aluguel');
+                             1950, '2027-01-10', 'boleto', null, null, pg_temp.id('casa'), 'Aluguel');
 select results_eq(
   $$select gasto, previsto from public.orcamento_do_mes('2027-01-01') where nome = 'Casa'$$,
   $$values (2450.00, 0::numeric)$$,

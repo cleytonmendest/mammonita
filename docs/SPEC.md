@@ -24,7 +24,8 @@ Não é produto. Não será vendido nem lançado.
 
 - **Instituição:** banco ou emissor (Itaú, Nubank, iFood Benefícios...). Cadastrável pelo usuário.
 - **App de origem:** pacote Android que gera notificações (app de um banco ou Google Wallet). Cadastrável e ligado a uma instituição, exceto o Google Wallet, que serve vários cartões.
-- **Conta:** onde o dinheiro está ou por onde passa. Tipos: corrente, cartão de crédito, benefício, dinheiro.
+- **Conta:** onde o dinheiro está. Tem saldo. Tipos: corrente, benefício, dinheiro.
+- **Cartão:** cartão de crédito. Não tem saldo: tem faturas, pagas por uma conta corrente (vazio = a principal). Fica em cadastro próprio, separado das contas.
 - **Conta principal:** a conta centralizadora escolhida pelo usuário (hoje, Nubank).
 - **Despesa:** o que foi gasto ou o que se deve. Alimenta o orçamento.
 - **Movimento:** dinheiro entrando ou saindo de uma conta. Alimenta o fluxo de caixa. Tipos: saída, entrada, transferência, estorno e ajuste.
@@ -225,14 +226,15 @@ Todas as tabelas têm dono (usuário) e permissões por usuário. O schema compl
 | usuario | nome, conta_principal, acesso_ia |
 | instituicao | nome |
 | app_origem | pacote_android, nome, instituicao (opcional), ativo |
-| conta | instituicao, nome, tipo (corrente, cartao, beneficio, dinheiro), dia_fechamento, dia_vencimento, conta_pagadora (vazio = principal), arquivada |
-| cartao_final | conta, final (4 dígitos), descricao |
+| conta | instituicao, nome, tipo (corrente, beneficio, dinheiro), arquivada |
+| cartao | instituicao, nome, dia_fechamento, dia_vencimento, conta_pagadora (corrente; vazio = principal), arquivado |
+| cartao_final | cartão de crédito ou conta (o débito), final (4 dígitos), descricao |
 | categoria | nome, tipo (gasto, entrada), orcamento_mensal |
-| despesa | valor, data_compra, categoria, descricao, estabelecimento, forma, conta, status, fatura, parcelamento, numero_parcela, conta_fixa, mes_conta_fixa, estorno_de |
+| despesa | valor, data_compra, categoria, descricao, estabelecimento, forma, conta (fora do crédito) ou cartao (no crédito), status, fatura, parcelamento, numero_parcela, conta_fixa, mes_conta_fixa, estorno_de |
 | fatura | cartao, mes_referencia (mês do vencimento), data_fechamento, vencimento, status |
 | movimento | conta, valor, data, tipo (saida, entrada, transferencia, estorno, ajuste), conta_destino, categoria (para entradas), fatura (se for pagamento de fatura), despesa (despesa fora do crédito, ou o estorno dela), conta_fixa, mes_conta_fixa, status (prevista, realizada), motivo (obrigatório no ajuste) |
 | parcelamento | valor_total, num_parcelas, data_compra, cartao, descricao, estabelecimento |
-| conta_fixa | nome, valor_estimado, dia_vencimento, direcao (saida, entrada), categoria, forma, conta (vazio = principal), ativa |
+| conta_fixa | nome, valor_estimado, dia_vencimento, direcao (saida, entrada), categoria, forma, conta (vazio = principal) ou cartao (no crédito), ativa |
 | notificacao | dispositivo, app_origem, pacote_android, texto_original, dados_brutos, recebida_em, chave_idempotencia, extraido, classificacao (transacao, informativo, duvida), status (nova, aprovada, descartada, duplicata), decidido_por (regra, ia, voce), motivo, decidido_em, despesa ou movimento gerado, duplicata_de |
 | meta | nome, valor_alvo, prazo, descricao |
 | dispositivo | nome, token_hash, ultimo_contato_em, revogado_em |

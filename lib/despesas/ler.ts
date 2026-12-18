@@ -9,6 +9,7 @@ export type DespesaLida = {
   data_compra: string;
   forma: Forma;
   conta_id: string | null;
+  cartao_id: string | null; // no crédito, o cartão vai aqui e a conta fica vazia
   categoria_id: string | null;
   descricao: string | null;
   estabelecimento: string | null;
@@ -36,13 +37,16 @@ export function lerDespesa(dados: FormData): { erro: string } | { despesa: Despe
     if (!DATA.test(pagoEm)) return { erro: "Informe a data em que o boleto foi pago." };
   }
   const usaConta = forma !== "nenhuma" && (forma !== "boleto" || pagoEm !== null);
+  // O mesmo campo escolhe a conta ou, no crédito, o cartão.
+  const escolhida = usaConta ? campo(dados, "conta") || null : null;
 
   return {
     despesa: {
       valor,
       data_compra: dataCompra,
       forma,
-      conta_id: usaConta ? campo(dados, "conta") || null : null,
+      conta_id: forma === "credito" ? null : escolhida,
+      cartao_id: forma === "credito" ? escolhida : null,
       categoria_id: campo(dados, "categoria") || null,
       descricao: campo(dados, "descricao") || null,
       estabelecimento: campo(dados, "estabelecimento") || null,

@@ -54,18 +54,19 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
   const hoje = hojeEmSaoPaulo();
   const mes = lerMes(typeof pedido === "string" ? pedido : undefined, hoje);
 
-  const [faturas, contas, categorias, perfil] = await Promise.all([
+  const [faturas, contas, cartoes, categorias, perfil] = await Promise.all([
     supabase
       .from("fatura")
       .select("id, cartao_id, data_fechamento, vencimento, status")
       .eq("mes_referencia", `${mes}-01`)
       .returns<Fatura[]>(),
     // Também as arquivadas, para dar nome aos pagamentos antigos.
-    supabase.from("conta").select("id, nome, tipo, arquivada, conta_pagadora_id").order("nome"),
+    supabase.from("conta").select("id, nome, tipo, arquivada").order("nome"),
+    supabase.from("cartao").select("id, nome, conta_pagadora_id").order("nome"),
     supabase.from("categoria").select("id, nome").eq("tipo", "gasto"),
     supabase.from("usuario").select("conta_principal_id").eq("id", id).maybeSingle(),
   ]);
-  if (faturas.error || contas.error || categorias.error || perfil.error) return ERRO;
+  if (faturas.error || contas.error || cartoes.error || categorias.error || perfil.error) return ERRO;
 
   const ids = faturas.data.map((f) => f.id);
   const [despesas, pagamentos] = await Promise.all([
@@ -88,15 +89,16 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
   if (originais.error) return ERRO;
 
   const conta = new Map(contas.data.map((c) => [c.id, c]));
+  const cartaoPorId = new Map(cartoes.data.map((c) => [c.id, c]));
   const nomeDaCategoria = new Map(categorias.data.map((c) => [c.id, c.nome]));
   const nomeDaOriginal = new Map(originais.data.map((o) => [o.id, o.estabelecimento ?? o.descricao ?? "despesa sem descrição"]));
   const pagamentoDa = new Map(pagamentos.data.map((p) => [p.fatura_id, p]));
   const correntes = contas.data.filter((c) => c.tipo === "corrente" && !c.arquivada).map(({ id, nome }) => ({ id, nome }));
   const principalId = perfil.data?.conta_principal_id ?? null;
-  const temCartao = contas.data.some((c) => c.tipo === "cartao");
+  const temCartao = cartoes.data.length > 0;
 
   const ordenadas = [...faturas.data].sort((a, b) =>
-    (conta.get(a.cartao_id)?.nome ?? "").localeCompare(conta.get(b.cartao_id)?.nome ?? "", "pt-BR"),
+    (cartaoPorId.get(a.cartao_id)?.nome ?? "").localeCompare(cartaoPorId.get(b.cartao_id)?.nome ?? "", "pt-BR"),
   );
 
   function titulo(d: Despesa) {
@@ -125,7 +127,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
         </p>
       ) : (
         ordenadas.map((f) => {
-          const cartao = conta.get(f.cartao_id);
+          const cartao = cartaoPorId.get(f.cartao_id);
           const itens = despesas.data.filter((d) => d.fatura_id === f.id);
           const total = Math.round(itens.reduce((soma, d) => soma + Number(d.valor), 0) * 100) / 100;
           const pagamento = pagamentoDa.get(f.id);

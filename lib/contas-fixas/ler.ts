@@ -12,6 +12,7 @@ export type ContaFixaLida = {
   categoria_id: string;
   forma: Forma | null; // só na saída; na entrada, o banco tira do tipo da conta
   conta_id: string | null; // vazio = conta principal
+  cartao_id: string | null; // só no crédito, no lugar da conta
   ativa: boolean;
 };
 
@@ -39,6 +40,8 @@ export function lerContaFixa(dados: FormData): { contaFixa: ContaFixaLida } | { 
     if (!forma || forma === "nenhuma") return { erro: "Escolha a forma de pagamento." };
   }
 
+  // O mesmo campo escolhe a conta ou, no crédito, o cartão.
+  const escolhida = campo(dados, "conta") || null;
   return {
     contaFixa: {
       nome,
@@ -47,7 +50,8 @@ export function lerContaFixa(dados: FormData): { contaFixa: ContaFixaLida } | { 
       dia_vencimento: dia,
       categoria_id: categoria,
       forma,
-      conta_id: campo(dados, "conta") || null,
+      conta_id: forma === "credito" ? null : escolhida,
+      cartao_id: forma === "credito" ? escolhida : null,
       ativa: campo(dados, "ativa") !== "nao",
     },
   };

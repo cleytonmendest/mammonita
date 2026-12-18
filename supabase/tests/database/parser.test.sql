@@ -8,6 +8,14 @@ begin;
 -- o teste começa sem eles (tudo volta no rollback).
 delete from vault.secrets where name in ('parser_url', 'parser_segredo');
 create extension if not exists pgtap with schema extensions;
+
+-- Cartão de crédito para os testes: tabela própria, sem saldo.
+create function pg_temp.cartao(nome text, fecha int, vence int, pagadora uuid default null,
+                                instituicao uuid default null) returns uuid
+language sql as $$
+  insert into public.cartao (nome, dia_fechamento, dia_vencimento, conta_pagadora_id, instituicao_id)
+  values (nome, fecha, vence, pagadora, instituicao) returning id
+$$;
 select plan(100);
 
 -- O dia de hoje fica fixo em 10/01/2027 (só nesta transação).
@@ -94,11 +102,11 @@ insert into public.instituicao (nome) values ('Nubank'), ('iFood'), ('Latam');
 insert into ids select 'inst_' || lower(nome), id from public.instituicao;
 insert into ids values
   ('nu_conta', public.criar_conta('Nubank conta', 'corrente', pg_temp.id('inst_nubank'))),  -- vira a principal
-  ('nu_cartao', public.criar_conta('Nubank cartão', 'cartao', pg_temp.id('inst_nubank'), 25::smallint, 5::smallint)),
+  ('nu_cartao', pg_temp.cartao('Nubank cartão', 25, 5, instituicao => pg_temp.id('inst_nubank'))),
   ('ifood_alim', public.criar_conta('iFood Alimentação', 'beneficio', pg_temp.id('inst_ifood'))),
-  ('latam', public.criar_conta('Latam', 'cartao', pg_temp.id('inst_latam'), 25::smallint, 5::smallint));
-insert into public.cartao_final (conta_id, final) values
-  (pg_temp.id('nu_cartao'), '1234'), (pg_temp.id('ifood_alim'), '5678'), (pg_temp.id('latam'), '4321');
+  ('latam', pg_temp.cartao('Latam', 25, 5, instituicao => pg_temp.id('inst_latam')));
+insert into public.cartao_final (cartao_id, final) values (pg_temp.id('nu_cartao'), '1234'), (pg_temp.id('latam'), '4321');
+insert into public.cartao_final (conta_id, final) values (pg_temp.id('ifood_alim'), '5678');
 insert into public.app_origem (pacote_android, nome, instituicao_id) values
   ('com.nu.production', 'Nubank', pg_temp.id('inst_nubank')),
   ('br.com.ifood.benefits', 'iFood Benefícios', pg_temp.id('inst_ifood')),
@@ -112,8 +120,8 @@ select pg_temp.entrar('bbbbbbbb-0000-0000-0000-000000000002');
 insert into public.instituicao (nome) values ('Nubank');
 insert into ids select 'inst_b', id from public.instituicao where dono_id = 'bbbbbbbb-0000-0000-0000-000000000002';
 insert into ids values
-  ('b_cartao', public.criar_conta('Cartão do B', 'cartao', pg_temp.id('inst_b'), 10::smallint, 20::smallint));
-insert into public.cartao_final (conta_id, final) values (pg_temp.id('b_cartao'), '1234'), (pg_temp.id('b_cartao'), '8888');
+  ('b_cartao', pg_temp.cartao('Cartão do B', 10, 20, instituicao => pg_temp.id('inst_b')));
+insert into public.cartao_final (cartao_id, final) values (pg_temp.id('b_cartao'), '1234'), (pg_temp.id('b_cartao'), '8888');
 insert into public.app_origem (pacote_android, nome, instituicao_id) values ('com.nu.production', 'Nubank', pg_temp.id('inst_b'));
 
 reset role;
@@ -158,8 +166,8 @@ select is((select (m.tipo, m.valor, m.data, m.conta_id, m.descricao)::text
              from public.movimento m where m.despesa_id = (pg_temp.n('ifood1')).despesa_id),
           ('saida', 47.15, '2027-01-10'::date, pg_temp.id('ifood_alim'), 'FARMACIA EXEMPLO')::text,
           'com o movimento de saída do benefício');
-select is((pg_temp.n('ifood1')).extraido ->> 'conta_do_cartao', pg_temp.id('ifood_alim')::text,
-          'a conta do cartão fica guardada, para cruzar com o Google Wallet');
+select is((pg_temp.n('ifood1')).extraido ->> 'conta_id', pg_temp.id('ifood_alim')::text,
+          'a conta fica guardada, para cruzar com o Google Wallet');
 select is((select h.autor::text from public.historico h
             where h.tabela = 'despesa' and h.registro_id = (pg_temp.n('ifood1')).despesa_id),
           'regra', 'o histórico registra a regra como autora');
@@ -193,8 +201,8 @@ select is((pg_temp.n('wallet2')).despesa_id, null, 'e não lança nada');
 
 select pg_temp.ler('nu1', 'com.nu.production', '2027-01-10 16:00:03+00',
   '{"tipo": "compra", "valor": "21.90", "estabelecimento": "LOJA ONLINE", "final": "1234", "forma": "credito"}');
-select is((select (d.forma, d.conta_id, d.status, d.data_compra)::text from pg_temp.d('nu1') d),
-          ('credito', pg_temp.id('nu_cartao'), 'na_fatura', '2027-01-10'::date)::text,
+select is((select (d.forma, d.conta_id, d.cartao_id, d.status, d.data_compra)::text from pg_temp.d('nu1') d),
+          ('credito', null::uuid, pg_temp.id('nu_cartao'), 'na_fatura', '2027-01-10'::date)::text,
           'a compra no crédito pelo final entra na fatura do cartão');
 select is((select (f.dono_id, f.mes_referencia, f.data_fechamento, f.vencimento)::text
              from public.fatura f where f.id = (pg_temp.d('nu1')).fatura_id),
@@ -233,7 +241,7 @@ select is((pg_temp.n('wallet5')).status::text, 'nova', 'Wallet a mais de 30 minu
 -- Conta da compra ---------------------------------------------------------------------
 select pg_temp.entrar('aaaaaaaa-0000-0000-0000-000000000001');
 set local role authenticated;
-insert into public.cartao_final (conta_id, final) values (pg_temp.id('nu_cartao'), '7777'), (pg_temp.id('latam'), '7777');
+insert into public.cartao_final (cartao_id, final) values (pg_temp.id('nu_cartao'), '7777'), (pg_temp.id('latam'), '7777');
 reset role;
 select pg_temp.sem_usuario();
 select pg_temp.ler('nu4', 'com.nu.production', '2027-01-10 19:00+00',
@@ -251,8 +259,8 @@ select is((select (d.forma, d.conta_id, d.status)::text from pg_temp.d('nu5') d)
           'débito com o final do cartão de crédito sai da corrente do mesmo banco (regra 33)');
 select is((select m.conta_id from public.movimento m where m.despesa_id = (pg_temp.n('nu5')).despesa_id), pg_temp.id('nu_conta'),
           'com o movimento de saída na corrente');
-select is((pg_temp.n('nu5')).extraido ->> 'conta_do_cartao', pg_temp.id('nu_cartao')::text,
-          'e a conta do cartão continua sendo a do final');
+select is((pg_temp.n('nu5')).extraido ->> 'cartao_id', pg_temp.id('nu_cartao')::text,
+          'e o cartão continua sendo o do final');
 
 select pg_temp.ler('nu6', 'com.nu.production', '2027-01-10 19:03+00',
   '{"tipo": "compra", "valor": "30.00", "final": "1234", "forma": "beneficio"}');
@@ -286,7 +294,7 @@ select is((pg_temp.d('ifood3')).conta_id, pg_temp.id('ifood_alim'), 'conta arqui
 select pg_temp.entrar('aaaaaaaa-0000-0000-0000-000000000001');
 set local role authenticated;
 insert into ids values ('streaming',
-  public.salvar_conta_fixa(null, 'Streaming', 'saida', 55.90, 20, pg_temp.id('mercado'), 'credito', pg_temp.id('latam')));
+  public.salvar_conta_fixa(null, 'Streaming', 'saida', 55.90, 20, pg_temp.id('mercado'), 'credito', null, pg_temp.id('latam')));
 insert into ids select 'prevista', d.id from public.despesa d where d.conta_fixa_id = pg_temp.id('streaming');
 reset role;
 select pg_temp.sem_usuario();
@@ -308,7 +316,7 @@ update public.fatura set status = 'aberta' where id = (pg_temp.d('nu1')).fatura_
 -- Cada dono com os seus cartões.
 select pg_temp.notif('b1', 'bbbbbbbb-0000-0000-0000-000000000002', 'com.nu.production', '2027-01-10 19:09+00');
 select public.aplicar_leitura(pg_temp.id('b1'), '{"tipo": "compra", "valor": "8.00", "final": "1234", "forma": "credito"}');
-select is((select (d.dono_id, d.conta_id)::text from pg_temp.d('b1') d),
+select is((select (d.dono_id, d.cartao_id)::text from pg_temp.d('b1') d),
           ('bbbbbbbb-0000-0000-0000-000000000002'::uuid, pg_temp.id('b_cartao'))::text,
           'o mesmo final em donos diferentes cai no cartão do dono da notificação');
 select is((select f.dono_id from public.fatura f where f.id = (pg_temp.d('b1')).fatura_id),
@@ -420,7 +428,7 @@ select throws_ok($$select public.descartar_notificacao(pg_temp.id('oferta'), 'De
 -- Lançar.
 select pg_temp.passo();
 insert into ids values ('desp_wallet3',
-  public.lancar_da_notificacao(pg_temp.id('wallet3'), 15, '2027-01-10', 'debito', pg_temp.id('nu_conta'),
+  public.lancar_da_notificacao(pg_temp.id('wallet3'), 15, '2027-01-10', 'debito', pg_temp.id('nu_conta'), null,
                                pg_temp.id('mercado'), null, 'PADARIA'));
 select pg_temp.passo();
 select is((select (d.valor, d.forma, d.conta_id, d.categoria_id, d.estabelecimento, d.status)::text
@@ -434,13 +442,13 @@ select throws_ok($$select public.lancar_da_notificacao(pg_temp.id('wallet3'), 15
   '22023', 'Esta notificação já foi decidida', 'não se lança duas vezes');
 
 -- Confirmar a prevista da conta fixa.
-select is(public.lancar_da_notificacao(pg_temp.id('latam1'), 55.90, '2027-01-10', 'credito', pg_temp.id('latam'),
+select is(public.lancar_da_notificacao(pg_temp.id('latam1'), 55.90, '2027-01-10', 'credito', null, pg_temp.id('latam'),
                                        pg_temp.id('mercado'), 'Streaming', 'STREAMING', null, pg_temp.id('prevista')),
           pg_temp.id('prevista'), 'com a prevista, lançar confirma a própria prevista');
 select is((select (d.status, d.conta_fixa_id)::text from public.despesa d where d.id = pg_temp.id('prevista')),
           ('na_fatura', pg_temp.id('streaming'))::text, 'que vira a compra real, ainda ligada à conta fixa');
 select is((pg_temp.n('latam1')).motivo, 'Confirmada como a conta fixa prevista.', 'com o motivo da confirmação');
-select throws_ok($$select public.lancar_da_notificacao(pg_temp.id('nu7'), 12, '2027-01-10', 'credito', pg_temp.id('latam'),
+select throws_ok($$select public.lancar_da_notificacao(pg_temp.id('nu7'), 12, '2027-01-10', 'credito', null, pg_temp.id('latam'),
                                                        null, null, null, null, pg_temp.id('prevista'))$$,
   '22023', 'A conta fixa prevista não está mais pendente', 'prevista já confirmada não se confirma de novo');
 
@@ -491,7 +499,7 @@ select throws_ok($$select public.reabrir_notificacao(pg_temp.id('wallet3'))$$, '
 
 -- Lançar de novo a reaberta leva a duplicata junto.
 insert into ids values ('desp_nu1_nova',
-  public.lancar_da_notificacao(pg_temp.id('nu1'), 21.90, '2027-01-10', 'credito', pg_temp.id('nu_cartao')));
+  public.lancar_da_notificacao(pg_temp.id('nu1'), 21.90, '2027-01-10', 'credito', null, pg_temp.id('nu_cartao')));
 select is((pg_temp.n('wallet2')).despesa_id, pg_temp.id('desp_nu1_nova'), 'as duplicatas apontam para a despesa lançada');
 
 -- Desfazer o lançamento pelo histórico.

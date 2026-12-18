@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { Colunas, ICONE_DA_FORMA, LINHA_COM_VALOR, Marcador, Pagina, Secao, SetasDoMes, TituloDoMes, tomDoNome } from "@/app/_componentes/blocos";
 import { exigirLoginCompleto } from "@/lib/acesso/sessao";
 import { formatarValor } from "@/lib/contas/valor";
+import { juntarDestinos } from "@/lib/contas/destinos";
 import { rotuloDaForma, type TipoDeConta } from "@/lib/despesas/formas";
 import { diaEMes, hojeEmSaoPaulo, lerMes, limitesDoMes, mesCurto } from "@/lib/datas/mes";
 import { EditarEstorno, NovoEstorno } from "./estornos";
@@ -46,11 +47,11 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
   const mes = lerMes(typeof pedido === "string" ? pedido : undefined, hoje);
   const { inicio, fim } = limitesDoMes(mes);
 
-  const [despesas, contas, categorias, perfil] = await Promise.all([
+  const [despesas, contas, cartoes, categorias, perfil] = await Promise.all([
     supabase
       .from("despesa")
       .select(
-        "id, valor, data_compra, forma, conta_id, categoria_id, descricao, estabelecimento, status, parcelamento_id, numero_parcela, parcelamento(valor_total, num_parcelas, data_compra, cartao_id, descricao, estabelecimento), estorno_de, fatura(mes_referencia), movimento(data, tipo)",
+        "id, valor, data_compra, forma, conta_id, cartao_id, categoria_id, descricao, estabelecimento, status, parcelamento_id, numero_parcela, parcelamento(valor_total, num_parcelas, data_compra, cartao_id, descricao, estabelecimento), estorno_de, fatura(mes_referencia), movimento(data, tipo)",
       )
       .gte("data_compra", inicio)
       .lt("data_compra", fim)
@@ -58,11 +59,12 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
       .order("criado_em", { ascending: false })
       .returns<Despesa[]>(),
     supabase.from("conta").select("id, nome, tipo").eq("arquivada", false).order("nome").returns<{ id: string; nome: string; tipo: TipoDeConta }[]>(),
+    supabase.from("cartao").select("id, nome").eq("arquivado", false).order("nome"),
     supabase.from("categoria").select("id, nome").eq("tipo", "gasto").order("nome"),
     supabase.from("usuario").select("conta_principal_id").eq("id", id).maybeSingle(),
   ]);
 
-  if (despesas.error || contas.error || categorias.error || perfil.error) {
+  if (despesas.error || contas.error || cartoes.error || categorias.error || perfil.error) {
     return (
       <p role="alert" className="text-sm text-destructive">
         Não deu para carregar as despesas. Atualize a página.
@@ -104,11 +106,12 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
   );
 
   const naoAuditada = new Set((lancadasPelaRegra.data as { despesa_id: string }[]).map((n) => n.despesa_id));
-  const nomeDaConta = new Map(contas.data.map((c) => [c.id, c.nome]));
+  const destinos = juntarDestinos(contas.data, cartoes.data);
+  const nomeDaConta = new Map(destinos.map((c) => [c.id, c.nome]));
   const nomeDaCategoria = new Map(categorias.data.map((c) => [c.id, c.nome]));
   const principalId = perfil.data?.conta_principal_id ?? null;
   const principal = principalId ? { id: principalId, nome: nomeDaConta.get(principalId) ?? "conta principal" } : null;
-  const cadastros = { contas: contas.data, categorias: categorias.data, principal, hoje };
+  const cadastros = { contas: destinos, categorias: categorias.data, principal, hoje };
 
   function situacao(d: Despesa) {
     if (d.forma === "credito" && d.fatura) {
@@ -278,7 +281,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
                                 <p className="text-sm text-muted-foreground">
                                   {[
                                     rotuloDaForma(d.forma),
-                                    d.conta_id ? nomeDaConta.get(d.conta_id) : null,
+                                    nomeDaConta.get(d.cartao_id ?? d.conta_id ?? ""),
                                     d.categoria_id ? nomeDaCategoria.get(d.categoria_id) : "Sem categoria",
                                     situacao(d),
                                     jaEstornado > 0 ? `Estornado ${formatarValor(jaEstornado)}` : null,

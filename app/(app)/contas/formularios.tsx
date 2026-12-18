@@ -98,8 +98,8 @@ export function TornarPrincipal({ contaId }: { contaId: string }) {
   );
 }
 
-export function NovoFinal({ contaId, contaNome }: { contaId: string; contaNome: string }) {
-  const { estado, enviar, pendente, aguardando, ref } = useFormulario(adicionarFinal.bind(null, contaId));
+export function NovoFinal({ onde, contaId, contaNome }: { onde: "conta" | "cartao"; contaId: string; contaNome: string }) {
+  const { estado, enviar, pendente, aguardando, ref } = useFormulario(adicionarFinal.bind(null, onde, contaId));
   const prefixo = `final-${contaId}`;
   return (
     <form ref={ref} onSubmit={enviar} className="flex flex-col gap-2">

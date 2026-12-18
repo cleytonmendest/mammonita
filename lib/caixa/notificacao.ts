@@ -5,7 +5,7 @@ import { lerForma, type Forma } from "@/lib/despesas/formas";
 // já preenchido com o que foi lido. Funções puras, testadas em notificacao.test.ts.
 
 // O que a leitura guardou (aplicar_leitura): o que o parser leu e o que o
-// banco achou, como a conta e a prevista da conta fixa.
+// banco achou, como o cartão de crédito, a conta e a prevista da conta fixa.
 export type Extraido = {
   valor?: string;
   estabelecimento?: string | null;
@@ -13,8 +13,8 @@ export type Extraido = {
   final?: string | null;
   carteira?: boolean;
   cartao?: string;
-  conta_id?: string;
-  conta_do_cartao?: string;
+  cartao_id?: string; // cartão de crédito dono do final lido
+  conta_id?: string; // conta de onde o dinheiro sai, ou dona do final lido
   prevista_id?: string;
 } | null;
 
@@ -41,14 +41,17 @@ export type DespesaPreenchida = {
   data_compra: string;
   forma: Forma;
   conta_id: string | null;
+  cartao_id: string | null;
   categoria_id: string | null;
   descricao: string | null;
   estabelecimento: string | null;
   pago_em: string | null;
 };
 
-// A data é a da notificação, no fuso de São Paulo. No Google Wallet, que não
-// diz a forma, a conta sugerida é a do cartão.
+// A data é a da notificação, no fuso de São Paulo. O cartão e a conta lidos
+// vão os dois: o formulário usa o cartão no crédito e a conta nas outras
+// formas, então no Google Wallet, que não diz a forma, a sugestão acompanha a
+// forma que você escolher.
 export function despesaDaNotificacao(n: NotificacaoLida): DespesaPreenchida {
   const e = n.extraido;
   return {
@@ -56,7 +59,8 @@ export function despesaDaNotificacao(n: NotificacaoLida): DespesaPreenchida {
     valor: valorLido(e) ?? 0,
     data_compra: hojeEmSaoPaulo(new Date(n.recebida_em)),
     forma: (e?.forma && lerForma(e.forma)) || "debito",
-    conta_id: e?.conta_id ?? e?.conta_do_cartao ?? null,
+    conta_id: e?.conta_id ?? null,
+    cartao_id: e?.cartao_id ?? null,
     categoria_id: null,
     descricao: null,
     estabelecimento: e?.estabelecimento?.trim() || null,

@@ -6,17 +6,19 @@ import type { EstadoDoFormulario } from "@/app/_componentes/estado-do-formulario
 import { PainelDeEdicao, useFecharPainel } from "@/app/_componentes/painel-de-edicao";
 import { useFormulario } from "@/app/_componentes/usar-formulario";
 import { valorParaDigitar } from "@/lib/contas/valor";
-import { FORMAS, tipoDaConta, type Forma, type TipoDeConta } from "@/lib/despesas/formas";
+import type { OpcaoDeDestino } from "@/lib/contas/destinos";
+import { FORMAS, destinoDaForma, type Destino, type Forma } from "@/lib/despesas/formas";
 import { excluirDespesa, salvarDespesa } from "./acoes";
 
 type Opcao = { id: string; nome: string };
-export type ContaDaDespesa = Opcao & { tipo: TipoDeConta };
+export type ContaDaDespesa = OpcaoDeDestino;  // uma conta ou, no crédito, um cartão
 export type DespesaEditavel = {
   id: string;
   valor: number;
   data_compra: string;
   forma: Forma;
   conta_id: string | null;
+  cartao_id: string | null; // só no crédito
   categoria_id: string | null;
   descricao: string | null;
   estabelecimento: string | null;
@@ -27,7 +29,7 @@ export type Cadastros = { contas: ContaDaDespesa[]; categorias: Opcao[]; princip
 // À vista e de 2x a 99x, como no banco.
 export const OPCOES_DE_PARCELAS = Array.from({ length: 99 }, (_, k) => k + 1);
 
-const ROTULO_DA_CONTA: Record<TipoDeConta, string> = {
+const ROTULO_DA_CONTA: Record<Destino, string> = {
   corrente: "Conta",
   cartao: "Cartão",
   beneficio: "Benefício",
@@ -49,12 +51,14 @@ export function CamposDaDespesa({
   // como a forma de pagamento.
   const [parcelas, setParcelas] = useState("1");
   const parcelado = parcelavel && forma === "credito" && parcelas !== "1";
-  const tipo = tipoDaConta(forma);
+  const tipo = destinoDaForma(forma);
   const opcoes = contas.filter((c) => c.tipo === tipo);
-  // Conta já escolhida, se for do tipo certo; na conta corrente, a principal.
+  // Cartão (no crédito) ou conta já escolhida, se for do tipo certo; na conta
+  // corrente, a principal.
+  const escolhida = tipo === "cartao" ? despesa?.cartao_id : despesa?.conta_id;
   const contaInicial =
-    despesa?.conta_id && opcoes.some((c) => c.id === despesa.conta_id)
-      ? despesa.conta_id
+    escolhida && opcoes.some((c) => c.id === escolhida)
+      ? escolhida
       : tipo === "corrente" && principal
         ? principal.id
         : "";
