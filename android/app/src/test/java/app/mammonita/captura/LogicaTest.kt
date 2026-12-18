@@ -2,6 +2,7 @@ package app.mammonita.captura
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -96,6 +97,18 @@ class LogicaTest {
     fun `sinal de vida devolve a lista de pacotes`() {
         assertEquals(setOf("com.itau", "com.nu.production"), lerApps("""["com.itau","com.nu.production"]"""))
         assertEquals(emptySet<String>(), lerApps("[]"))
+    }
+
+    @Test
+    fun `tela e relida quando a lista ganha app, inclusive no primeiro sinal depois do pareamento`() {
+        assertTrue(precisaRelerTela(antes = emptySet(), depois = setOf("com.itau", "com.nu.production")))
+        assertTrue(precisaRelerTela(antes = setOf("com.itau"), depois = setOf("com.itau", "com.nu.production")))
+    }
+
+    @Test
+    fun `tela nao e relida quando a lista so perde app ou fica igual`() {
+        assertFalse(precisaRelerTela(antes = setOf("com.itau", "com.nu.production"), depois = setOf("com.itau")))
+        assertFalse(precisaRelerTela(antes = setOf("com.itau"), depois = setOf("com.itau")))
     }
 
     @Test

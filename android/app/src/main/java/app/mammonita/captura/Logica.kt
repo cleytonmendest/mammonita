@@ -85,6 +85,9 @@ fun lerApps(corpo: String): Set<String> {
     return (0 until lista.length()).map { lista.getString(it) }.toSet()
 }
 
+/** A lista ganhou app: o que esse app já tem na tela ainda não foi lido. */
+fun precisaRelerTela(antes: Set<String>, depois: Set<String>): Boolean = (depois - antes).isNotEmpty()
+
 enum class Desfecho { OK, REVOGADO, RECUSADO, FALHA_TEMPORARIA }
 
 /** O que fazer com a resposta da API do Supabase. */

@@ -33,8 +33,13 @@ class Sincronizacao(contexto: Context, parametros: WorkerParameters) : Worker(co
         return try {
             val sinal = api.chamar("sinal_de_vida", JSONObject().put("token", token))
             tratar(config, sinal)?.let { return it }
-            config.apps = lerApps(sinal.corpo)
+            val apps = lerApps(sinal.corpo)
+            val ganhouApp = precisaRelerTela(antes = config.apps, depois = apps)
+            config.apps = apps
             config.ultimoContato = System.currentTimeMillis()
+            // App que acabou de entrar na lista (inclusive no pareamento) pode já ter
+            // notificação na tela; o laço abaixo envia o que a releitura guardar.
+            if (ganhouApp) Ouvinte.relerTela()
 
             while (true) {
                 val lote = banco.proximosPendentes(LOTE_MAXIMO)

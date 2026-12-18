@@ -6,6 +6,7 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import org.json.JSONArray
 import org.json.JSONObject
+import java.lang.ref.WeakReference
 import java.util.UUID
 
 /**
@@ -15,11 +16,13 @@ import java.util.UUID
 class Ouvinte : NotificationListenerService() {
 
     override fun onListenerConnected() {
+        conectado = WeakReference(this)
         Sincronizacao.agendar(this)
-        val naTela = activeNotifications ?: return
-        Banco.de(this).manterSomente(naTela.map { it.key }.toSet())
-        // Pega o que chegou enquanto o app não ouvia; o que já foi guardado não repete.
-        if (naTela.count(::capturar) > 0) Sincronizacao.enviarAgora(this)
+        if (lerTela() > 0) Sincronizacao.enviarAgora(this)
+    }
+
+    override fun onListenerDisconnected() {
+        if (conectado?.get() === this) conectado = null
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
@@ -30,7 +33,21 @@ class Ouvinte : NotificationListenerService() {
         Banco.de(this).esquecer(sbn.key)
     }
 
-    /** true quando guardou uma postagem nova. */
+    /**
+     * Guarda o que está na tela e ainda não foi guardado: o que chegou enquanto o app
+     * não ouvia, ou o que é de um app que acabou de entrar na lista. Devolve quantas guardou.
+     */
+    private fun lerTela(): Int {
+        val naTela = activeNotifications ?: return 0
+        Banco.de(this).manterSomente(naTela.map { it.key }.toSet())
+        return naTela.count(::capturar)
+    }
+
+    /**
+     * true quando guardou uma postagem nova. Sincronizado porque a releitura da tela
+     * roda na thread do envio e pode cruzar com uma notificação chegando.
+     */
+    @Synchronized
     private fun capturar(sbn: StatusBarNotification): Boolean {
         val config = Configuracao(this)
         if (!config.pareado || sbn.packageName !in config.apps) return false
@@ -99,5 +116,17 @@ class Ouvinte : NotificationListenerService() {
         is Bundle -> emJson(valor)
         is Array<*> -> JSONArray().also { lista -> valor.forEach { item -> valorEmJson(item)?.let(lista::put) } }
         else -> null
+    }
+
+    companion object {
+        @Volatile
+        private var conectado: WeakReference<Ouvinte>? = null
+
+        /**
+         * Relê a tela, se o Android estiver com o ouvinte ligado. Sem ele, não há o que
+         * fazer agora: ao religar, onListenerConnected relê a tela de qualquer jeito.
+         */
+        fun relerTela(): Int =
+            runCatching { conectado?.get()?.lerTela() ?: 0 }.getOrDefault(0)
     }
 }
