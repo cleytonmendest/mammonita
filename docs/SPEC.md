@@ -183,7 +183,7 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
 - Regras que mudam estado são funções no Postgres, chamadas por todas as portas de entrada (app, MCP, webhook do celular e rotinas). O parser de notificações fica em TypeScript.
 - O webhook do celular é autenticado por token por dispositivo, guardado só como hash e revogável.
 - Repositório único: Next.js na raiz, `supabase/`, `android/` e `docs/`.
-- Supabase no plano gratuito para testar a ideia.
+- Supabase no plano gratuito, sem backup, enquanto o app é teste. Se der certo, passa para o plano pago com o backup ligado.
 
 ## Modelo de dados (entidades)
 
@@ -214,4 +214,3 @@ Todas as tabelas têm dono (usuário) e permissões por usuário. O schema compl
 - **Critério de "gasto fora do normal".** Ainda não definido.
 - **Intervalo do sinal de vida da captura.** Quanto tempo sem notícia do celular vira alerta.
 - **Criação das parcelas.** Se todas as parcelas são lançadas na compra, já nas faturas futuras, ou uma a uma quando cada fatura abre.
-- **Backup.** O plano gratuito do Supabase não tem backup automático. Decidir entre plano pago e exportação agendada antes de depender dos dados.
