@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { destino } from "./destino";
+import { caminhoDeVolta, destino } from "./destino";
 
 describe("destino", () => {
   it("sem sessão: só a tela de entrar e o link do convite", () => {
@@ -40,5 +40,35 @@ describe("destino", () => {
   it("não confunde rota com prefixo parecido", () => {
     expect(destino("falta_codigo", "/entrar/codigo-falso")).toBe("/entrar/codigo");
     expect(destino("sem_sessao", "/auth/confirmar-outro")).toBe("/entrar");
+  });
+});
+
+describe("caminhoDeVolta", () => {
+  it("aceita uma tela do app, com a busca", () => {
+    expect(caminhoDeVolta("/contas")).toBe("/contas");
+    expect(caminhoDeVolta("/celular?x=1")).toBe("/celular?x=1");
+  });
+
+  it("recusa endereço que leva para fora do site", () => {
+    expect(caminhoDeVolta("https://outro.site/contas")).toBeNull();
+    expect(caminhoDeVolta("//outro.site/contas")).toBeNull();
+    expect(caminhoDeVolta("/\\outro.site/contas")).toBeNull();
+    expect(caminhoDeVolta("/contas\n")).toBeNull();
+    expect(caminhoDeVolta("contas")).toBeNull();
+  });
+
+  it("recusa o início e as telas do próprio login", () => {
+    expect(caminhoDeVolta("/")).toBeNull();
+    expect(caminhoDeVolta("/entrar")).toBeNull();
+    expect(caminhoDeVolta("/entrar/codigo")).toBeNull();
+    expect(caminhoDeVolta("/mfa/cadastrar")).toBeNull();
+    expect(caminhoDeVolta("/definir-senha")).toBeNull();
+    expect(caminhoDeVolta("/sair")).toBeNull();
+    expect(caminhoDeVolta("/auth/confirmar?token_hash=x")).toBeNull();
+  });
+
+  it("recusa vazio", () => {
+    expect(caminhoDeVolta(undefined)).toBeNull();
+    expect(caminhoDeVolta("")).toBeNull();
   });
 });
