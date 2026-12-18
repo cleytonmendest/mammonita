@@ -11,6 +11,7 @@ import {
 } from "@/lib/caixa/notificacao";
 import { formatarValor } from "@/lib/contas/valor";
 import { dataEHora, diaEMes, hojeEmSaoPaulo } from "@/lib/datas/mes";
+import { juntarDestinos } from "@/lib/contas/destinos";
 import { rotuloDaForma, type Forma, type TipoDeConta } from "@/lib/despesas/formas";
 import { ConferirCompra, DecidirDuvida, VerDescartada } from "./formularios";
 
@@ -31,6 +32,7 @@ type Lancada = Notificacao & {
     data_compra: string;
     forma: Forma;
     conta_id: string | null;
+    cartao_id: string | null;
     categoria_id: string | null;
     estabelecimento: string | null;
     descricao: string | null;
@@ -64,11 +66,11 @@ async function Conteudo() {
   const { id, supabase } = await exigirLoginCompleto();
   const hoje = hojeEmSaoPaulo();
 
-  const [novas, lancadas, descartadas, contas, categorias, perfil] = await Promise.all([
+  const [novas, lancadas, descartadas, contas, cartoes, categorias, perfil] = await Promise.all([
     supabase.from("notificacao").select(CAMPOS).eq("status", "nova").order("recebida_em", { ascending: false }).returns<Notificacao[]>(),
     supabase
       .from("notificacao")
-      .select(`${CAMPOS}, despesa(valor, data_compra, forma, conta_id, categoria_id, estabelecimento, descricao)`)
+      .select(`${CAMPOS}, despesa(valor, data_compra, forma, conta_id, cartao_id, categoria_id, estabelecimento, descricao)`)
       .eq("status", "aprovada")
       .eq("decidido_por", "regra")
       .order("recebida_em", { ascending: false })
@@ -82,10 +84,11 @@ async function Conteudo() {
       .limit(DESCARTADAS)
       .returns<Notificacao[]>(),
     supabase.from("conta").select("id, nome, tipo").eq("arquivada", false).order("nome").returns<{ id: string; nome: string; tipo: TipoDeConta }[]>(),
+    supabase.from("cartao").select("id, nome").eq("arquivado", false).order("nome"),
     supabase.from("categoria").select("id, nome").eq("tipo", "gasto").order("nome"),
     supabase.from("usuario").select("conta_principal_id").eq("id", id).maybeSingle(),
   ]);
-  if (novas.error || lancadas.error || descartadas.error || contas.error || categorias.error || perfil.error) return ERRO;
+  if (novas.error || lancadas.error || descartadas.error || contas.error || cartoes.error || categorias.error || perfil.error) return ERRO;
 
   const duvidas = novas.data.filter((n) => n.lida_em !== null);
   const lendo = novas.data.length - duvidas.length;
@@ -115,11 +118,12 @@ async function Conteudo() {
   ]);
   if (outras.error || previstas.error) return ERRO;
 
-  const nomeDaConta = new Map(contas.data.map((c) => [c.id, c.nome]));
+  const destinos = juntarDestinos(contas.data, cartoes.data);
+  const nomeDaConta = new Map(destinos.map((c) => [c.id, c.nome]));
   const nomeDaCategoria = new Map(categorias.data.map((c) => [c.id, c.nome]));
   const principalId = perfil.data?.conta_principal_id ?? null;
   const principal = principalId ? { id: principalId, nome: nomeDaConta.get(principalId) ?? "conta principal" } : null;
-  const cadastros = { contas: contas.data, categorias: categorias.data, principal, hoje };
+  const cadastros = { contas: destinos, categorias: categorias.data, principal, hoje };
   const prevista = new Map(previstas.data.map((p) => [p.id, p.conta_fixa?.nome ?? "conta fixa"]));
 
   function valorNaLista(n: Notificacao) {
@@ -218,7 +222,7 @@ async function Conteudo() {
                           <p className="text-sm text-muted-foreground">
                             {[
                               d ? rotuloDaForma(d.forma) : null,
-                              d?.conta_id ? nomeDaConta.get(d.conta_id) : null,
+                              nomeDaConta.get(d?.cartao_id ?? d?.conta_id ?? ""),
                               categoria ?? "Sem categoria",
                               d ? diaEMes(d.data_compra) : null,
                               nomeDoApp(n),

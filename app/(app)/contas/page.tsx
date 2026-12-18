@@ -1,10 +1,12 @@
 import { Suspense } from "react";
 import { Colunas, Pagina, Secao } from "@/app/_componentes/blocos";
 import { exigirLoginCompleto } from "@/lib/acesso/sessao";
+import type { Destino, TipoDeConta } from "@/lib/despesas/formas";
 import { InstituicaoDoApp, NovaConta, NovaInstituicao, NovoFinal, RemoverFinal, TornarPrincipal } from "./formularios";
 
-type Tipo = "corrente" | "cartao" | "beneficio" | "dinheiro";
+type Tipo = Destino;
 type Final = { id: string; final: string; descricao: string | null };
+// Conta e cartão de crédito ficam em tabelas separadas; aqui aparecem juntos.
 type Conta = {
   id: string;
   nome: string;
@@ -35,19 +37,25 @@ export default function PaginaContas() {
 
 async function Cadastros() {
   const { id, supabase } = await exigirLoginCompleto();
-  const [instituicoes, contas, apps, perfil] = await Promise.all([
+  const [instituicoes, soContas, cartoes, apps, perfil] = await Promise.all([
     supabase.from("instituicao").select("id, nome").order("nome"),
     supabase
       .from("conta")
-      .select("id, nome, tipo, instituicao_id, dia_fechamento, dia_vencimento, conta_pagadora_id, cartao_final(id, final, descricao)")
+      .select("id, nome, tipo, instituicao_id, cartao_final(id, final, descricao)")
       .eq("arquivada", false)
       .order("nome")
-      .returns<Conta[]>(),
+      .returns<(Pick<Conta, "id" | "nome" | "instituicao_id" | "cartao_final"> & { tipo: TipoDeConta })[]>(),
+    supabase
+      .from("cartao")
+      .select("id, nome, instituicao_id, dia_fechamento, dia_vencimento, conta_pagadora_id, cartao_final(id, final, descricao)")
+      .eq("arquivado", false)
+      .order("nome")
+      .returns<Omit<Conta, "tipo">[]>(),
     supabase.from("app_origem").select("id, nome, pacote_android, instituicao_id").order("nome"),
     supabase.from("usuario").select("conta_principal_id").eq("id", id).maybeSingle(),
   ]);
 
-  if (instituicoes.error || contas.error || apps.error || perfil.error) {
+  if (instituicoes.error || soContas.error || cartoes.error || apps.error || perfil.error) {
     return (
       <p role="alert" className="text-sm text-destructive">
         Não deu para carregar os cadastros. Atualize a página.
@@ -55,6 +63,12 @@ async function Cadastros() {
     );
   }
 
+  const contas = {
+    data: [
+      ...soContas.data.map((c): Conta => ({ ...c, dia_fechamento: null, dia_vencimento: null, conta_pagadora_id: null })),
+      ...cartoes.data.map((k): Conta => ({ ...k, tipo: "cartao" })),
+    ],
+  };
   const principal = perfil.data?.conta_principal_id ?? null;
   const nomeDaInstituicao = new Map(instituicoes.data.map((i) => [i.id, i.nome]));
   const nomeDaConta = new Map(contas.data.map((c) => [c.id, c.nome]));
@@ -183,7 +197,7 @@ function Finais({ conta }: { conta: Conta }) {
           ))}
         </ul>
       )}
-      <NovoFinal contaId={conta.id} contaNome={conta.nome} />
+      <NovoFinal onde={conta.tipo === "cartao" ? "cartao" : "conta"} contaId={conta.id} contaNome={conta.nome} />
     </div>
   );
 }

@@ -60,13 +60,28 @@ export async function criarConta(_anterior: Estado, dados: FormData): Promise<Es
   }
 
   const { supabase } = await exigirLoginCompleto();
+  // O cartão de crédito fica em tabela própria: não tem saldo, tem faturas.
+  if (tipo === "cartao") {
+    const { error } = await supabase.from("cartao").insert({
+      nome,
+      instituicao_id: instituicao,
+      dia_fechamento: fechamento,
+      dia_vencimento: vencimento,
+      conta_pagadora_id: pagadora,
+    });
+    if (error) {
+      return erroDoBanco(error, {
+        "23505": "Já existe um cartão com esse nome.",
+        "23503": "A conta que paga a fatura precisa ser uma conta corrente sua. Atualize a página e confira.",
+      });
+    }
+    refresh();
+    return OK;
+  }
   const { error } = await supabase.rpc("criar_conta", {
     nome,
     tipo,
     instituicao_id: instituicao,
-    dia_fechamento: fechamento,
-    dia_vencimento: vencimento,
-    conta_pagadora_id: pagadora,
     saldo_inicial: saldo,
   });
   if (error) {
@@ -89,15 +104,24 @@ export async function tornarPrincipal(contaId: string): Promise<Estado> {
   return OK;
 }
 
-export async function adicionarFinal(contaId: string, _anterior: Estado, dados: FormData): Promise<Estado> {
+// O final é de um cartão de crédito ou do cartão de débito de uma conta.
+export async function adicionarFinal(
+  onde: "conta" | "cartao",
+  id: string,
+  _anterior: Estado,
+  dados: FormData,
+): Promise<Estado> {
   const final = campo(dados, "final");
   if (!/^[0-9]{4}$/.test(final)) return { erro: "O final tem 4 dígitos, como aparece na notificação." };
 
   const { supabase } = await exigirLoginCompleto();
+  const dono = onde === "cartao" ? { cartao_id: id } : { conta_id: id };
   const { error } = await supabase
     .from("cartao_final")
-    .insert({ conta_id: contaId, final, descricao: campo(dados, "descricao") || null });
-  if (error) return erroDoBanco(error, { "23505": "Esse final já está nesta conta." });
+    .insert({ ...dono, final, descricao: campo(dados, "descricao") || null });
+  if (error) {
+    return erroDoBanco(error, { "23505": onde === "cartao" ? "Esse final já está neste cartão." : "Esse final já está nesta conta." });
+  }
   refresh();
   return OK;
 }

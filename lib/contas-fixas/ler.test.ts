@@ -20,6 +20,7 @@ describe("lerContaFixa", () => {
         categoria_id: "casa",
         forma: "boleto",
         conta_id: null,
+        cartao_id: null,
         ativa: true,
       },
     });
@@ -30,6 +31,12 @@ describe("lerContaFixa", () => {
       formulario({ nome: "Salário", direcao: "entrada", valor: "5000", dia: "5", categoria: "sal", forma: "credito", conta: "itau" }),
     );
     expect(lido).toMatchObject({ contaFixa: { direcao: "entrada", forma: null, conta_id: "itau" } });
+  });
+
+  it("no crédito, o escolhido é o cartão, e a conta fica vazia", () => {
+    expect(lerContaFixa(formulario({ ...aluguel, forma: "credito", conta: "latam" }))).toMatchObject({
+      contaFixa: { forma: "credito", conta_id: null, cartao_id: "latam" },
+    });
   });
 
   it("desativa só quando o seletor diz não", () => {

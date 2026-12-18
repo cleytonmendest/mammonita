@@ -44,7 +44,7 @@ export function totaisDosSaldos(saldos: { tipo: TipoDeConta; saldo: number }[]) 
   let beneficios = 0;
   for (const { tipo, saldo } of saldos) {
     if (tipo === "beneficio") beneficios += saldo;
-    else if (tipo !== "cartao") emContas += saldo;
+    else emContas += saldo;
   }
   return { emContas: arredondar(emContas), beneficios: arredondar(beneficios) };
 }

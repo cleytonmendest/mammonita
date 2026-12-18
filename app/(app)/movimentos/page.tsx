@@ -40,7 +40,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
   const mes = lerMes(typeof pedido === "string" ? pedido : undefined, hoje);
   const { inicio, fim } = limitesDoMes(mes);
 
-  const [movimentos, contas, categorias, perfil] = await Promise.all([
+  const [movimentos, contas, cartoes, categorias, perfil] = await Promise.all([
     supabase
       .from("movimento")
       .select(
@@ -53,11 +53,12 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
       .returns<Movimento[]>(),
     // Também as arquivadas, para dar nome aos movimentos antigos delas.
     supabase.from("conta").select("id, nome, tipo, arquivada").order("nome"),
+    supabase.from("cartao").select("id, nome"),
     supabase.from("categoria").select("id, nome").eq("tipo", "entrada").order("nome"),
     supabase.from("usuario").select("conta_principal_id").eq("id", id).maybeSingle(),
   ]);
 
-  if (movimentos.error || contas.error || categorias.error || perfil.error) {
+  if (movimentos.error || contas.error || cartoes.error || categorias.error || perfil.error) {
     return (
       <p role="alert" className="text-sm text-destructive">
         Não deu para carregar os movimentos. Atualize a página.
@@ -66,9 +67,10 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
   }
 
   const nomeDaConta = new Map(contas.data.map((c) => [c.id, c.nome]));
+  const nomeDoCartao = new Map(cartoes.data.map((c) => [c.id, c.nome]));
   const nomeDaCategoria = new Map(categorias.data.map((c) => [c.id, c.nome]));
-  // Cartão de crédito não tem saldo próprio: o dinheiro dele sai no pagamento da fatura.
-  const comSaldo = contas.data.filter((c) => c.tipo !== "cartao" && !c.arquivada).map(({ id, nome }) => ({ id, nome }));
+  // Cartão de crédito não é conta: o dinheiro dele sai no pagamento da fatura.
+  const comSaldo = contas.data.filter((c) => !c.arquivada).map(({ id, nome }) => ({ id, nome }));
   const cadastros = {
     contas: comSaldo,
     categorias: categorias.data,
@@ -99,7 +101,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
       return `${nomeDaConta.get(m.conta_id) ?? "conta"} → ${m.conta_destino_id ? (nomeDaConta.get(m.conta_destino_id) ?? "conta") : "conta"}`;
     }
     if (m.tipo === "ajuste") return m.motivo ?? "Ajuste";
-    if (m.fatura) return `Fatura ${nomeDaConta.get(m.fatura.cartao_id) ?? "do cartão"} de ${mesCurto(m.fatura.mes_referencia)}`;
+    if (m.fatura) return `Fatura ${nomeDoCartao.get(m.fatura.cartao_id) ?? "do cartão"} de ${mesCurto(m.fatura.mes_referencia)}`;
     return m.descricao ?? (m.categoria_id ? (nomeDaCategoria.get(m.categoria_id) ?? "Entrada") : "Sem descrição");
   }
 

@@ -27,14 +27,15 @@ describe("despesaDaNotificacao", () => {
   it("preenche com o que foi lido, na data de São Paulo", () => {
     expect(
       despesaDaNotificacao(
-        notificacao("n1", "2026-12-19T01:30:00Z", { valor: "47.15", estabelecimento: "PADARIA", forma: "credito", conta_id: "latam" }),
+        notificacao("n1", "2026-12-19T01:30:00Z", { valor: "47.15", estabelecimento: "PADARIA", forma: "credito", cartao_id: "latam" }),
       ),
     ).toEqual({
       id: "n1",
       valor: 47.15,
       data_compra: "2026-12-18",
       forma: "credito",
-      conta_id: "latam",
+      conta_id: null,
+      cartao_id: "latam",
       categoria_id: null,
       descricao: null,
       estabelecimento: "PADARIA",
@@ -42,11 +43,16 @@ describe("despesaDaNotificacao", () => {
     });
   });
 
-  it("no Google Wallet, sem forma, sugere a conta do cartão; sem valor, fica vazio", () => {
-    expect(despesaDaNotificacao(notificacao("n2", "2026-12-18T15:00:00Z", { forma: null, conta_do_cartao: "ifood" }))).toMatchObject({
+  it("no Google Wallet, sem forma, leva a conta e o cartão do final; sem valor, fica vazio", () => {
+    expect(despesaDaNotificacao(notificacao("n2", "2026-12-18T15:00:00Z", { forma: null, conta_id: "ifood" }))).toMatchObject({
       valor: 0,
       forma: "debito",
       conta_id: "ifood",
+      cartao_id: null,
+    });
+    expect(despesaDaNotificacao(notificacao("n3", "2026-12-18T15:00:00Z", { forma: null, cartao_id: "latam" }))).toMatchObject({
+      conta_id: null,
+      cartao_id: "latam",
     });
   });
 });

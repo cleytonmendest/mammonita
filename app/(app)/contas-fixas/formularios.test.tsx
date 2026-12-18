@@ -104,6 +104,7 @@ describe("EditarContaFixa", () => {
     categoria_id: "casa",
     forma: "pix" as const,
     conta_id: "itau",
+    cartao_id: null,
     ativa: true,
   };
 
@@ -151,6 +152,7 @@ describe("Confirmar a prevista", () => {
     data_compra: "2027-01-15",
     forma: "boleto" as const,
     conta_id: null,
+    cartao_id: null,
     categoria_id: "casa",
     descricao: "Aluguel",
     estabelecimento: null,

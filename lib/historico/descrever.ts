@@ -80,6 +80,7 @@ const ROTULOS: Record<string, string> = {
   ativa: "ativa",
   ativo: "ativo",
   arquivada: "arquivada",
+  arquivado: "arquivado",
   motivo: "motivo",
   revogado_em: "revogado em",
   pacote_android: "pacote",
@@ -146,6 +147,7 @@ const ENTIDADES: Record<string, { nome: string; feminino: boolean }> = {
   parcelamento: { nome: "Compra parcelada", feminino: true },
   conta_fixa: { nome: "Conta fixa", feminino: true },
   conta: { nome: "Conta", feminino: true },
+  cartao: { nome: "Cartão", feminino: false },
   categoria: { nome: "Categoria", feminino: true },
   cartao_final: { nome: "Final do cartão", feminino: false },
   instituicao: { nome: "Instituição", feminino: true },
@@ -300,10 +302,11 @@ export function resumoDaOperacao(registros: Registro[], nomes: Nomes): string {
   // conta principal: o resumo é a conta.
   const contaNova = de("conta").find((r) => r.operacao !== "UPDATE");
   if (contaNova) {
-    const l = linha(contaNova);
-    const cartao = l.tipo === "cartao";
-    const verbo = contaNova.operacao === "INSERT" ? "criad" : "excluíd";
-    return `${cartao ? "Cartão" : "Conta"} ${verbo}${cartao ? "o" : "a"}: ${String(l.nome)}`;
+    return `Conta ${contaNova.operacao === "INSERT" ? "criada" : "excluída"}: ${String(linha(contaNova).nome)}`;
+  }
+  const cartaoNovo = de("cartao").find((r) => r.operacao !== "UPDATE");
+  if (cartaoNovo) {
+    return `Cartão ${cartaoNovo.operacao === "INSERT" ? "criado" : "excluído"}: ${String(linha(cartaoNovo).nome)}`;
   }
 
   for (const tabela of ["despesa", "movimento"]) {
@@ -354,12 +357,17 @@ export function resumoDaOperacao(registros: Registro[], nomes: Nomes): string {
 
   const conta = de("conta")[0];
   if (conta) {
-    const l = linha(conta);
-    const nome = l.tipo === "cartao" ? "Cartão" : "Conta";
-    const o = nome === "Cartão" ? "o" : "a";
-    if (conta.antes?.arquivada === false && conta.depois?.arquivada === true) return `${nome} arquivad${o}: ${String(l.nome)}`;
-    if (conta.antes?.arquivada === true && conta.depois?.arquivada === false) return `${nome} reativad${o}: ${String(l.nome)}`;
-    return `${nome} editad${o}: ${String(l.nome)}`;
+    const nome = String(linha(conta).nome);
+    if (conta.antes?.arquivada === false && conta.depois?.arquivada === true) return `Conta arquivada: ${nome}`;
+    if (conta.antes?.arquivada === true && conta.depois?.arquivada === false) return `Conta reativada: ${nome}`;
+    return `Conta editada: ${nome}`;
+  }
+  const cartao = de("cartao")[0];
+  if (cartao) {
+    const nome = String(linha(cartao).nome);
+    if (cartao.antes?.arquivado === false && cartao.depois?.arquivado === true) return `Cartão arquivado: ${nome}`;
+    if (cartao.antes?.arquivado === true && cartao.depois?.arquivado === false) return `Cartão reativado: ${nome}`;
+    return `Cartão editado: ${nome}`;
   }
 
   // O resto: o primeiro registro, como nos detalhes.

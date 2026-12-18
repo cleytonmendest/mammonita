@@ -27,6 +27,7 @@ describe("lerDespesa", () => {
         data_compra: "2026-12-18",
         forma: "debito",
         conta_id: "nubank",
+        cartao_id: null,
         categoria_id: "mercado",
         descricao: null,
         estabelecimento: "Padaria",
@@ -55,6 +56,12 @@ describe("lerDespesa", () => {
     expect(
       lerDespesa(formulario({ valor: "10", data_compra: "2026-12-18", forma: "boleto", pago: "on", pago_em: "2026-12-19", conta: "nubank" })),
     ).toMatchObject({ despesa: { conta_id: "nubank", pago_em: "2026-12-19" } });
+  });
+
+  it("no crédito, o escolhido é o cartão, e a conta fica vazia", () => {
+    expect(lerDespesa(formulario({ valor: "10", data_compra: "2026-12-18", forma: "credito", conta: "latam" }))).toMatchObject({
+      despesa: { conta_id: null, cartao_id: "latam" },
+    });
   });
 
   it("sem forma, a conta vem do banco (a principal)", () => {

@@ -86,6 +86,10 @@ describe("resumoDaOperacao", () => {
       resumoDaOperacao([reg("conta", "INSERT", null, conta), reg("movimento", "INSERT", null, { id: "a1", tipo: "ajuste", valor: 50, conta_id: "c9", descricao: "Saldo inicial" })], nomes),
     ).toBe("Conta criada: Inter");
     expect(resumoDaOperacao([reg("conta", "UPDATE", conta, { ...conta, arquivada: true })], nomes)).toBe("Conta arquivada: Inter");
+    const cartao = { id: "k9", nome: "Latam", dia_fechamento: 25, dia_vencimento: 5, arquivado: false };
+    expect(resumoDaOperacao([reg("cartao", "INSERT", null, cartao)], nomes)).toBe("Cartão criado: Latam");
+    expect(resumoDaOperacao([reg("cartao", "UPDATE", cartao, { ...cartao, arquivado: true })], nomes)).toBe("Cartão arquivado: Latam");
+    expect(resumoDaOperacao([reg("cartao", "UPDATE", cartao, { ...cartao, dia_vencimento: 6 })], nomes)).toBe("Cartão editado: Latam");
     expect(resumoDaOperacao([reg("categoria", "INSERT", null, { id: "k1", nome: "Lazer", tipo: "gasto" })], nomes)).toBe(
       "Categoria criada: Lazer",
     );
