@@ -44,7 +44,7 @@ export function CadastroDoAutenticador() {
       <details className="text-sm">
         <summary className="cursor-pointer">Não consigo ler o QR code</summary>
         <p className="mt-2">Digite esta chave no app autenticador:</p>
-        <code className="mt-1 block break-all rounded bg-zinc-100 p-2 dark:bg-zinc-900">{qr.fator.segredo}</code>
+        <code className="mt-1 block break-all rounded-lg bg-muted p-2">{qr.fator.segredo}</code>
       </details>
       <input type="hidden" name="fator" value={qr.fator.id} />
       <Campo

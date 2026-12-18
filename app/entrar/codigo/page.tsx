@@ -9,7 +9,7 @@ export default function PaginaCodigo() {
     >
       <FormularioCodigo />
       <form action="/sair" method="post" className="mt-4 text-center">
-        <button type="submit" className="text-sm text-zinc-600 underline dark:text-zinc-400">
+        <button type="submit" className="text-sm text-muted-foreground underline">
           Entrar com outra conta
         </button>
       </form>
