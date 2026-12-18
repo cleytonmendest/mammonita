@@ -6,11 +6,22 @@ import { rotuloDaForma, type TipoDeConta } from "@/lib/despesas/formas";
 import { diaEMes, hojeEmSaoPaulo, lerMes, limitesDoMes, mesCurto, mesVizinho, nomeDoMes } from "@/lib/datas/mes";
 import { EditarEstorno, NovoEstorno } from "./estornos";
 import { EditarDespesa, NovaDespesa, type DespesaEditavel } from "./formularios";
+import { EditarCompraParcelada } from "./parcelados";
+import { resumoDasParcelas } from "@/lib/parcelados/parcelas";
 
 type Status = "prevista" | "a_pagar" | "na_fatura" | "paga";
 type Despesa = Omit<DespesaEditavel, "pago_em"> & {
   status: Status;
   parcelamento_id: string | null;
+  numero_parcela: number | null;
+  parcelamento: {
+    valor_total: number;
+    num_parcelas: number;
+    data_compra: string;
+    cartao_id: string;
+    descricao: string | null;
+    estabelecimento: string | null;
+  } | null;
   estorno_de: string | null;
   fatura: { mes_referencia: string } | null;
   movimento: { data: string; tipo: string }[];
@@ -58,7 +69,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
     supabase
       .from("despesa")
       .select(
-        "id, valor, data_compra, forma, conta_id, categoria_id, descricao, estabelecimento, status, parcelamento_id, estorno_de, fatura(mes_referencia), movimento(data, tipo)",
+        "id, valor, data_compra, forma, conta_id, categoria_id, descricao, estabelecimento, status, parcelamento_id, numero_parcela, parcelamento(valor_total, num_parcelas, data_compra, cartao_id, descricao, estabelecimento), estorno_de, fatura(mes_referencia), movimento(data, tipo)",
       )
       .gte("data_compra", inicio)
       .lt("data_compra", fim)
@@ -127,11 +138,85 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
     return "Paga";
   }
 
-  // Parcela e prevista têm telas próprias nos próximos passos.
+  // A prevista tem tela própria no passo das contas fixas.
   function motivoSemEdicao(d: Despesa) {
-    if (d.parcelamento_id) return "Parcela de compra parcelada";
     if (d.status === "prevista") return "Prevista de conta fixa";
     return null;
+  }
+
+  // As parcelas da mesma compra, na ordem. Toda parcela guarda a data da
+  // compra, então elas estão todas neste mês, no mesmo dia.
+  const parcelasDa = new Map<string, Despesa[]>();
+  for (const d of despesas.data) {
+    if (d.parcelamento_id) parcelasDa.set(d.parcelamento_id, [...(parcelasDa.get(d.parcelamento_id) ?? []), d]);
+  }
+  for (const lista of parcelasDa.values()) lista.sort((a, b) => (a.numero_parcela ?? 0) - (b.numero_parcela ?? 0));
+
+  function compraParcelada(parcelamentoId: string) {
+    const parcelas = parcelasDa.get(parcelamentoId) ?? [];
+    const [primeira] = parcelas;
+    const compra = primeira.parcelamento!;
+    const categorias = new Set(parcelas.map((p) => p.categoria_id));
+    const pagas = parcelas.filter((p) => p.status === "paga").length;
+    const ultima = parcelas[parcelas.length - 1];
+    const meses =
+      primeira.fatura && ultima.fatura
+        ? `faturas de ${mesCurto(primeira.fatura.mes_referencia)} a ${mesCurto(ultima.fatura.mes_referencia)}`
+        : null;
+    const linha = (
+      <div className="min-w-0">
+        <p className="break-words font-medium">
+          {formatarValor(Number(compra.valor_total))}
+          <span className="font-normal"> · {compra.estabelecimento ?? compra.descricao ?? "Sem descrição"}</span>
+        </p>
+        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+          {[
+            rotuloDaForma("credito"),
+            nomeDaConta.get(compra.cartao_id),
+            categorias.size > 1
+              ? "Várias categorias"
+              : primeira.categoria_id
+                ? nomeDaCategoria.get(primeira.categoria_id)
+                : "Sem categoria",
+            resumoDasParcelas(parcelas.map((p) => Number(p.valor))),
+            meses,
+            pagas > 0 ? `${pagas} de ${parcelas.length} ${pagas === 1 ? "paga" : "pagas"}` : null,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </p>
+      </div>
+    );
+    return (
+      <EditarCompraParcelada
+        compra={{
+          id: parcelamentoId,
+          valor_total: Number(compra.valor_total),
+          num_parcelas: compra.num_parcelas,
+          data_compra: compra.data_compra,
+          cartao_id: compra.cartao_id,
+          categoria_id: primeira.categoria_id,
+          descricao: compra.descricao,
+          estabelecimento: compra.estabelecimento,
+        }}
+        parcelas={parcelas.map((p) => ({
+          id: p.id,
+          numero: p.numero_parcela ?? 0,
+          valor: Number(p.valor),
+          categoria_id: p.categoria_id,
+          descricao: p.descricao,
+          estabelecimento: p.estabelecimento,
+          resumo: [
+            formatarValor(Number(p.valor)),
+            situacao(p),
+            p.categoria_id ? nomeDaCategoria.get(p.categoria_id) : "Sem categoria",
+          ].join(" · "),
+        }))}
+        {...cadastros}
+      >
+        {linha}
+      </EditarCompraParcelada>
+    );
   }
 
   const total = despesas.data.reduce((soma, d) => soma + Number(d.valor), 0);
@@ -173,7 +258,19 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
                 <ul className="mt-1 flex flex-col divide-y divide-zinc-200 dark:divide-zinc-800">
                   {despesas.data
                     .filter((d) => d.data_compra === dia)
+                    // A compra parcelada aparece uma vez, no lugar da 1ª parcela listada.
+                    .filter(
+                      (d, i, lista) =>
+                        !d.parcelamento_id || lista.findIndex((o) => o.parcelamento_id === d.parcelamento_id) === i,
+                    )
                     .map((d) => {
+                      if (d.parcelamento_id) {
+                        return (
+                          <li key={d.parcelamento_id} className="py-3">
+                            {compraParcelada(d.parcelamento_id)}
+                          </li>
+                        );
+                      }
                       const jaEstornado = estornado.get(d.id) ?? 0;
                       const titulo = d.estorno_de
                         ? `Estorno de ${original.get(d.estorno_de) ?? "despesa"}${d.descricao ? ` (${d.descricao})` : ""}`

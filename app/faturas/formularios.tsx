@@ -134,7 +134,16 @@ export function CorrigirDatas({
 }
 
 // Quando o banco pôs a compra em outra fatura (regra 6).
-export function MoverDespesa({ despesaId, titulo }: { despesaId: string; titulo: string }) {
+// Mover uma parcela leva junto as parcelas seguintes da mesma compra.
+export function MoverDespesa({
+  despesaId,
+  titulo,
+  comAsSeguintes = false,
+}: {
+  despesaId: string;
+  titulo: string;
+  comAsSeguintes?: boolean;
+}) {
   const {
     estado: estadoAnterior,
     enviar: enviarAnterior,
@@ -152,14 +161,14 @@ export function MoverDespesa({ despesaId, titulo }: { despesaId: string; titulo:
   return (
     <div className="mt-1 flex flex-col gap-1">
       <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400">
-        <span>Mover para a fatura</span>
+        <span>{comAsSeguintes ? "Mover, com as parcelas seguintes, para a fatura" : "Mover para a fatura"}</span>
         <form ref={refAnterior} onSubmit={enviarAnterior}>
-          <button type="submit" disabled={pendente} aria-label={`Mover ${titulo} para a fatura anterior`} className={estilo}>
+          <button type="submit" disabled={pendente} aria-label={`Mover ${titulo}${comAsSeguintes ? " e as seguintes" : ""} para a fatura anterior`} className={estilo}>
             anterior
           </button>
         </form>
         <form ref={refProxima} onSubmit={enviarProxima}>
-          <button type="submit" disabled={pendente} aria-label={`Mover ${titulo} para a próxima fatura`} className={estilo}>
+          <button type="submit" disabled={pendente} aria-label={`Mover ${titulo}${comAsSeguintes ? " e as seguintes" : ""} para a próxima fatura`} className={estilo}>
             próxima
           </button>
         </form>
