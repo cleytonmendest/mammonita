@@ -18,6 +18,13 @@ fun montarTexto(titulo: String?, corpo: String?, linhas: List<String>): String =
         .joinToString("\n")
         .take(TEXTO_MAXIMO)
 
+/**
+ * A versão expandida de um campo quando ela tem texto; senão, a normal. Há banco
+ * que manda a expandida vazia e deixa o valor da compra só na normal.
+ */
+fun expandidoOuNormal(expandido: CharSequence?, normal: CharSequence?): String? =
+    (expandido?.takeUnless { it.isBlank() } ?: normal)?.toString()
+
 /** Notificação que continua na tela: a chave com que foi guardada e o texto que tinha. */
 data class Ativa(val chave: String, val texto: String)
 
@@ -84,6 +91,9 @@ fun lerApps(corpo: String): Set<String> {
     val lista = JSONArray(corpo)
     return (0 until lista.length()).map { lista.getString(it) }.toSet()
 }
+
+/** A lista ganhou app: o que esse app já tem na tela ainda não foi lido. */
+fun precisaRelerTela(antes: Set<String>, depois: Set<String>): Boolean = (depois - antes).isNotEmpty()
 
 enum class Desfecho { OK, REVOGADO, RECUSADO, FALHA_TEMPORARIA }
 

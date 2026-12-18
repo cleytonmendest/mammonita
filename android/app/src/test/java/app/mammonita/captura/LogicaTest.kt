@@ -2,6 +2,7 @@ package app.mammonita.captura
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -12,6 +13,14 @@ class LogicaTest {
     fun `texto junta titulo corpo e linhas na ordem em que aparecem`() {
         val texto = montarTexto("Compra aprovada", "R\$ 30,00 em PADARIA", listOf("linha 1", "linha 2"))
         assertEquals("Compra aprovada\nR\$ 30,00 em PADARIA\nlinha 1\nlinha 2", texto)
+    }
+
+    @Test
+    fun `corpo expandido vazio cede lugar ao corpo normal, onde o banco pos o valor`() {
+        assertEquals("Compra de R\$ 30,00 em PADARIA", expandidoOuNormal("", "Compra de R\$ 30,00 em PADARIA"))
+        assertEquals("Compra de R\$ 30,00 em PADARIA", expandidoOuNormal("  ", "Compra de R\$ 30,00 em PADARIA"))
+        assertEquals("Texto expandido", expandidoOuNormal("Texto expandido", "Texto curto"))
+        assertEquals(null, expandidoOuNormal(null, null))
     }
 
     @Test
@@ -96,6 +105,18 @@ class LogicaTest {
     fun `sinal de vida devolve a lista de pacotes`() {
         assertEquals(setOf("com.itau", "com.nu.production"), lerApps("""["com.itau","com.nu.production"]"""))
         assertEquals(emptySet<String>(), lerApps("[]"))
+    }
+
+    @Test
+    fun `tela e relida quando a lista ganha app, inclusive no primeiro sinal depois do pareamento`() {
+        assertTrue(precisaRelerTela(antes = emptySet(), depois = setOf("com.itau", "com.nu.production")))
+        assertTrue(precisaRelerTela(antes = setOf("com.itau"), depois = setOf("com.itau", "com.nu.production")))
+    }
+
+    @Test
+    fun `tela nao e relida quando a lista so perde app ou fica igual`() {
+        assertFalse(precisaRelerTela(antes = setOf("com.itau", "com.nu.production"), depois = setOf("com.itau")))
+        assertFalse(precisaRelerTela(antes = setOf("com.itau"), depois = setOf("com.itau")))
     }
 
     @Test

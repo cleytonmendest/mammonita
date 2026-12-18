@@ -149,6 +149,7 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
 10. **Captura no Android.** App nativo (`NotificationListenerService`), no mesmo repositório, na pasta `android/`. Ele:
    - é pareado pela tela Celular do app web: o link abre o app Android já configurado, e o token aparece só nessa hora;
    - captura só os apps de origem ativos, cuja lista baixa do servidor, então banco novo é só um cadastro;
+   - ao parear e quando a lista ganha um banco, lê também as notificações desse banco que já estão na tela. O resumo que o Android monta para agrupar as notificações de um app não entra, porque só repete as outras;
    - guarda no celular antes de enviar e reenvia quando a internet volta, com a hora original da notificação;
    - guarda o texto completo e todos os campos que o Android entrega;
    - manda um sinal de vida periódico, e silêncio prolongado vira alerta;
