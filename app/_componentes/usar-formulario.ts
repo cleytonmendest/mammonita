@@ -29,15 +29,14 @@ export function useFormulario(
   return { estado, enviar, pendente, ref };
 }
 
-// Esvazia o que foi digitado e mantém o que foi escolhido nos seletores. O
-// reset() do formulário voltaria também os seletores, e um seletor que a tela
-// controla pelo estado do React (como o tipo da conta) passaria a mostrar uma
-// opção enquanto os campos seguem outra.
+// Esvazia o que foi digitado e mantém o que foi escolhido nos seletores e nas
+// caixas de marcar. O reset() do formulário voltaria também as escolhas, e uma
+// escolha que a tela controla pelo estado do React (como o tipo da conta)
+// passaria a mostrar uma opção enquanto os campos seguem outra.
 function limparDigitados(formulario: HTMLFormElement) {
   for (const campo of formulario.elements) {
     if (campo instanceof HTMLInputElement) {
-      if (campo.type === "checkbox" || campo.type === "radio") campo.checked = campo.defaultChecked;
-      else campo.value = campo.defaultValue;
+      if (campo.type !== "checkbox" && campo.type !== "radio") campo.value = campo.defaultValue;
     } else if (campo instanceof HTMLTextAreaElement) {
       campo.value = campo.defaultValue;
     }

@@ -1,0 +1,187 @@
+import Link from "next/link";
+import { Suspense, type ReactNode } from "react";
+import { exigirLoginCompleto } from "@/lib/acesso/sessao";
+import { formatarValor } from "@/lib/contas/valor";
+import { rotuloDaForma, type TipoDeConta } from "@/lib/despesas/formas";
+import { diaEMes, hojeEmSaoPaulo, lerMes, limitesDoMes, mesCurto, mesVizinho, nomeDoMes } from "@/lib/despesas/mes";
+import { EditarDespesa, NovaDespesa, type DespesaEditavel } from "./formularios";
+
+type Status = "prevista" | "a_pagar" | "na_fatura" | "paga";
+type Despesa = Omit<DespesaEditavel, "pago_em"> & {
+  status: Status;
+  parcelamento_id: string | null;
+  estorno_de: string | null;
+  fatura: { mes_referencia: string } | null;
+  movimento: { data: string; tipo: string }[];
+};
+type Busca = Promise<{ mes?: string | string[] }>;
+
+export default function PaginaDespesas({ searchParams }: { searchParams: Busca }) {
+  return (
+    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-8 px-4 py-8">
+      <header>
+        <Link href="/" className="text-sm underline">
+          Voltar ao início
+        </Link>
+        <h1 className="mt-3 text-2xl font-semibold">Despesas</h1>
+        <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+          O que você gastou ou deve. No crédito, a despesa entra na fatura do cartão; nas outras formas, o dinheiro sai
+          da conta.
+        </p>
+      </header>
+      <Suspense fallback={<p className="text-sm text-zinc-600 dark:text-zinc-400">Carregando…</p>}>
+        <Conteudo searchParams={searchParams} />
+      </Suspense>
+    </main>
+  );
+}
+
+function Secao({ titulo, descricao, children }: { titulo: ReactNode; descricao?: string; children: ReactNode }) {
+  return (
+    <section className="rounded-lg border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950">
+      <h2 className="text-lg font-semibold">{titulo}</h2>
+      {descricao && <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{descricao}</p>}
+      <div className="mt-4">{children}</div>
+    </section>
+  );
+}
+
+async function Conteudo({ searchParams }: { searchParams: Busca }) {
+  const { mes: pedido } = await searchParams;
+  const { id, supabase } = await exigirLoginCompleto();
+  const hoje = hojeEmSaoPaulo();
+  const mes = lerMes(typeof pedido === "string" ? pedido : undefined, hoje);
+  const { inicio, fim } = limitesDoMes(mes);
+
+  const [despesas, contas, categorias, perfil] = await Promise.all([
+    supabase
+      .from("despesa")
+      .select(
+        "id, valor, data_compra, forma, conta_id, categoria_id, descricao, estabelecimento, status, parcelamento_id, estorno_de, fatura(mes_referencia), movimento(data, tipo)",
+      )
+      .gte("data_compra", inicio)
+      .lt("data_compra", fim)
+      .order("data_compra", { ascending: false })
+      .order("criado_em", { ascending: false })
+      .returns<Despesa[]>(),
+    supabase.from("conta").select("id, nome, tipo").eq("arquivada", false).order("nome").returns<{ id: string; nome: string; tipo: TipoDeConta }[]>(),
+    supabase.from("categoria").select("id, nome").eq("tipo", "gasto").order("nome"),
+    supabase.from("usuario").select("conta_principal_id").eq("id", id).maybeSingle(),
+  ]);
+
+  if (despesas.error || contas.error || categorias.error || perfil.error) {
+    return (
+      <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+        Não deu para carregar as despesas. Atualize a página.
+      </p>
+    );
+  }
+
+  const nomeDaConta = new Map(contas.data.map((c) => [c.id, c.nome]));
+  const nomeDaCategoria = new Map(categorias.data.map((c) => [c.id, c.nome]));
+  const principalId = perfil.data?.conta_principal_id ?? null;
+  const principal = principalId ? { id: principalId, nome: nomeDaConta.get(principalId) ?? "conta principal" } : null;
+  const cadastros = { contas: contas.data, categorias: categorias.data, principal, hoje };
+
+  function situacao(d: Despesa) {
+    if (d.status === "na_fatura") return d.fatura ? `Na fatura de ${mesCurto(d.fatura.mes_referencia)}` : "Na fatura";
+    if (d.status === "a_pagar") return "A pagar";
+    if (d.status === "prevista") return "Prevista";
+    const saida = d.movimento.find((m) => m.tipo === "saida");
+    if (d.forma === "boleto" && saida) return `Paga em ${diaEMes(saida.data)}`;
+    return "Paga";
+  }
+
+  // Estorno, parcela e prevista têm telas próprias nos próximos passos.
+  function motivoSemEdicao(d: Despesa) {
+    if (d.estorno_de) return "Estorno";
+    if (d.parcelamento_id) return "Parcela de compra parcelada";
+    if (d.status === "prevista") return "Prevista de conta fixa";
+    return null;
+  }
+
+  const total = despesas.data.reduce((soma, d) => soma + Number(d.valor), 0);
+  const dias = [...new Set(despesas.data.map((d) => d.data_compra))];
+
+  return (
+    <>
+      <Secao titulo="Nova despesa">
+        <NovaDespesa {...cadastros} />
+      </Secao>
+
+      <Secao
+        titulo={
+          <span className="flex items-center justify-between gap-3">
+            <Link href={`/despesas?mes=${mesVizinho(mes, -1)}`} aria-label="Mês anterior" className="rounded-md px-2 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800">
+              ‹
+            </Link>
+            <span className="first-letter:uppercase">{nomeDoMes(mes)}</span>
+            <Link href={`/despesas?mes=${mesVizinho(mes, 1)}`} aria-label="Mês seguinte" className="rounded-md px-2 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800">
+              ›
+            </Link>
+          </span>
+        }
+        descricao={
+          despesas.data.length > 0
+            ? `${formatarValor(total)} em compras com data neste mês. No orçamento, o crédito conta pelo mês da fatura.`
+            : undefined
+        }
+      >
+        {despesas.data.length === 0 ? (
+          <p className="text-sm text-zinc-600 dark:text-zinc-400">Nenhuma despesa com data de compra neste mês.</p>
+        ) : (
+          <div className="flex flex-col gap-5">
+            {dias.map((dia) => (
+              <div key={dia}>
+                <h3 className="text-sm font-medium text-zinc-600 dark:text-zinc-400">{diaEMes(dia)}</h3>
+                <ul className="mt-1 flex flex-col divide-y divide-zinc-200 dark:divide-zinc-800">
+                  {despesas.data
+                    .filter((d) => d.data_compra === dia)
+                    .map((d) => {
+                      const linha = (
+                        <div className="min-w-0">
+                          <p className="break-words font-medium">
+                            {formatarValor(Number(d.valor))}
+                            <span className="font-normal"> · {d.estabelecimento ?? d.descricao ?? "Sem descrição"}</span>
+                          </p>
+                          <p className="text-sm text-zinc-600 dark:text-zinc-400">
+                            {[
+                              rotuloDaForma(d.forma),
+                              d.conta_id ? nomeDaConta.get(d.conta_id) : null,
+                              d.categoria_id ? nomeDaCategoria.get(d.categoria_id) : "Sem categoria",
+                              situacao(d),
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </p>
+                        </div>
+                      );
+                      const bloqueio = motivoSemEdicao(d);
+                      const saida = d.movimento.find((m) => m.tipo === "saida");
+                      return (
+                        <li key={d.id} className="py-3">
+                          {bloqueio ? (
+                            <div className="flex items-start justify-between gap-3">
+                              {linha}
+                              <span className="shrink-0 text-xs text-zinc-500">{bloqueio}</span>
+                            </div>
+                          ) : (
+                            <EditarDespesa
+                              despesa={{ ...d, valor: Number(d.valor), pago_em: d.forma === "boleto" && saida ? saida.data : null }}
+                              {...cadastros}
+                            >
+                              {linha}
+                            </EditarDespesa>
+                          )}
+                        </li>
+                      );
+                    })}
+                </ul>
+              </div>
+            ))}
+          </div>
+        )}
+      </Secao>
+    </>
+  );
+}

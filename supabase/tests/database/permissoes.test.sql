@@ -11,8 +11,8 @@ select is(
          where p.pronamespace = 'public'::regnamespace
            and has_function_privilege('authenticated', p.oid, 'execute')
          order by 1),
-  array['criar_conta', 'hash_do_token', 'parear_celular', 'pode_acessar', 'revogar_celular',
-        'tipo_conta_da_forma'],
+  array['criar_conta', 'excluir_despesa', 'fatura_da_compra', 'hash_do_token', 'parear_celular',
+        'pode_acessar', 'revogar_celular', 'salvar_despesa', 'tipo_conta_da_forma'],
   'quem está logado executa só as funções que o app chama');
 
 select is(
