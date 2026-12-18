@@ -3,11 +3,13 @@
 import { useActionState } from "react";
 import { revogarCelular, type EstadoDaRevogacao } from "./acoes";
 import { Erro } from "@/app/_componentes/campos";
+import { useSoLeitura } from "@/lib/app-instalavel/conexao";
 
 const inicial: EstadoDaRevogacao = { erro: null };
 
 export function Revogar({ id, nome }: { id: string; nome: string }) {
   const [estado, revogar, revogando] = useActionState(revogarCelular, inicial);
+  const soLeitura = useSoLeitura();
 
   return (
     <form
@@ -23,7 +25,7 @@ export function Revogar({ id, nome }: { id: string; nome: string }) {
       <input type="hidden" name="id" value={id} />
       <button
         type="submit"
-        disabled={revogando}
+        disabled={revogando || soLeitura}
         className="rounded-md border border-zinc-300 px-3 py-1 text-sm disabled:opacity-60 dark:border-zinc-700"
       >
         {revogando ? "Revogando…" : `Revogar ${nome}`}

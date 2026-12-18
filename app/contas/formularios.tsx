@@ -87,11 +87,11 @@ export function NovaConta({ instituicoes, correntes }: { instituicoes: Opcao[]; 
 }
 
 export function TornarPrincipal({ contaId }: { contaId: string }) {
-  const { estado, enviar, pendente, ref } = useFormulario(tornarPrincipal.bind(null, contaId));
+  const { estado, enviar, pendente, aguardando, ref } = useFormulario(tornarPrincipal.bind(null, contaId));
   return (
     <form ref={ref} onSubmit={enviar} className="flex flex-col items-end gap-1">
       <button type="submit" disabled={pendente} className={botaoPequeno}>
-        {pendente ? "Aguarde…" : "Tornar principal"}
+        {aguardando ? "Aguarde…" : "Tornar principal"}
       </button>
       <Erro mensagem={estado.erro} />
     </form>
@@ -99,7 +99,7 @@ export function TornarPrincipal({ contaId }: { contaId: string }) {
 }
 
 export function NovoFinal({ contaId, contaNome }: { contaId: string; contaNome: string }) {
-  const { estado, enviar, pendente, ref } = useFormulario(adicionarFinal.bind(null, contaId));
+  const { estado, enviar, pendente, aguardando, ref } = useFormulario(adicionarFinal.bind(null, contaId));
   const prefixo = `final-${contaId}`;
   return (
     <form ref={ref} onSubmit={enviar} className="flex flex-col gap-2">
@@ -132,7 +132,7 @@ export function NovoFinal({ contaId, contaNome }: { contaId: string; contaNome: 
           />
         </div>
         <button type="submit" disabled={pendente} className={botaoPequeno}>
-          {pendente ? "Aguarde…" : "Adicionar final"}
+          {aguardando ? "Aguarde…" : "Adicionar final"}
         </button>
       </div>
       <Erro mensagem={estado.erro} />
