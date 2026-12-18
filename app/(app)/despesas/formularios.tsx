@@ -69,7 +69,8 @@ export function CamposDaDespesa({
           name="valor"
           inputMode="decimal"
           placeholder="Ex.: 52,90"
-          defaultValue={despesa ? valorParaDigitar(despesa.valor) : undefined}
+          // Zero é o valor que a notificação não deixou ler: o campo fica vazio.
+          defaultValue={despesa && despesa.valor > 0 ? valorParaDigitar(despesa.valor) : undefined}
           required
         />
         <Campo

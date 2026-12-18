@@ -147,14 +147,15 @@ Não é produto. Não será vendido nem lançado.
 O problema principal que o projeto resolve: apps de finanças que leem notificações e lançam como gasto coisas que não são gasto (ex.: oferta de empréstimo de R$ 30.000 vira gasto de R$ 30.000).
 
 1. **Notificação nunca vira despesa direto.** Toda notificação entra numa caixa de entrada, e o texto original é sempre guardado, inclusive o das descartadas.
-2. **Filtro 1, regras fixas, na hora.** São descartadas automaticamente: oferta ou empréstimo pré-aprovado, aviso de limite, fatura fechada ou disponível, compra recusada ou bloqueada, agendamento futuro, propaganda. O descarte registra o motivo e pode ser desfeito.
+2. **Filtro 1, regras fixas, na hora.** São descartadas automaticamente: oferta ou empréstimo pré-aprovado, aviso de limite, fatura fechada ou disponível, compra recusada ou bloqueada, agendamento futuro, propaganda. Também a notificação sem nenhum valor em R$ (aviso de horário de agência, texto vazio ou só com o título), como informativa. O descarte registra o motivo e pode ser desfeito.
+   - Só vira compra o texto que bate com um modelo conhecido do app de origem. Um valor em R$ num texto que não bate com nenhum modelo (ex.: oferta de celular "em até 21x") nunca vira gasto: vai para o filtro 1 ou para a dúvida.
 3. **Filtro 2, casos claros.** Ex.: compra aprovada num cartão cadastrado. Entra nas somas com marcação "não auditada".
    - Por ora, só compras com cartão (crédito, débito e benefício) com uma única conta possível. Pix, boleto, transferência, entrada e estorno vão para a dúvida com o que foi lido, e a auditoria decide.
 4. **Filtro 3, dúvida.** Qualquer coisa que não seja claramente transação nem claramente descarte fica fora das somas até ser decidida.
 5. **Débito ou crédito.** Deve ser identificado pela notificação do banco sempre que possível. Se não der, vai para dúvida.
-6. **Duplicatas.** O Google Wallet e o app do banco notificam a mesma compra. As duas notificações ficam ligadas à mesma despesa: a do banco prevalece, porque costuma dizer se foi débito ou crédito, e a outra fica marcada como duplicata (não é apagada). O critério é mesmo valor, mesmo cartão e até 10 minutos de diferença, em qualquer ordem de chegada. Duas compras reais iguais em poucos minutos não são decididas pela regra: vão para auditoria.
+6. **Duplicatas.** O Google Wallet e o app do banco notificam a mesma compra. As duas notificações ficam ligadas à mesma despesa: a do banco prevalece, porque costuma dizer se foi débito ou crédito, e a outra fica marcada como duplicata (não é apagada). O critério é mesmo valor, mesmo cartão e até 30 minutos de diferença, em qualquer ordem de chegada (numa compra real, o Google Wallet chegou 11 minutos depois do banco). Duas compras reais iguais em poucos minutos não são decididas pela regra: vão para auditoria.
    - O cruzamento usa os finais do cartão (regra 32) e o app de origem de cada notificação. Ex.: Itaú e Google Wallet notificam R$ 30 no mesmo cartão no mesmo momento. Quando o banco não manda o final, como o iFood, vale a instituição do app de origem.
-   - O Google Wallet sozinho não diz se foi débito ou crédito: sem a notificação do banco, vai para dúvida.
+   - O Google Wallet sozinho não diz se foi débito ou crédito: sem a notificação do banco, vai para dúvida e não entra nas somas. Quando a notificação do banco da mesma compra aparece, antes ou depois, o Wallet vira duplicata dela.
    - Reenvio da mesma notificação (falta de internet) não é duplicata: não cria linha nova, por causa da chave de idempotência gerada no celular. Notificação atualizada com o mesmo texto também não cria linha nova; com texto diferente, vira linha nova, porque o banco pode reusar a mesma notificação para outra compra.
 7. **Auditoria pela IA.** O Claude, via MCP, audita tudo que está "não auditada" e "dúvida": aprova, descarta, corrige ou marca como duplicata/transferência. Toda decisão registra quem decidiu (`regra`, `ia` ou `voce`) e o motivo, e é reversível.
 8. **Quando a auditoria acontece.** Não é em tempo real, porque não há API. Acontece sob demanda, quando o usuário pede numa conversa, ou numa tarefa agendada no Claude (ex.: toda noite).
@@ -191,7 +192,12 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
 
 ## App (PWA, web e celular)
 
-- Painel de leitura: orçamento, fluxo de caixa, faturas, previstos e caixa de entrada de notificações. Ele é a página inicial; a caixa de entrada entra junto com o parser.
+- Painel de leitura: orçamento, fluxo de caixa, faturas, previstos e caixa de entrada de notificações. Ele é a página inicial.
+- Caixa de entrada, com três listas: dúvidas, não auditadas (aprovadas pela regra) e descartadas pela regra.
+  - Na dúvida: lançar a despesa já preenchida com o que foi lido, descartar com motivo ou marcar como duplicata de outra notificação.
+  - Na não auditada: conferir, escolhendo a categoria.
+  - O que a regra decidiu pode ser desfeito ali: a notificação volta para a dúvida, e a despesa que a regra criou é apagada. O que você decidiu se desfaz pelo histórico.
+  - Em Despesas, a compra lançada pela regra aparece marcada como "Não auditada" até ser conferida.
 - Lançar e editar despesas, entradas, contas fixas e parcelamentos.
 - Instalável no Android. Sem internet, mostra o último estado salvo, só para leitura.
   - Cada tela aberta com internet fica salva no aparelho como estava da última vez (cada mês e cada página do histórico contam), até as 60 mais recentes. A cópia se atualiza ao abrir a tela, ao trocar de tela e quando o app vai para segundo plano. Tela nunca aberta mostra que não foi salva.

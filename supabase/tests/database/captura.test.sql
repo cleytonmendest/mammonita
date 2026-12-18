@@ -126,14 +126,15 @@ select throws_ok(
 
 
 -- Conferência, como administrador ---------------------------------------------
+-- Só os usuários do teste: o banco local pode ter dados de uso.
 reset role;
-select is((select count(*) from public.notificacao), 2::bigint, 'há duas notificações no banco');
+select is((select count(*) from public.notificacao where dono_id in (select id from auth.users where email like '%@teste')), 2::bigint, 'há duas notificações no banco');
 select is(
-  (select array_agg(distinct dono_id::text) from public.notificacao),
+  (select array_agg(distinct dono_id::text) from public.notificacao where chave_idempotencia in ('c1', 'c2')),
   array['aaaaaaaa-0000-0000-0000-000000000001'],
   'as notificações ficam com o dono do celular');
 select ok((select bool_and(classificacao = 'duvida' and status = 'nova' and dispositivo_id is not null)
-             from public.notificacao),
+             from public.notificacao where dono_id in (select id from auth.users where email like '%@teste')),
   'sem parser, tudo entra como dúvida, ligado ao celular');
 select is((select a.nome from public.notificacao n join public.app_origem a on a.id = n.app_origem_id
             where n.chave_idempotencia = 'c1'),
@@ -145,7 +146,7 @@ select is((select dados_brutos ->> 'android.title' from public.notificacao where
   'Compra aprovada', 'os dados brutos do Android ficam guardados');
 select ok((select ultimo_contato_em is not null from public.dispositivo where nome = 'S25+'),
   'o contato do celular fica registrado');
-select is((select array_agg(distinct autor::text) from public.historico where tabela = 'notificacao'),
+select is((select array_agg(distinct autor::text) from public.historico where tabela = 'notificacao' and dono_id in (select id from auth.users where email like '%@teste')),
   array['regra'], 'o histórico registra o webhook como regra');
 
 -- Revogado, o celular para de entrar.

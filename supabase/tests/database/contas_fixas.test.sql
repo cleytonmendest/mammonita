@@ -154,7 +154,8 @@ select throws_ok(format($$select public.excluir_movimento(%L)$$, (pg_temp.entrad
 select is((select (m.conta_id, f.forma)::text from pg_temp.entrada('bico', '2027-01-01') m, public.conta_fixa f where f.id = pg_temp.id('bico')),
           (pg_temp.id('vr'), 'beneficio')::text, 'a entrada na conta benefício fica na conta benefício');
 reset role;
-select is((select count(*) from public.despesa d where d.conta_fixa_id is not null and d.status = 'prevista'), 0::bigint,
+select is((select count(*) from public.despesa d where d.conta_fixa_id is not null and d.status = 'prevista'
+             and d.dono_id in (select id from auth.users where email like '%@teste')), 0::bigint,
           'confirmadas e dispensadas, não sobra prevista de saída em janeiro');
 
 
@@ -169,7 +170,8 @@ select is(pg_temp.lancamentos('escola'), 0::bigint, 'nem a de quem começa no m�
 create or replace function public.hoje() returns date language sql stable set search_path = ''
 as $$ select '2027-02-02'::date $$;
 select public.gerar_previstas_do_dia();
-select is((select array_agg((c.nome, c.gerada_ate)::text order by c.nome) from public.conta_fixa c),
+select is((select array_agg((c.nome, c.gerada_ate)::text order by c.nome) from public.conta_fixa c
+             where c.dono_id in (select id from auth.users where email like '%@teste')),
           array[('Academia', '2027-02-01'::date)::text, ('Aluguel', '2027-02-01'::date)::text, ('Bico', '2027-02-01'::date)::text,
                 ('Escola', '2027-02-01'::date)::text, ('Salário', '2027-02-01'::date)::text, ('Streaming', '2027-02-01'::date)::text],
           'no mês novo, a rotina gera a prevista de toda conta fixa ativa');
@@ -184,8 +186,10 @@ select is((select h.autor::text from public.historico h
           'regra', 'o histórico registra a rotina como regra');
 
 select public.gerar_previstas_do_dia();
-select is((select count(*) from public.despesa d where d.mes_conta_fixa = '2027-02-01')
-          + (select count(*) from public.movimento m where m.mes_conta_fixa = '2027-02-01'),
+select is((select count(*) from public.despesa d where d.mes_conta_fixa = '2027-02-01'
+             and d.dono_id in (select id from auth.users where email like '%@teste'))
+          + (select count(*) from public.movimento m where m.mes_conta_fixa = '2027-02-01'
+             and m.dono_id in (select id from auth.users where email like '%@teste')),
           6::bigint, 'rodar de novo no mesmo mês não duplica');
 
 -- Um mês sem rodar: a rotina recupera só o mês atual.

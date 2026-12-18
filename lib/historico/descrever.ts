@@ -1,5 +1,6 @@
 // Texto da tela de histórico: o resumo de cada operação e o que mudou em cada
 // registro. Uma operação é tudo o que uma ação gravou junto (regra 34).
+import { tituloDaNotificacao, type Extraido } from "@/lib/caixa/notificacao";
 import { formatarValor } from "@/lib/contas/valor";
 import { dataCompleta, mesCurto } from "@/lib/datas/mes";
 import { rotuloDaForma, type Forma } from "@/lib/despesas/formas";
@@ -175,6 +176,9 @@ function quem(tabela: string, linha: Linha, registroId: string, nomes: Nomes): s
   if (tabela === "parcelamento") return String(linha.descricao ?? linha.estabelecimento ?? "compra parcelada");
   if (tabela === "cartao_final") return `final ${String(linha.final)}`;
   if (tabela === "usuario") return String(linha.nome ?? "perfil");
+  if (tabela === "notificacao") {
+    return tituloDaNotificacao({ texto_original: String(linha.texto_original ?? ""), extraido: (linha.extraido ?? null) as Extraido });
+  }
   return typeof linha.nome === "string" ? linha.nome : (nomes.get(registroId) ?? "");
 }
 
@@ -216,6 +220,47 @@ export function resumoDaOperacao(registros: Registro[], nomes: Nomes): string {
   const de = (tabela: string) => registros.filter((r) => r.tabela === tabela);
   const linha = (r: Registro) => (r.depois ?? r.antes ?? {}) as Linha;
   const valor = (r: Registro) => formatarValor(Math.abs(valorDe(linha(r))));
+
+  // Caixa de entrada: a leitura automática e as decisões sobre a notificação.
+  // As notificações ligadas a ela só acompanham (a despesa, a duplicata). A
+  // mesma notificação pode mudar duas vezes na leitura (lida, depois ligada
+  // como duplicata): vale a última mudança.
+  const ultima = new Map<string, Registro>();
+  for (const r of de("notificacao")) {
+    if (r.operacao === "UPDATE" && (mudou(r, "status") || mudou(r, "lida_em") || mudou(r, "decidido_por"))) ultima.set(r.registro_id, r);
+  }
+  const decididas = [...ultima.values()];
+  if (decididas.length > 1) {
+    const quantas = (status: string, um: string, varios: string) => {
+      const n = decididas.filter((r) => r.depois?.status === status).length;
+      return n === 0 ? null : `${n} ${n === 1 ? um : varios}`;
+    };
+    const partes = [
+      quantas("aprovada", "lançada", "lançadas"),
+      quantas("descartada", "descartada", "descartadas"),
+      quantas("duplicata", "duplicata", "duplicatas"),
+      quantas("nova", "em dúvida", "em dúvida"),
+    ].filter(Boolean);
+    return `Leitura de ${decididas.length} notificações: ${partes.join(", ")}`;
+  }
+  const decidida = decididas[0];
+  if (decidida) {
+    const alvo = quem("notificacao", linha(decidida), decidida.registro_id, nomes);
+    const antes = decidida.antes?.status;
+    const depois = decidida.depois?.status;
+    const despesa = de("despesa")[0];
+    if (depois === "nova" && antes !== "nova") return `Notificação reaberta: ${alvo}`;
+    if (depois === "nova") return `Notificação em dúvida: ${alvo}`;
+    if (depois === "aprovada" && antes === "nova" && despesa) {
+      const compra = `${quem("despesa", linha(despesa), despesa.registro_id, nomes)} · ${valor(despesa)}`;
+      if (despesa.operacao === "UPDATE" && despesa.antes?.status === "prevista") return `Conta fixa confirmada pela notificação: ${compra}`;
+      return `Compra lançada da notificação: ${compra}`;
+    }
+    if (depois === "aprovada" && antes === "aprovada") return `Compra conferida: ${alvo}`;
+    if (depois === "descartada") return `Notificação descartada: ${alvo}`;
+    if (depois === "duplicata") return `Notificação marcada como duplicata: ${alvo}`;
+    return `Notificação alterada: ${alvo}`;
+  }
 
   // Fatura: pagar, desfazer o pagamento, fechar, corrigir as datas.
   for (const f of de("fatura").filter((r) => r.operacao === "UPDATE")) {

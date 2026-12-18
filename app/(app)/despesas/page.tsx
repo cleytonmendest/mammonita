@@ -73,15 +73,19 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
   // Estornos e originais podem estar em outros meses: busca só o que falta.
   const originais = despesas.data.filter((d) => !d.estorno_de).map((d) => d.id);
   const deQuem = [...new Set(despesas.data.flatMap((d) => (d.estorno_de ? [d.estorno_de] : [])))];
-  const [estornosDasOriginais, originaisDosEstornos] = await Promise.all([
+  const [estornosDasOriginais, originaisDosEstornos, lancadasPelaRegra] = await Promise.all([
     originais.length > 0
       ? supabase.from("despesa").select("estorno_de, valor").in("estorno_de", originais)
       : { data: [], error: null },
     deQuem.length > 0
       ? supabase.from("despesa").select("id, descricao, estabelecimento").in("id", deQuem)
       : { data: [], error: null },
+    // A compra que a regra lançou de uma notificação, até você conferir.
+    originais.length > 0
+      ? supabase.from("notificacao").select("despesa_id").eq("status", "aprovada").eq("decidido_por", "regra").in("despesa_id", originais)
+      : { data: [], error: null },
   ]);
-  if (estornosDasOriginais.error || originaisDosEstornos.error) {
+  if (estornosDasOriginais.error || originaisDosEstornos.error || lancadasPelaRegra.error) {
     return (
       <p role="alert" className="text-sm text-destructive">
         Não deu para carregar as despesas. Atualize a página.
@@ -99,6 +103,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
     ]),
   );
 
+  const naoAuditada = new Set((lancadasPelaRegra.data as { despesa_id: string }[]).map((n) => n.despesa_id));
   const nomeDaConta = new Map(contas.data.map((c) => [c.id, c.nome]));
   const nomeDaCategoria = new Map(categorias.data.map((c) => [c.id, c.nome]));
   const principalId = perfil.data?.conta_principal_id ?? null;
@@ -262,7 +267,14 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
                             <Marcador icone={d.estorno_de ? Undo2 : ICONE_DA_FORMA[d.forma]} tom={tomDoNome((d.categoria_id ? nomeDaCategoria.get(d.categoria_id) : null) ?? "Sem categoria")} />
                             <div className={LINHA_COM_VALOR}>
                               <div className="min-w-0">
-                                <p className="break-words">{titulo}</p>
+                                <p className="break-words">
+                                  {titulo}
+                                  {naoAuditada.has(d.id) && (
+                                    <span className="ml-2 inline-block rounded-full bg-aviso/15 px-2 py-0.5 align-middle text-xs text-aviso">
+                                      Não auditada
+                                    </span>
+                                  )}
+                                </p>
                                 <p className="text-sm text-muted-foreground">
                                   {[
                                     rotuloDaForma(d.forma),
