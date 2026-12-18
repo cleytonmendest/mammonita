@@ -1,6 +1,8 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { caminhoDeVolta, COOKIE_DE_VOLTA } from "@/lib/acesso/destino";
 import { estadoDaSessao, telaInicial } from "@/lib/acesso/estado";
 import { criarClienteServidor } from "@/lib/supabase/servidor";
 
@@ -16,6 +18,15 @@ function texto(formData: FormData, campo: string) {
 
 function codigoDigitado(formData: FormData) {
   return texto(formData, "codigo").replace(/\s/g, "");
+}
+
+// Fim do login: volta para a tela que a pessoa tinha aberto, que o proxy guardou
+// num cookie, ou vai para o início.
+async function irDepoisDoLogin(): Promise<never> {
+  const cookieStore = await cookies();
+  const volta = caminhoDeVolta(cookieStore.get(COOKIE_DE_VOLTA)?.value);
+  cookieStore.delete(COOKIE_DE_VOLTA);
+  redirect(volta ?? "/");
 }
 
 export async function entrar(
@@ -56,7 +67,7 @@ export async function confirmarCodigo(
       factorId: fator.id,
       code: codigo,
     });
-    if (!erroDoCodigo) redirect("/");
+    if (!erroDoCodigo) return irDepoisDoLogin();
   }
   return { erro: "Código não confere. Use o código que aparece agora no app autenticador." };
 }
@@ -105,7 +116,7 @@ export async function ativarAutenticador(
   const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId: fatorId, code: codigo });
   if (error) return { erro: "Código não confere. Use o código que aparece agora no app autenticador." };
 
-  redirect("/");
+  return irDepoisDoLogin();
 }
 
 export async function definirSenha(

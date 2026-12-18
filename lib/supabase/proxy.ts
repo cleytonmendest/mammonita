@@ -1,6 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { destino } from "@/lib/acesso/destino";
+import { caminhoDeVolta, COOKIE_DE_VOLTA, destino } from "@/lib/acesso/destino";
 import { estadoDaSessao } from "@/lib/acesso/estado";
 import { ambienteSupabase } from "./ambiente";
 
@@ -44,5 +44,19 @@ export async function atualizarSessao(request: NextRequest) {
       redirecionamento.headers.set(nome, valor);
     }
   });
+
+  // Quem abre uma tela do app sem o login completo volta para ela no fim do
+  // login (acoes-de-acesso.ts). Só quando o navegador abre a página de fato:
+  // o proxy não distingue o pré-carregamento de links, que não pode valer.
+  const volta = caminhoDeVolta(request.nextUrl.pathname + request.nextUrl.search);
+  if (estado !== "completa" && volta && request.headers.get("sec-fetch-mode") === "navigate") {
+    redirecionamento.cookies.set(COOKIE_DE_VOLTA, volta, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: request.nextUrl.protocol === "https:",
+      path: "/",
+      maxAge: 10 * 60,
+    });
+  }
   return redirecionamento;
 }

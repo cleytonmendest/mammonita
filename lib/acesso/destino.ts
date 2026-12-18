@@ -42,3 +42,19 @@ export function destino(estado: EstadoDaSessao, caminho: string): string | null 
   );
   return liberada ? null : padrao;
 }
+
+// Cookie que guarda, durante o login, a página que a pessoa tinha aberto.
+export const COOKIE_DE_VOLTA = "mammonita-volta";
+
+// Telas do próprio login: voltar para elas depois do login não faz sentido.
+const ETAPAS_DO_LOGIN = ["/entrar", "/mfa", "/definir-senha", "/sair", "/auth"];
+
+/** A página para onde ir depois do login, se for uma tela do app; senão null. */
+export function caminhoDeVolta(valor: string | null | undefined): string | null {
+  // Só caminho deste site: "//outro.site" e "/\\outro.site" levariam o navegador para fora.
+  if (!valor || !valor.startsWith("/") || valor.startsWith("//")) return null;
+  if ([...valor].some((c) => c === "\\" || c <= " " || c === "\x7f")) return null;
+  const caminho = valor.split(/[?#]/, 1)[0];
+  if (caminho === "/" || ETAPAS_DO_LOGIN.some((rota) => bate(caminho, rota))) return null;
+  return valor;
+}
