@@ -40,3 +40,9 @@ export function diaEMes(data: string): string {
   const [, mes, dia] = data.split("-");
   return `${dia}/${mes}`;
 }
+
+// "2026-12-25" vira "25/12/2026".
+export function dataCompleta(data: string): string {
+  const [ano, mes, dia] = data.split("-");
+  return `${dia}/${mes}/${ano}`;
+}

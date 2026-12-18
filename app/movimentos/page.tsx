@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { exigirLoginCompleto } from "@/lib/acesso/sessao";
 import { formatarValor } from "@/lib/contas/valor";
-import { diaEMes, hojeEmSaoPaulo, lerMes, limitesDoMes, mesVizinho, nomeDoMes } from "@/lib/datas/mes";
+import { diaEMes, hojeEmSaoPaulo, lerMes, limitesDoMes, mesCurto, mesVizinho, nomeDoMes } from "@/lib/datas/mes";
 import { EditarMovimento, NovoMovimento, type MovimentoEditavel } from "./formularios";
 
 type Movimento = Omit<MovimentoEditavel, "tipo"> & {
@@ -11,6 +11,7 @@ type Movimento = Omit<MovimentoEditavel, "tipo"> & {
   despesa_id: string | null;
   fatura_id: string | null;
   conta_fixa_id: string | null;
+  fatura: { mes_referencia: string; cartao_id: string } | null;
 };
 type Busca = Promise<{ mes?: string | string[] }>;
 
@@ -63,7 +64,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
     supabase
       .from("movimento")
       .select(
-        "id, tipo, valor, data, conta_id, conta_destino_id, categoria_id, descricao, motivo, status, despesa_id, fatura_id, conta_fixa_id",
+        "id, tipo, valor, data, conta_id, conta_destino_id, categoria_id, descricao, motivo, status, despesa_id, fatura_id, conta_fixa_id, fatura(mes_referencia, cartao_id)",
       )
       .gte("data", inicio)
       .lt("data", fim)
@@ -95,11 +96,11 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
     hoje,
   };
 
-  // Saída e estorno se editam pela despesa; pagamento de fatura e entrada de
-  // conta fixa ganham telas nos próximos passos.
+  // Saída e estorno se editam pela despesa, o pagamento pela fatura; entrada
+  // de conta fixa ganha tela num próximo passo.
   function motivoSemEdicao(m: Movimento) {
     if (m.despesa_id) return m.tipo === "estorno" ? "Edite o estorno em Despesas" : "Edite em Despesas";
-    if (m.fatura_id) return "Pagamento de fatura";
+    if (m.fatura_id) return "Edite em Faturas";
     if (m.conta_fixa_id) return m.status === "prevista" ? "Prevista de conta fixa" : "De conta fixa";
     return null;
   }
@@ -117,6 +118,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
       return `${nomeDaConta.get(m.conta_id) ?? "conta"} → ${m.conta_destino_id ? (nomeDaConta.get(m.conta_destino_id) ?? "conta") : "conta"}`;
     }
     if (m.tipo === "ajuste") return m.motivo ?? "Ajuste";
+    if (m.fatura) return `Fatura ${nomeDaConta.get(m.fatura.cartao_id) ?? "do cartão"} de ${mesCurto(m.fatura.mes_referencia)}`;
     return m.descricao ?? (m.categoria_id ? (nomeDaCategoria.get(m.categoria_id) ?? "Entrada") : "Sem descrição");
   }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diaEMes, hojeEmSaoPaulo, lerMes, limitesDoMes, mesCurto, mesVizinho, nomeDoMes } from "./mes";
+import { dataCompleta, diaEMes, hojeEmSaoPaulo, lerMes, limitesDoMes, mesCurto, mesVizinho, nomeDoMes } from "./mes";
 
 describe("datas das despesas", () => {
   it("hoje é a data de São Paulo, não a do servidor em UTC", () => {
@@ -24,5 +24,6 @@ describe("datas das despesas", () => {
     expect(nomeDoMes("2026-03")).toBe("março de 2026");
     expect(mesCurto("2027-01-01")).toBe("jan/2027");
     expect(diaEMes("2026-12-05")).toBe("05/12");
+    expect(dataCompleta("2026-12-25")).toBe("25/12/2026");
   });
 });
