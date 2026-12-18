@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lerDia, lerValor } from "./valor";
+import { formatarValor, lerDia, lerValor } from "./valor";
 
 describe("lerValor", () => {
   it("lê o formato brasileiro, com milhar e centavos", () => {
@@ -40,5 +40,20 @@ describe("lerDia", () => {
     expect(lerDia("0")).toBeNull();
     expect(lerDia("32")).toBeNull();
     expect(lerDia("5.5")).toBeNull();
+  });
+});
+
+describe("formatarValor", () => {
+  // O Intl separa "R$" do número com espaço não separável.
+  const texto = (valor: number) => formatarValor(valor).replace(/\u00a0/g, " ");
+
+  it("mostra em reais, com milhar e duas casas", () => {
+    expect(texto(1234.5)).toBe("R$ 1.234,50");
+    expect(texto(0)).toBe("R$ 0,00");
+    expect(texto(1200)).toBe("R$ 1.200,00");
+  });
+
+  it("lê de volta o que mostra", () => {
+    expect(lerValor(formatarValor(98765.43))).toBe(98765.43);
   });
 });

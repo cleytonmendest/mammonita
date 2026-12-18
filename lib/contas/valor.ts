@@ -18,3 +18,10 @@ export function lerDia(texto: string): number | null {
   const dia = Number(texto);
   return texto.trim() !== "" && Number.isInteger(dia) && dia >= 1 && dia <= 31 ? dia : null;
 }
+
+const REAIS = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+
+// Valor em reais para mostrar na tela, como "R$ 1.234,56".
+export function formatarValor(valor: number): string {
+  return REAIS.format(valor);
+}
