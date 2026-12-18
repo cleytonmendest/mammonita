@@ -25,3 +25,8 @@ const REAIS = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL
 export function formatarValor(valor: number): string {
   return REAIS.format(valor);
 }
+
+// Valor guardado no formato em que a pessoa digita: 1234.5 vira "1.234,50".
+export function valorParaDigitar(valor: number): string {
+  return valor.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}

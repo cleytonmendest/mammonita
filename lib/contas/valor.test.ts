@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatarValor, lerDia, lerValor } from "./valor";
+import { formatarValor, lerDia, lerValor, valorParaDigitar } from "./valor";
 
 describe("lerValor", () => {
   it("lê o formato brasileiro, com milhar e centavos", () => {
@@ -55,5 +55,13 @@ describe("formatarValor", () => {
 
   it("lê de volta o que mostra", () => {
     expect(lerValor(formatarValor(98765.43))).toBe(98765.43);
+  });
+});
+
+describe("valorParaDigitar", () => {
+  it("volta o valor guardado para o formato digitado, que lerValor entende", () => {
+    expect(valorParaDigitar(1234.5)).toBe("1.234,50");
+    expect(valorParaDigitar(30)).toBe("30,00");
+    expect(lerValor(valorParaDigitar(98765.43))).toBe(98765.43);
   });
 });

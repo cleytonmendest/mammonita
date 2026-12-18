@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Botao, Campo, Erro, Selecao } from "@/app/_componentes/campos";
 import type { EstadoDoFormulario } from "@/app/_componentes/estado-do-formulario";
+import { PainelDeEdicao, useFecharPainel } from "@/app/_componentes/painel-de-edicao";
 import { useFormulario } from "@/app/_componentes/usar-formulario";
+import { valorParaDigitar } from "@/lib/contas/valor";
 import { FORMAS, tipoDaConta, type Forma, type TipoDeConta } from "@/lib/despesas/formas";
 import { excluirDespesa, salvarDespesa } from "./acoes";
 
@@ -21,11 +23,6 @@ export type DespesaEditavel = {
   pago_em: string | null; // só no boleto pago
 };
 type Cadastros = { contas: ContaDaDespesa[]; categorias: Opcao[]; principal: Opcao | null; hoje: string };
-
-// O valor guardado, no formato em que a pessoa digita: 1234.5 vira "1.234,50".
-function paraDigitar(valor: number) {
-  return valor.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
 
 const ROTULO_DA_CONTA: Record<TipoDeConta, string> = {
   corrente: "Conta",
@@ -64,7 +61,7 @@ function CamposDaDespesa({
           name="valor"
           inputMode="decimal"
           placeholder="Ex.: 52,90"
-          defaultValue={despesa ? paraDigitar(despesa.valor) : undefined}
+          defaultValue={despesa ? valorParaDigitar(despesa.valor) : undefined}
           required
         />
         <Campo
@@ -170,48 +167,46 @@ export function NovaDespesa(cadastros: Cadastros) {
   );
 }
 
-// A linha da despesa abre o painel de edição logo abaixo dela.
+// A linha da despesa abre o painel de edição logo abaixo dela. O estorno, quando
+// cabe, entra no mesmo painel.
 export function EditarDespesa({
   despesa,
   children,
+  estorno,
   ...cadastros
-}: Cadastros & { despesa: DespesaEditavel; children: ReactNode }) {
+}: Cadastros & { despesa: DespesaEditavel; children: ReactNode; estorno?: ReactNode }) {
   const { estado, enviar, pendente, ref } = useFormulario(salvarDespesa.bind(null, despesa.id), { limpar: false });
-  const painel = useRef<HTMLDetailsElement>(null);
-
-  useEffect(() => {
-    if (estado.ok && painel.current) painel.current.open = false;
-  }, [estado]);
+  useFecharPainel(estado, ref);
 
   return (
-    <details ref={painel} className="group">
-      <summary className="flex cursor-pointer list-none items-start justify-between gap-3 [&::-webkit-details-marker]:hidden">
-        {children}
-        <span className="shrink-0 rounded-md border border-zinc-300 px-3 py-1 text-sm dark:border-zinc-700">
-          <span className="group-open:hidden">Editar</span>
-          <span className="hidden group-open:inline">Fechar</span>
-        </span>
-      </summary>
-      <div className="mt-3 flex flex-col gap-3">
-        <form ref={ref} onSubmit={enviar} className="flex flex-col gap-4">
-          <CamposDaDespesa prefixo={`despesa-${despesa.id}`} despesa={despesa} {...cadastros} />
-          <Erro mensagem={estado.erro} />
-          <Botao pendente={pendente}>Salvar</Botao>
-        </form>
-        <ExcluirDespesa id={despesa.id} />
-      </div>
-    </details>
+    <PainelDeEdicao resumo={children}>
+      <form ref={ref} onSubmit={enviar} className="flex flex-col gap-4">
+        <CamposDaDespesa prefixo={`despesa-${despesa.id}`} despesa={despesa} {...cadastros} />
+        <Erro mensagem={estado.erro} />
+        <Botao pendente={pendente}>Salvar</Botao>
+      </form>
+      {estorno}
+      <ExcluirDespesa id={despesa.id} />
+    </PainelDeEdicao>
   );
 }
 
-function ExcluirDespesa({ id }: { id: string }) {
+export function ExcluirDespesa({
+  id,
+  rotulo = "Excluir despesa",
+  pergunta = "Excluir esta despesa? O histórico guarda o que foi apagado.",
+}: {
+  id: string;
+  rotulo?: string;
+  pergunta?: string;
+}) {
   const acao = async (): Promise<EstadoDoFormulario> => excluirDespesa(id);
   const { estado, enviar, pendente, ref } = useFormulario(acao);
   return (
     <form
       ref={ref}
       onSubmit={(evento) => {
-        if (!window.confirm("Excluir esta despesa? O histórico guarda o que foi apagado.")) {
+        if (!window.confirm(pergunta)) {
           evento.preventDefault();
           return;
         }
@@ -224,7 +219,7 @@ function ExcluirDespesa({ id }: { id: string }) {
         disabled={pendente}
         className="self-start text-sm text-red-700 underline disabled:opacity-60 dark:text-red-400"
       >
-        {pendente ? "Aguarde…" : "Excluir despesa"}
+        {pendente ? "Aguarde…" : rotulo}
       </button>
       <Erro mensagem={estado.erro} />
     </form>

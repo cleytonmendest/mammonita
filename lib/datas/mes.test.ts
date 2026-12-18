@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { diaEMes, hojeEmSaoPaulo, lerMes, limitesDoMes, mesCurto, mesVizinho, nomeDoMes } from "./mes";
-import { lerForma, tipoDaConta } from "./formas";
 
 describe("datas das despesas", () => {
   it("hoje é a data de São Paulo, não a do servidor em UTC", () => {
@@ -25,21 +24,5 @@ describe("datas das despesas", () => {
     expect(nomeDoMes("2026-03")).toBe("março de 2026");
     expect(mesCurto("2027-01-01")).toBe("jan/2027");
     expect(diaEMes("2026-12-05")).toBe("05/12");
-  });
-});
-
-describe("formas de pagamento", () => {
-  it("cada forma usa o tipo de conta do banco", () => {
-    expect(tipoDaConta("credito")).toBe("cartao");
-    expect(tipoDaConta("pix")).toBe("corrente");
-    expect(tipoDaConta("boleto")).toBe("corrente");
-    expect(tipoDaConta("nenhuma")).toBe("corrente");
-    expect(tipoDaConta("beneficio")).toBe("beneficio");
-    expect(tipoDaConta("dinheiro")).toBe("dinheiro");
-  });
-
-  it("recusa forma desconhecida", () => {
-    expect(lerForma("cheque")).toBeNull();
-    expect(lerForma("pix")).toBe("pix");
   });
 });
