@@ -96,12 +96,13 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
     hoje,
   };
 
-  // Saída e estorno se editam pela despesa, o pagamento pela fatura; entrada
-  // de conta fixa ganha tela num próximo passo.
+  // Saída e estorno se editam pela despesa, o pagamento pela fatura. A
+  // entrada prevista de conta fixa se confirma em Contas fixas; confirmada,
+  // edita-se aqui, sempre como entrada.
   function motivoSemEdicao(m: Movimento) {
     if (m.despesa_id) return m.tipo === "estorno" ? "Edite o estorno em Despesas" : "Edite em Despesas";
     if (m.fatura_id) return "Edite em Faturas";
-    if (m.conta_fixa_id) return m.status === "prevista" ? "Prevista de conta fixa" : "De conta fixa";
+    if (m.status === "prevista") return "Confirme em Contas fixas";
     return null;
   }
 
@@ -207,6 +208,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
                           ) : (
                             <EditarMovimento
                               movimento={{ ...m, tipo: m.tipo, valor: Number(m.valor) }}
+                              soEntrada={m.conta_fixa_id !== null}
                               {...cadastros}
                             >
                               {linha}
