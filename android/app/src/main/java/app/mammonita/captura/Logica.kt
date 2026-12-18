@@ -18,6 +18,13 @@ fun montarTexto(titulo: String?, corpo: String?, linhas: List<String>): String =
         .joinToString("\n")
         .take(TEXTO_MAXIMO)
 
+/**
+ * A versão expandida de um campo quando ela tem texto; senão, a normal. Há banco
+ * que manda a expandida vazia e deixa o valor da compra só na normal.
+ */
+fun expandidoOuNormal(expandido: CharSequence?, normal: CharSequence?): String? =
+    (expandido?.takeUnless { it.isBlank() } ?: normal)?.toString()
+
 /** Notificação que continua na tela: a chave com que foi guardada e o texto que tinha. */
 data class Ativa(val chave: String, val texto: String)
 

@@ -56,10 +56,14 @@ class Ouvinte : NotificationListenerService() {
 
         val extras = sbn.notification.extras
         val texto = montarTexto(
-            titulo = (extras.getCharSequence(Notification.EXTRA_TITLE_BIG)
-                ?: extras.getCharSequence(Notification.EXTRA_TITLE))?.toString(),
-            corpo = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
-                ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString(),
+            titulo = expandidoOuNormal(
+                extras.getCharSequence(Notification.EXTRA_TITLE_BIG),
+                extras.getCharSequence(Notification.EXTRA_TITLE),
+            ),
+            corpo = expandidoOuNormal(
+                extras.getCharSequence(Notification.EXTRA_BIG_TEXT),
+                extras.getCharSequence(Notification.EXTRA_TEXT),
+            ),
             linhas = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.map { it.toString() }.orEmpty(),
         )
 

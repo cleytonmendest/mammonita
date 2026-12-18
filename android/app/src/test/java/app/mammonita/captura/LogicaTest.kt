@@ -16,6 +16,14 @@ class LogicaTest {
     }
 
     @Test
+    fun `corpo expandido vazio cede lugar ao corpo normal, onde o banco pos o valor`() {
+        assertEquals("Compra de R\$ 30,00 em PADARIA", expandidoOuNormal("", "Compra de R\$ 30,00 em PADARIA"))
+        assertEquals("Compra de R\$ 30,00 em PADARIA", expandidoOuNormal("  ", "Compra de R\$ 30,00 em PADARIA"))
+        assertEquals("Texto expandido", expandidoOuNormal("Texto expandido", "Texto curto"))
+        assertEquals(null, expandidoOuNormal(null, null))
+    }
+
+    @Test
     fun `texto pula partes vazias e tira espacos das pontas`() {
         assertEquals("Compra aprovada", montarTexto("  Compra aprovada ", "   ", emptyList()))
         assertEquals("", montarTexto(null, null, emptyList()))
