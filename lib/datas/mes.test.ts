@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dataCompleta, diaEMes, hojeEmSaoPaulo, lerMes, limitesDoMes, mesCurto, mesVizinho, nomeDoMes } from "./mes";
+import { dataCompleta, dataEHora, diaEMes, hojeEmSaoPaulo, lerMes, limitesDoMes, mesCurto, mesVizinho, nomeDoMes } from "./mes";
 
 describe("datas das despesas", () => {
   it("hoje é a data de São Paulo, não a do servidor em UTC", () => {
@@ -25,5 +25,11 @@ describe("datas das despesas", () => {
     expect(mesCurto("2027-01-01")).toBe("jan/2027");
     expect(diaEMes("2026-12-05")).toBe("05/12");
     expect(dataCompleta("2026-12-25")).toBe("25/12/2026");
+  });
+});
+
+describe("dataEHora", () => {
+  it("a hora sai no horário de Brasília", () => {
+    expect(dataEHora("2026-12-18T18:12:24.422732+00:00")).toBe("18/12/2026 às 15:12");
   });
 });

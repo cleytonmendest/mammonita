@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   completarNomes,
-  dataEHora,
   descreverRegistro,
   mudancas,
   resumoDaOperacao,
@@ -131,7 +130,7 @@ describe("tituloDaOperacao", () => {
   });
 });
 
-describe("completarNomes e dataEHora", () => {
+describe("completarNomes", () => {
   it("o nome do que foi excluído vem do próprio registro", () => {
     const completo = completarNomes(new Map([["latam", "Latam"]]), [
       reg("categoria", "DELETE", { id: "k1", nome: "Lazer" }, null),
@@ -139,9 +138,5 @@ describe("completarNomes e dataEHora", () => {
     ]);
     expect(completo.get("k1")).toBe("Lazer");
     expect(completo.get("f1")).toBe("Latam · mar/2027");
-  });
-
-  it("a hora sai no horário de Brasília", () => {
-    expect(dataEHora("2026-12-18T18:12:24.422732+00:00")).toBe("18/12/2026 às 15:12");
   });
 });

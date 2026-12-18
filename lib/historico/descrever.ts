@@ -19,19 +19,6 @@ export type Autor = "voce" | "ia" | "regra";
 // Nomes para mostrar no lugar dos ids. Fatura: "Latam · jan/2027".
 export type Nomes = Map<string, string>;
 
-// "2026-12-18T18:12:24+00:00" vira "18/12/2026 às 15:12", no horário de Brasília.
-export function dataEHora(iso: string): string {
-  const texto = new Date(iso).toLocaleString("pt-BR", {
-    timeZone: "America/Sao_Paulo",
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-  return texto.replace(", ", " às ");
-}
-
 export function rotuloDoAutor(autor: Autor): string {
   return autor === "voce" ? "Você" : autor === "ia" ? "IA" : "Automático";
 }
