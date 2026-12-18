@@ -69,7 +69,10 @@ Não é produto. Não será vendido nem lançado.
 13. **Orçamento** (por categoria): usa a data da compra da despesa. Exceção: no crédito, à vista ou parcelado, a despesa conta no mês de vencimento da fatura, que é quando ela é paga. A data da compra continua guardada.
    - Ex.: cartão que fecha dia 25 e vence dia 5. Compra em 20/12 entra na fatura que vence em 05/01 e conta em janeiro. Compra em 28/12 entra na fatura que vence em 05/02 e conta em fevereiro.
    - O mês da fatura é o do vencimento previsto pelo dia do cartão. Se o banco adiar o vencimento para o mês seguinte, a fatura continua no mês original.
+   - Contam a despesa paga, a pagar e na fatura. O estorno desconta no mês em que ele cai, pela mesma regra (no crédito, a fatura em que entrou), e não no mês da compra original.
+   - A prevista de conta fixa aparece à parte, como previsto, fora do gasto.
 14. **Fluxo de caixa**: usa a data do movimento, ou seja, quando o dinheiro sai ou entra de fato.
+   - Entradas, saídas (com o pagamento de fatura) e estornos aparecem à parte, e o resultado do mês é entradas mais estornos menos saídas. Transferência e ajuste ficam de fora.
 
 ### Parcelado
 
@@ -121,6 +124,7 @@ Não é produto. Não será vendido nem lançado.
 ### Saldo e ajuste
 
 29. O saldo de uma conta é a soma dos movimentos realizados. Não é guardado à parte.
+   - No painel, o saldo é o de hoje. O total "Em contas" soma corrente e dinheiro, e os benefícios ficam num total à parte (regra 26). Conta arquivada só aparece se ainda tiver saldo.
 30. O saldo inicial é informado no cadastro da conta e entra como movimento do tipo `ajuste`.
 31. Ajuste de saldo é um movimento do tipo `ajuste`, com motivo obrigatório. Corrige o saldo sem contar como gasto nem como entrada.
 
@@ -183,7 +187,7 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
 
 ## App (PWA, web e celular)
 
-- Painel de leitura: orçamento, fluxo de caixa, faturas, previstos e caixa de entrada de notificações.
+- Painel de leitura: orçamento, fluxo de caixa, faturas, previstos e caixa de entrada de notificações. Ele é a página inicial; a caixa de entrada entra junto com o parser.
 - Lançar e editar despesas, entradas, contas fixas e parcelamentos.
 - Instalável no Android. Sem internet, mostra o último estado salvo, só para leitura.
 - Cadastro só por convite. Login por e-mail e senha, seguido do código do app autenticador (MFA), obrigatório para todos.
