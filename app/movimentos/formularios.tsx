@@ -22,7 +22,8 @@ export type MovimentoEditavel = {
   motivo: string | null;
 };
 // Contas com saldo (sem cartão de crédito) e categorias de entrada.
-type Cadastros = { contas: Opcao[]; categorias: Opcao[]; principalId: string | null; hoje: string };
+export type CadastrosDoMovimento = { contas: Opcao[]; categorias: Opcao[]; principalId: string | null; hoje: string };
+type Cadastros = CadastrosDoMovimento;
 
 const ROTULO_DA_CONTA: Record<TipoManual, string> = {
   entrada: "Conta que recebeu",
@@ -45,32 +46,38 @@ function OpcoesDeConta({ contas }: { contas: Opcao[] }) {
   );
 }
 
-function CamposDoMovimento({
+// `soEntrada`: a entrada de conta fixa continua entrada, então o tipo não aparece.
+export function CamposDoMovimento({
   prefixo,
   movimento,
   contas,
   categorias,
   principalId,
   hoje,
-}: Cadastros & { prefixo: string; movimento?: MovimentoEditavel }) {
+  soEntrada = false,
+}: Cadastros & { prefixo: string; movimento?: MovimentoEditavel; soEntrada?: boolean }) {
   const [tipo, setTipo] = useState<TipoManual>(movimento?.tipo ?? "entrada");
   const contaInicial = movimento?.conta_id ?? (contas.some((c) => c.id === principalId) ? principalId! : "");
 
   return (
     <>
-      <Selecao
-        id={`${prefixo}-tipo`}
-        rotulo="Tipo"
-        name="tipo"
-        value={tipo}
-        onChange={(e) => setTipo(e.target.value as TipoManual)}
-      >
-        {TIPOS.map((t) => (
-          <option key={t.tipo} value={t.tipo}>
-            {t.rotulo}
-          </option>
-        ))}
-      </Selecao>
+      {soEntrada ? (
+        <input type="hidden" name="tipo" value="entrada" />
+      ) : (
+        <Selecao
+          id={`${prefixo}-tipo`}
+          rotulo="Tipo"
+          name="tipo"
+          value={tipo}
+          onChange={(e) => setTipo(e.target.value as TipoManual)}
+        >
+          {TIPOS.map((t) => (
+            <option key={t.tipo} value={t.tipo}>
+              {t.rotulo}
+            </option>
+          ))}
+        </Selecao>
+      )}
       <div className="grid grid-cols-2 gap-3">
         <Campo
           id={`${prefixo}-valor`}
@@ -161,15 +168,16 @@ export function NovoMovimento(cadastros: Cadastros) {
 export function EditarMovimento({
   movimento,
   children,
+  soEntrada = false,
   ...cadastros
-}: Cadastros & { movimento: MovimentoEditavel; children: ReactNode }) {
+}: Cadastros & { movimento: MovimentoEditavel; children: ReactNode; soEntrada?: boolean }) {
   const { estado, enviar, pendente, ref } = useFormulario(salvarMovimento.bind(null, movimento.id), { limpar: false });
   useFecharPainel(estado, ref);
 
   return (
     <PainelDeEdicao resumo={children}>
       <form ref={ref} onSubmit={enviar} className="flex flex-col gap-4">
-        <CamposDoMovimento prefixo={`movimento-${movimento.id}`} movimento={movimento} {...cadastros} />
+        <CamposDoMovimento prefixo={`movimento-${movimento.id}`} movimento={movimento} soEntrada={soEntrada} {...cadastros} />
         <Erro mensagem={estado.erro} />
         <Botao pendente={pendente}>Salvar</Botao>
       </form>

@@ -138,9 +138,9 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
     return "Paga";
   }
 
-  // A prevista tem tela própria no passo das contas fixas.
+  // A prevista se confirma ou se dispensa em Contas fixas.
   function motivoSemEdicao(d: Despesa) {
-    if (d.status === "prevista") return "Prevista de conta fixa";
+    if (d.status === "prevista") return "Confirme em Contas fixas";
     return null;
   }
 
@@ -219,7 +219,8 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
     );
   }
 
-  const total = despesas.data.reduce((soma, d) => soma + Number(d.valor), 0);
+  // A prevista de conta fixa ainda não aconteceu: fica fora do total.
+  const total = despesas.data.filter((d) => d.status !== "prevista").reduce((soma, d) => soma + Number(d.valor), 0);
   const dias = [...new Set(despesas.data.map((d) => d.data_compra))];
 
   return (
@@ -244,6 +245,8 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
           despesas.data.length > 0
             ? `${formatarValor(total)} em despesas com data neste mês${
                 despesas.data.some((d) => d.estorno_de) ? ", já descontados os estornos" : ""
+              }${
+                despesas.data.some((d) => d.status === "prevista") ? ", sem as previstas de contas fixas" : ""
               }. No orçamento, o crédito conta pelo mês da fatura.`
             : undefined
         }

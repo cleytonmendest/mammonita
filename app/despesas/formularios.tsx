@@ -34,7 +34,7 @@ const ROTULO_DA_CONTA: Record<TipoDeConta, string> = {
   dinheiro: "Dinheiro",
 };
 
-function CamposDaDespesa({
+export function CamposDaDespesa({
   prefixo,
   despesa,
   contas,
