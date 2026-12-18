@@ -1,0 +1,134 @@
+-- Testes do cadastro de contas e cartões (fase 3a). Rodam com `pnpm test:db`.
+begin;
+create extension if not exists pgtap with schema extensions;
+select plan(22);
+
+create function pg_temp.entrar(sub text, aal text default 'aal2') returns void
+language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims',
+    jsonb_build_object('sub', sub, 'role', 'authenticated', 'aal', aal)::text, true);
+  perform set_config('app.motivo', '', true);
+end;
+$$;
+
+insert into auth.users (id, email, raw_user_meta_data) values
+  ('aaaaaaaa-0000-0000-0000-000000000001', 'dono@teste', '{"nome":"Dono"}'),
+  ('bbbbbbbb-0000-0000-0000-000000000002', 'familia@teste', '{"nome":"Familiar"}');
+
+-- Ids criados nos passos, para os seguintes.
+create temp table ids (nome text primary key, id uuid);
+grant all on ids to authenticated;
+
+
+-- Sem MFA verificado ----------------------------------------------------------
+select pg_temp.entrar('aaaaaaaa-0000-0000-0000-000000000001', 'aal1');
+set local role authenticated;
+select throws_ok($$select public.criar_conta('Nubank conta', 'corrente')$$, '42501', null,
+  'sem MFA verificado, não cria conta');
+
+
+-- Conta corrente com saldo inicial --------------------------------------------
+select pg_temp.entrar('aaaaaaaa-0000-0000-0000-000000000001');
+insert into public.instituicao (nome) values ('Nubank'), ('Itaú'), ('iFood Benefícios');
+insert into ids select 'nubank', id from public.instituicao where nome = 'Nubank';
+insert into ids select 'itau', id from public.instituicao where nome = 'Itaú';
+insert into ids select 'ifood', id from public.instituicao where nome = 'iFood Benefícios';
+
+select throws_ok($$select public.criar_conta('  ', 'corrente')$$, '22023', 'Dê um nome à conta',
+  'nome vazio é recusado');
+
+insert into ids values ('nubank_conta',
+  public.criar_conta('  Nubank conta ', 'corrente', (select id from ids where nome = 'nubank'),
+                     saldo_inicial => 1234.56));
+select is((select nome from public.conta where id = (select id from ids where nome = 'nubank_conta')),
+  'Nubank conta', 'o nome é gravado sem espaços nas pontas');
+select results_eq(
+  $$select tipo::text, valor, descricao, motivo is not null
+      from public.movimento where conta_id = (select id from ids where nome = 'nubank_conta')$$,
+  $$values ('ajuste', 1234.56::numeric, 'Saldo inicial', true)$$,
+  'o saldo inicial vira um movimento de ajuste, com motivo (regra 30)');
+select is((select data from public.movimento where conta_id = (select id from ids where nome = 'nubank_conta')),
+  (now() at time zone 'America/Sao_Paulo')::date, 'o ajuste tem a data de hoje em São Paulo');
+select is((select conta_principal_id from public.usuario),
+  (select id from ids where nome = 'nubank_conta'), 'a primeira corrente vira a conta principal');
+
+insert into ids values ('itau_conta',
+  public.criar_conta('Itaú conta', 'corrente', (select id from ids where nome = 'itau')));
+select is((select count(*) from public.movimento where conta_id = (select id from ids where nome = 'itau_conta')),
+  0::bigint, 'sem saldo inicial, não cria movimento');
+select is((select conta_principal_id from public.usuario),
+  (select id from ids where nome = 'nubank_conta'), 'a segunda corrente não troca a principal');
+
+select throws_ok($$select public.criar_conta('Nubank conta', 'corrente')$$, '23505', null,
+  'dois cadastros com o mesmo nome são recusados');
+
+
+-- Cartão de crédito -----------------------------------------------------------
+select throws_ok($$select public.criar_conta('Latam Pass', 'cartao')$$, '23514', null,
+  'cartão sem dia de fechamento e vencimento é recusado');
+select throws_ok(
+  $$select public.criar_conta('Latam Pass', 'cartao', dia_fechamento => 25::smallint,
+                               dia_vencimento => 5::smallint, saldo_inicial => 100)$$,
+  '22023', 'Cartão de crédito não tem saldo inicial', 'cartão não recebe saldo inicial');
+select throws_ok(
+  $$select public.criar_conta('Itaú conta 2', 'corrente', dia_fechamento => 25::smallint,
+                               dia_vencimento => 5::smallint)$$,
+  '23514', null, 'conta corrente não tem dia de fechamento');
+insert into ids values ('latam',
+  public.criar_conta('Latam Pass', 'cartao', (select id from ids where nome = 'itau'),
+                     25::smallint, 5::smallint, (select id from ids where nome = 'itau_conta')));
+select results_eq(
+  $$select dia_fechamento, dia_vencimento, conta_pagadora_id
+      from public.conta where id = (select id from ids where nome = 'latam')$$,
+  $$select 25::smallint, 5::smallint, (select id from ids where nome = 'itau_conta')$$,
+  'o cartão guarda os dias e a conta que paga a fatura (regra 11)');
+select throws_ok(
+  format($$select public.criar_conta('Nubank cartão', 'cartao', null, 3::smallint, 10::smallint, %L)$$,
+         (select id from ids where nome = 'latam')),
+  '23503', null, 'a fatura não pode ser paga por outro cartão');
+
+
+-- Benefício e dinheiro ---------------------------------------------------------
+insert into ids values ('alimentacao',
+  public.criar_conta('iFood Alimentação', 'beneficio', (select id from ids where nome = 'ifood'),
+                     saldo_inicial => 500));
+insert into ids values ('carteira', public.criar_conta('Carteira', 'dinheiro', saldo_inicial => 50));
+select is((select count(*) from public.movimento where tipo = 'ajuste'), 3::bigint,
+  'benefício e dinheiro também recebem saldo inicial');
+select is((select conta_principal_id from public.usuario),
+  (select id from ids where nome = 'nubank_conta'), 'só corrente vira principal');
+
+
+-- Finais de cartão -------------------------------------------------------------
+insert into public.cartao_final (conta_id, final, descricao)
+values ((select id from ids where nome = 'latam'), '1234', 'virtual');
+select throws_ok(
+  format($$insert into public.cartao_final (conta_id, final) values (%L, '12345')$$,
+         (select id from ids where nome = 'latam')),
+  '22001', null, 'final com mais de 4 dígitos é recusado');
+select throws_ok(
+  format($$insert into public.cartao_final (conta_id, final) values (%L, '12a4')$$,
+         (select id from ids where nome = 'latam')),
+  '23514', null, 'final só com dígitos');
+
+
+-- Histórico e o familiar -------------------------------------------------------
+select is(
+  (select array_agg(distinct autor::text) from public.historico where tabela in ('conta', 'movimento')),
+  array['voce'], 'o histórico registra você como autor');
+
+select pg_temp.entrar('bbbbbbbb-0000-0000-0000-000000000002');
+select is((select count(*) from public.conta), 0::bigint, 'o familiar não vê as contas do dono');
+select throws_ok(
+  format($$select public.criar_conta('Cartão alheio', 'cartao', null, 3::smallint, 10::smallint, %L)$$,
+         (select id from ids where nome = 'itau_conta')),
+  '23503', null, 'o familiar não usa a conta do dono como pagadora');
+reset role;
+
+select is(
+  has_function_privilege('anon', 'public.criar_conta(text, public.tipo_conta, uuid, smallint, smallint, uuid, numeric)', 'execute'),
+  false, 'a chave pública não cria conta');
+
+select * from finish();
+rollback;
