@@ -67,3 +67,29 @@ export async function excluirDespesa(despesaId: string): Promise<Estado> {
   refresh();
   return OK;
 }
+
+// Lança (estornoId vazio) ou edita o estorno de uma despesa (regra 22). O
+// banco decide para onde ele vai: fatura no crédito, a conta nas outras formas.
+export async function salvarEstorno(
+  estornoId: string | null,
+  despesaId: string | null,
+  _anterior: Estado,
+  dados: FormData,
+): Promise<Estado> {
+  const valor = lerValor(campo(dados, "valor"));
+  if (valor === null || valor <= 0) return { erro: "Informe o valor do estorno, como 1.234,56." };
+  const data = campo(dados, "data");
+  if (!DATA.test(data)) return { erro: "Informe a data do estorno." };
+
+  const { supabase } = await exigirLoginCompleto();
+  const { error } = await supabase.rpc("salvar_estorno", {
+    estorno_id: estornoId,
+    despesa_id: despesaId,
+    valor,
+    data,
+    descricao: campo(dados, "descricao") || null,
+  });
+  if (error) return erroDoBanco(error);
+  refresh();
+  return OK;
+}

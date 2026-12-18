@@ -3,7 +3,8 @@ import { Suspense, type ReactNode } from "react";
 import { exigirLoginCompleto } from "@/lib/acesso/sessao";
 import { formatarValor } from "@/lib/contas/valor";
 import { rotuloDaForma, type TipoDeConta } from "@/lib/despesas/formas";
-import { diaEMes, hojeEmSaoPaulo, lerMes, limitesDoMes, mesCurto, mesVizinho, nomeDoMes } from "@/lib/despesas/mes";
+import { diaEMes, hojeEmSaoPaulo, lerMes, limitesDoMes, mesCurto, mesVizinho, nomeDoMes } from "@/lib/datas/mes";
+import { EditarEstorno, NovoEstorno } from "./estornos";
 import { EditarDespesa, NovaDespesa, type DespesaEditavel } from "./formularios";
 
 type Status = "prevista" | "a_pagar" | "na_fatura" | "paga";
@@ -77,6 +78,35 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
     );
   }
 
+  // Estornos e originais podem estar em outros meses: busca só o que falta.
+  const originais = despesas.data.filter((d) => !d.estorno_de).map((d) => d.id);
+  const deQuem = [...new Set(despesas.data.flatMap((d) => (d.estorno_de ? [d.estorno_de] : [])))];
+  const [estornosDasOriginais, originaisDosEstornos] = await Promise.all([
+    originais.length > 0
+      ? supabase.from("despesa").select("estorno_de, valor").in("estorno_de", originais)
+      : { data: [], error: null },
+    deQuem.length > 0
+      ? supabase.from("despesa").select("id, descricao, estabelecimento").in("id", deQuem)
+      : { data: [], error: null },
+  ]);
+  if (estornosDasOriginais.error || originaisDosEstornos.error) {
+    return (
+      <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+        Não deu para carregar as despesas. Atualize a página.
+      </p>
+    );
+  }
+  const estornado = new Map<string, number>();
+  for (const e of estornosDasOriginais.data as { estorno_de: string; valor: number }[]) {
+    estornado.set(e.estorno_de, (estornado.get(e.estorno_de) ?? 0) - Number(e.valor));
+  }
+  const original = new Map(
+    (originaisDosEstornos.data as { id: string; descricao: string | null; estabelecimento: string | null }[]).map((o) => [
+      o.id,
+      o.estabelecimento ?? o.descricao ?? "despesa sem descrição",
+    ]),
+  );
+
   const nomeDaConta = new Map(contas.data.map((c) => [c.id, c.nome]));
   const nomeDaCategoria = new Map(categorias.data.map((c) => [c.id, c.nome]));
   const principalId = perfil.data?.conta_principal_id ?? null;
@@ -87,14 +117,14 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
     if (d.status === "na_fatura") return d.fatura ? `Na fatura de ${mesCurto(d.fatura.mes_referencia)}` : "Na fatura";
     if (d.status === "a_pagar") return "A pagar";
     if (d.status === "prevista") return "Prevista";
+    if (d.estorno_de) return "Devolvido à conta";
     const saida = d.movimento.find((m) => m.tipo === "saida");
     if (d.forma === "boleto" && saida) return `Paga em ${diaEMes(saida.data)}`;
     return "Paga";
   }
 
-  // Estorno, parcela e prevista têm telas próprias nos próximos passos.
+  // Parcela e prevista têm telas próprias nos próximos passos.
   function motivoSemEdicao(d: Despesa) {
-    if (d.estorno_de) return "Estorno";
     if (d.parcelamento_id) return "Parcela de compra parcelada";
     if (d.status === "prevista") return "Prevista de conta fixa";
     return null;
@@ -123,7 +153,9 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
         }
         descricao={
           despesas.data.length > 0
-            ? `${formatarValor(total)} em compras com data neste mês. No orçamento, o crédito conta pelo mês da fatura.`
+            ? `${formatarValor(total)} em despesas com data neste mês${
+                despesas.data.some((d) => d.estorno_de) ? ", já descontados os estornos" : ""
+              }. No orçamento, o crédito conta pelo mês da fatura.`
             : undefined
         }
       >
@@ -138,11 +170,15 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
                   {despesas.data
                     .filter((d) => d.data_compra === dia)
                     .map((d) => {
+                      const jaEstornado = estornado.get(d.id) ?? 0;
+                      const titulo = d.estorno_de
+                        ? `Estorno de ${original.get(d.estorno_de) ?? "despesa"}${d.descricao ? ` (${d.descricao})` : ""}`
+                        : (d.estabelecimento ?? d.descricao ?? "Sem descrição");
                       const linha = (
                         <div className="min-w-0">
                           <p className="break-words font-medium">
                             {formatarValor(Number(d.valor))}
-                            <span className="font-normal"> · {d.estabelecimento ?? d.descricao ?? "Sem descrição"}</span>
+                            <span className="font-normal"> · {titulo}</span>
                           </p>
                           <p className="text-sm text-zinc-600 dark:text-zinc-400">
                             {[
@@ -150,6 +186,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
                               d.conta_id ? nomeDaConta.get(d.conta_id) : null,
                               d.categoria_id ? nomeDaCategoria.get(d.categoria_id) : "Sem categoria",
                               situacao(d),
+                              jaEstornado > 0 ? `Estornado ${formatarValor(jaEstornado)}` : null,
                             ]
                               .filter(Boolean)
                               .join(" · ")}
@@ -165,9 +202,25 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
                               {linha}
                               <span className="shrink-0 text-xs text-zinc-500">{bloqueio}</span>
                             </div>
+                          ) : d.estorno_de ? (
+                            <EditarEstorno
+                              estorno={{ id: d.id, valor: -Number(d.valor), data: d.data_compra, descricao: d.descricao }}
+                            >
+                              {linha}
+                            </EditarEstorno>
                           ) : (
                             <EditarDespesa
                               despesa={{ ...d, valor: Number(d.valor), pago_em: d.forma === "boleto" && saida ? saida.data : null }}
+                              estorno={
+                                d.status === "paga" || d.status === "na_fatura" ? (
+                                  <NovoEstorno
+                                    despesaId={d.id}
+                                    restante={Number(d.valor) - jaEstornado}
+                                    credito={d.forma === "credito"}
+                                    hoje={hoje}
+                                  />
+                                ) : undefined
+                              }
                               {...cadastros}
                             >
                               {linha}

@@ -1,0 +1,164 @@
+-- Testes do estorno (regra 22, passo 3 do web). Rodam com `pnpm test:db`.
+begin;
+create extension if not exists pgtap with schema extensions;
+select plan(33);
+
+create function pg_temp.entrar(sub text, aal text default 'aal2') returns void
+language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims',
+    jsonb_build_object('sub', sub, 'role', 'authenticated', 'aal', aal)::text, true);
+  perform set_config('app.motivo', '', true);
+end;
+$$;
+
+insert into auth.users (id, email, raw_user_meta_data) values
+  ('aaaaaaaa-0000-0000-0000-000000000001', 'dono@teste', '{"nome":"Dono"}'),
+  ('bbbbbbbb-0000-0000-0000-000000000002', 'familia@teste', '{"nome":"Familiar"}');
+
+create temp table ids (nome text primary key, id uuid);
+grant all on ids to authenticated;
+create function pg_temp.id(n text) returns uuid language sql as $$ select id from ids where nome = n $$;
+
+select pg_temp.entrar('aaaaaaaa-0000-0000-0000-000000000001');
+set local role authenticated;
+insert into ids values
+  ('nubank', public.criar_conta('Nubank conta', 'corrente')),   -- vira a principal
+  ('itau', public.criar_conta('Itaú conta', 'corrente')),
+  ('latam', public.criar_conta('Latam', 'cartao', null, 25::smallint, 5::smallint));
+insert into public.categoria (nome, tipo) values ('Mercado', 'gasto'), ('Casa', 'gasto');
+insert into ids select lower(nome), id from public.categoria;
+
+
+-- Débito: o dinheiro volta para a conta -----------------------------------------
+insert into ids values ('compra', public.salvar_despesa(null, 100, '2026-12-10', 'debito', pg_temp.id('itau'),
+                                                        pg_temp.id('mercado'), null, 'Mercado da esquina'));
+insert into ids values ('e1', public.salvar_estorno(null, pg_temp.id('compra'), 30, '2026-12-12', '  Item faltando  '));
+select is((select (valor, data_compra, forma, conta_id, categoria_id, estabelecimento, descricao, status, estorno_de)::text
+             from public.despesa where id = pg_temp.id('e1')),
+          (-30.00, '2026-12-12'::date, 'debito', pg_temp.id('itau'), pg_temp.id('mercado'), 'Mercado da esquina',
+           'Item faltando', 'paga', pg_temp.id('compra'))::text,
+          'o estorno é uma despesa negativa ligada à original, na forma, conta e categoria dela');
+select is((select (tipo, valor, data, conta_id)::text from public.movimento where despesa_id = pg_temp.id('e1')),
+          ('estorno', 30.00, '2026-12-12'::date, pg_temp.id('itau'))::text,
+          'no débito, o dinheiro volta para a conta num movimento de estorno');
+
+select throws_ok(format($$select public.salvar_estorno(null, %L, 80, '2026-12-12')$$, pg_temp.id('compra')),
+                 '22023', 'O estorno passa do valor da despesa: dá para estornar até R$ 70,00',
+                 'o total estornado não passa do valor da compra');
+insert into ids values ('e2', public.salvar_estorno(null, pg_temp.id('compra'), 70, '2026-12-13'));
+select is((select sum(valor) from public.despesa where id = pg_temp.id('compra') or estorno_de = pg_temp.id('compra')),
+          0.00, 'estornar o resto zera a compra');
+select throws_ok(format($$select public.salvar_estorno(null, %L, 1, '2026-12-09')$$, pg_temp.id('compra')),
+                 '22023', 'O estorno não pode ser antes da compra', 'estorno antes da compra é recusado');
+
+select public.salvar_estorno(pg_temp.id('e2'), null, 50, '2026-12-14');
+select is((select (d.valor, m.valor, m.data)::text from public.despesa d join public.movimento m on m.despesa_id = d.id
+            where d.id = pg_temp.id('e2')),
+          (-50.00, 50.00, '2026-12-14'::date)::text, 'editar o estorno acompanha o movimento de volta');
+select throws_ok(format($$select public.salvar_estorno(%L, null, 71, '2026-12-14')$$, pg_temp.id('e2')),
+                 '22023', 'O estorno passa do valor da despesa: dá para estornar até R$ 70,00',
+                 'na edição, o próprio estorno não conta duas vezes');
+select throws_ok(format($$select public.salvar_estorno(null, %L, 1, '2026-12-14')$$, pg_temp.id('e1')),
+                 '22023', 'Estorno não se estorna: edite o valor dele', 'estorno de estorno é recusado');
+
+
+-- A original com estorno ------------------------------------------------------
+select throws_ok(format($$select public.salvar_despesa(%L, 100, '2026-12-10', 'pix', %L)$$,
+                        pg_temp.id('compra'), pg_temp.id('itau')),
+                 '22023', 'Esta despesa tem estorno: para trocar a forma, a conta ou o pagamento, exclua o estorno antes',
+                 'a original não troca de forma enquanto tiver estorno');
+select throws_ok(format($$select public.salvar_despesa(%L, 100, '2026-12-10', 'debito', %L)$$,
+                        pg_temp.id('compra'), pg_temp.id('nubank')),
+                 '22023', 'Esta despesa tem estorno: para trocar a forma, a conta ou o pagamento, exclua o estorno antes',
+                 'nem de conta');
+select throws_ok(format($$select public.salvar_despesa(%L, 79, '2026-12-10', 'debito', %L)$$,
+                        pg_temp.id('compra'), pg_temp.id('itau')),
+                 '22023', 'O valor não pode ficar abaixo do que já foi estornado (R$ 80,00)',
+                 'nem fica abaixo do que já foi estornado');
+select throws_ok(format($$select public.salvar_despesa(%L, 100, '2026-12-13', 'debito', %L)$$,
+                        pg_temp.id('compra'), pg_temp.id('itau')),
+                 '22023', 'A compra não pode ficar depois do estorno dela', 'nem fica depois do estorno');
+select public.salvar_despesa(pg_temp.id('compra'), 120, '2026-12-11', 'debito', pg_temp.id('itau'), pg_temp.id('casa'),
+                             null, 'Loja de casa');
+select is((select array_agg(distinct (categoria_id, estabelecimento)::text) from public.despesa where estorno_de = pg_temp.id('compra')),
+          array[(pg_temp.id('casa'), 'Loja de casa')::text],
+          'a categoria e o estabelecimento novos valem para os estornos');
+select throws_ok(format($$select public.salvar_despesa(%L, 5, '2026-12-12', 'debito', %L)$$, pg_temp.id('e1'), pg_temp.id('itau')),
+                 '22023', 'Estorno não se edita por aqui', 'o estorno não se edita como despesa comum');
+
+
+-- Crédito: entra na fatura da data do estorno ----------------------------------
+-- Latam fecha dia 25 e vence dia 5.
+insert into ids values ('cred', public.salvar_despesa(null, 300, '2026-12-20', 'credito', pg_temp.id('latam')));
+insert into ids values ('ec', public.salvar_estorno(null, pg_temp.id('cred'), 100, '2026-12-22'));
+select is((select (d.status, d.fatura_id = c.fatura_id)::text from public.despesa d, public.despesa c
+            where d.id = pg_temp.id('ec') and c.id = pg_temp.id('cred')),
+          ('na_fatura', true)::text, 'estorno antes do fechamento abate a mesma fatura');
+select is((select count(*) from public.movimento where despesa_id = pg_temp.id('ec')), 0::bigint,
+          'no crédito, o estorno não tem movimento');
+select is((select sum(d.valor) from public.despesa d join public.despesa c on c.fatura_id = d.fatura_id
+            where c.id = pg_temp.id('cred')),
+          200.00, 'a fatura passa a somar a compra menos o estorno');
+
+-- A fatura de janeiro foi paga; o estorno seguinte vai para a aberta.
+update public.fatura set status = 'paga' where cartao_id = pg_temp.id('latam') and mes_referencia = '2027-01-01';
+select throws_ok(format($$select public.salvar_estorno(null, %L, 10, '2026-12-23')$$, pg_temp.id('cred')),
+                 '22023', 'Essa data cai numa fatura já paga', 'estorno com data numa fatura paga é recusado');
+select throws_ok(format($$select public.salvar_estorno(%L, null, 90, '2026-12-22')$$, pg_temp.id('ec')),
+                 '22023', 'Este estorno está numa fatura já paga', 'nem se edita estorno de fatura paga');
+insert into ids values ('ec2', public.salvar_estorno(null, pg_temp.id('cred'), 50, '2026-12-27'));
+select is((select f.mes_referencia from public.despesa d join public.fatura f on f.id = d.fatura_id where d.id = pg_temp.id('ec2')),
+          '2027-02-01'::date, 'mesmo com a fatura da compra paga, o estorno entra na fatura aberta na data dele');
+select throws_ok(format($$select public.excluir_despesa(%L)$$, pg_temp.id('ec')),
+                 '22023', 'Esta despesa está numa fatura já paga', 'estorno de fatura paga não se exclui');
+
+
+-- Boleto, sem forma e outras despesas -------------------------------------------
+insert into ids values ('boleto', public.salvar_despesa(null, 80, '2026-12-05', 'boleto'));
+select throws_ok(format($$select public.salvar_estorno(null, %L, 10, '2026-12-06')$$, pg_temp.id('boleto')),
+                 '22023', 'Boleto a pagar não se estorna: corrija o valor da despesa', 'boleto a pagar não se estorna');
+
+insert into ids values ('livre', public.salvar_despesa(null, 40, '2026-12-08', 'nenhuma'));
+update public.usuario set conta_principal_id = pg_temp.id('itau') where id = 'aaaaaaaa-0000-0000-0000-000000000001';
+select public.salvar_despesa(pg_temp.id('livre'), 45, '2026-12-08', 'nenhuma');
+select is((select conta_id from public.despesa where id = pg_temp.id('livre')), pg_temp.id('nubank'),
+          'editar a despesa sem forma mantém a conta principal de quando ela foi lançada (regra 3)');
+insert into ids values ('el', public.salvar_estorno(null, pg_temp.id('livre'), 5, '2026-12-09'));
+select is((select conta_id from public.movimento where despesa_id = pg_temp.id('el')), pg_temp.id('nubank'),
+          'o estorno da despesa sem forma volta para a conta de onde o dinheiro saiu');
+
+
+-- Exclusão --------------------------------------------------------------------
+select throws_ok(format($$select public.excluir_despesa(%L)$$, pg_temp.id('livre')), '23503', null,
+                 'a original com estorno não é excluída');
+select public.excluir_despesa(pg_temp.id('el'));
+select is((select count(*) from public.despesa where id = pg_temp.id('el')), 0::bigint, 'exclui o estorno');
+select is((select count(*) from public.movimento where despesa_id = pg_temp.id('el')), 0::bigint,
+          'e o movimento de volta dele');
+select lives_ok(format($$select public.excluir_despesa(%L)$$, pg_temp.id('livre')),
+                'sem estorno, a original sai');
+select is((select (autor, operacao)::text from public.historico where registro_id = pg_temp.id('el') order by id desc limit 1),
+          ('voce', 'DELETE')::text, 'a exclusão do estorno fica no histórico como sua');
+
+
+-- Outro usuário ---------------------------------------------------------------
+select pg_temp.entrar('bbbbbbbb-0000-0000-0000-000000000002');
+select throws_ok(format($$select public.salvar_estorno(null, %L, 1, '2026-12-14')$$, pg_temp.id('compra')),
+                 'P0002', 'Despesa não encontrada', 'o familiar não estorna despesa do dono');
+select throws_ok(format($$select public.salvar_estorno(%L, null, 1, '2026-12-14')$$, pg_temp.id('e1')),
+                 'P0002', 'Estorno não encontrado', 'nem edita estorno do dono');
+reset role;
+
+select is(has_function_privilege('anon', 'public.salvar_estorno(uuid, uuid, numeric, date, text)', 'execute'),
+          false, 'a chave pública não estorna');
+
+-- Sem MFA verificado, nem a despesa aparece.
+select pg_temp.entrar('aaaaaaaa-0000-0000-0000-000000000001', 'aal1');
+set local role authenticated;
+select throws_ok(format($$select public.salvar_estorno(null, %L, 1, '2026-12-14')$$, pg_temp.id('cred')),
+                 'P0002', 'Despesa não encontrada', 'sem MFA verificado, não estorna');
+reset role;
+
+select * from finish();
+rollback;

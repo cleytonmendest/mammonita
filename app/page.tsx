@@ -23,6 +23,9 @@ async function Saudacao() {
       <Link href="/despesas" className="text-sm underline">
         Despesas
       </Link>
+      <Link href="/movimentos" className="text-sm underline">
+        Movimentos
+      </Link>
       <Link href="/contas" className="text-sm underline">
         Contas e cartões
       </Link>
