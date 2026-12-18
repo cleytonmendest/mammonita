@@ -5,6 +5,7 @@ import {
   CalendarClock,
   ChevronRight,
   CreditCard,
+  Inbox,
   Landmark,
   Lock,
   Tag,
@@ -93,7 +94,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
   const mes = lerMes(typeof pedido === "string" ? pedido : undefined, hoje);
   const primeiroDia = `${mes}-01`;
 
-  const [perfil, saldos, orcamento, fluxo, faturas, saidas, entradas, fixas, atrasadas, entradasAtrasadas] =
+  const [perfil, saldos, orcamento, fluxo, faturas, saidas, entradas, fixas, atrasadas, entradasAtrasadas, duvidas, naoAuditadas] =
     await Promise.all([
       supabase.from("usuario").select("nome").eq("id", id).maybeSingle(),
       supabase.rpc("saldos"),
@@ -117,6 +118,9 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
       // O alerta da regra 20, de qualquer mês.
       supabase.from("despesa").select("id", { count: "exact", head: true }).eq("status", "prevista").lt("data_compra", hoje),
       supabase.from("movimento").select("id", { count: "exact", head: true }).eq("status", "prevista").lt("data", hoje),
+      // A caixa de entrada: o que espera você decidir e o que a regra lançou.
+      supabase.from("notificacao").select("id", { count: "exact", head: true }).eq("status", "nova").not("lida_em", "is", null),
+      supabase.from("notificacao").select("id", { count: "exact", head: true }).eq("status", "aprovada").eq("decidido_por", "regra"),
     ]);
   if (
     perfil.error ||
@@ -128,7 +132,9 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
     entradas.error ||
     fixas.error ||
     atrasadas.error ||
-    entradasAtrasadas.error
+    entradasAtrasadas.error ||
+    duvidas.error ||
+    naoAuditadas.error
   ) {
     return ERRO;
   }
@@ -155,6 +161,8 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
   const aSair = saidas.data.reduce((soma, p) => soma + Number(p.valor), 0);
   const aEntrar = entradas.data.reduce((soma, p) => soma + Number(p.valor), 0);
   const vencidas = (atrasadas.count ?? 0) + (entradasAtrasadas.count ?? 0);
+  const emDuvida = duvidas.count ?? 0;
+  const aConferir = naoAuditadas.count ?? 0;
 
   const temBeneficio = contas.some((c) => c.tipo === "beneficio");
   const totalDoMes = { gasto: gastoDoMes, previsto: previstoDoMes, orcamento: orcado > 0 ? orcado : null };
@@ -172,6 +180,26 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
           <Marcador icone={TriangleAlert} tom="bg-aviso/20 text-aviso" />
           <span className="min-w-0 flex-1">
             {vencidas === 1 ? "Uma conta fixa venceu" : `${vencidas} contas fixas venceram`} sem lançamento. Confira.
+          </span>
+          <ChevronRight className="size-5 shrink-0 text-muted-foreground" />
+        </Link>
+      )}
+
+      {(emDuvida > 0 || aConferir > 0) && (
+        <Link
+          href="/caixa-de-entrada"
+          className="flex items-center gap-3 rounded-3xl bg-card p-4 transition-colors hover:bg-muted"
+        >
+          <Marcador icone={Inbox} />
+          <span className="min-w-0 flex-1">
+            Caixa de entrada:{" "}
+            {[
+              emDuvida > 0 ? (emDuvida === 1 ? "uma notificação em dúvida" : `${emDuvida} notificações em dúvida`) : null,
+              aConferir > 0 ? (aConferir === 1 ? "uma compra não auditada" : `${aConferir} compras não auditadas`) : null,
+            ]
+              .filter(Boolean)
+              .join(" e ")}
+            .
           </span>
           <ChevronRight className="size-5 shrink-0 text-muted-foreground" />
         </Link>

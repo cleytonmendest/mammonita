@@ -8,6 +8,7 @@ import {
   CalendarClock,
   CreditCard,
   History,
+  Inbox,
   KeyRound,
   Landmark,
   LayoutDashboard,
@@ -41,6 +42,7 @@ const GRUPOS: { rotulo?: string; telas: Tela[] }[] = [
   {
     telas: [
       { href: "/", rotulo: "Painel", icone: LayoutDashboard },
+      { href: "/caixa-de-entrada", rotulo: "Caixa de entrada", icone: Inbox },
       { href: "/despesas", rotulo: "Despesas", icone: Receipt },
       { href: "/movimentos", rotulo: "Movimentos", icone: ArrowLeftRight },
       { href: "/faturas", rotulo: "Faturas", icone: CreditCard },

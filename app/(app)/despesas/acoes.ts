@@ -5,7 +5,7 @@ import type { PostgrestError } from "@supabase/supabase-js";
 import type { EstadoDoFormulario as Estado } from "@/app/_componentes/estado-do-formulario";
 import { exigirLoginCompleto } from "@/lib/acesso/sessao";
 import { lerValor } from "@/lib/contas/valor";
-import { lerForma } from "@/lib/despesas/formas";
+import { lerDespesa } from "@/lib/despesas/ler";
 import { lerParcelas } from "@/lib/parcelados/parcelas";
 
 const FALHOU = "Não deu para salvar agora. Atualize a página e tente de novo.";
@@ -25,41 +25,20 @@ function erroDoBanco(erro: PostgrestError, frases: Partial<Record<string, string
 // Lança (despesaId vazio) ou edita uma despesa. Status, fatura e movimento
 // saem da função salvar_despesa no banco, a partir da forma de pagamento.
 export async function salvarDespesa(despesaId: string | null, _anterior: Estado, dados: FormData): Promise<Estado> {
-  const valor = lerValor(campo(dados, "valor"));
-  if (valor === null || valor <= 0) return { erro: "Informe o valor, como 1.234,56." };
-  const dataCompra = campo(dados, "data_compra");
-  if (!DATA.test(dataCompra)) return { erro: "Informe a data da compra." };
-  const forma = lerForma(campo(dados, "forma"));
-  if (!forma) return { erro: "Escolha a forma de pagamento." };
-
-  // Boleto: vazio fica a pagar; marcado como pago, o dinheiro sai na data do pagamento.
-  let pagoEm: string | null = null;
-  if (forma === "boleto" && dados.get("pago") === "on") {
-    pagoEm = campo(dados, "pago_em");
-    if (!DATA.test(pagoEm)) return { erro: "Informe a data em que o boleto foi pago." };
-  }
-  const usaConta = forma !== "nenhuma" && (forma !== "boleto" || pagoEm !== null);
+  const lido = lerDespesa(dados);
+  if ("erro" in lido) return { erro: lido.erro };
+  const { despesa } = lido;
 
   // Despesa nova no crédito em 2 parcelas ou mais é compra parcelada: o valor
   // é o total, e as parcelas nascem todas agora, já nas faturas seguintes.
-  if (despesaId === null && forma === "credito") {
+  if (despesaId === null && despesa.forma === "credito") {
     const parcelas = lerParcelas(campo(dados, "parcelas"));
     if (parcelas === null) return { erro: "Informe as parcelas, de 1 a 99. Uma é à vista." };
-    if (parcelas > 1) return gravarParcelamento(null, valor, parcelas, dataCompra, dados);
+    if (parcelas > 1) return gravarParcelamento(null, despesa.valor, parcelas, despesa.data_compra, dados);
   }
 
   const { supabase } = await exigirLoginCompleto();
-  const { error } = await supabase.rpc("salvar_despesa", {
-    despesa_id: despesaId,
-    valor,
-    data_compra: dataCompra,
-    forma,
-    conta_id: usaConta ? campo(dados, "conta") || null : null,
-    categoria_id: campo(dados, "categoria") || null,
-    descricao: campo(dados, "descricao") || null,
-    estabelecimento: campo(dados, "estabelecimento") || null,
-    pago_em: pagoEm,
-  });
+  const { error } = await supabase.rpc("salvar_despesa", { despesa_id: despesaId, ...despesa });
   if (error) {
     return erroDoBanco(error, {
       "23503": "A conta ou a categoria escolhida não serve para essa forma de pagamento. Atualize a página e confira.",

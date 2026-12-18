@@ -94,6 +94,60 @@ describe("resumoDaOperacao", () => {
       "Conta principal trocada: Nubank conta → Itaú conta",
     );
   });
+
+  it("caixa de entrada: a leitura e cada decisão", () => {
+    const lida = { id: "n1", status: "nova", lida_em: null, decidido_por: null, texto_original: "Compra aprovada\nCompra de…", extraido: null, despesa_id: null };
+    const comLoja = { ...lida, lida_em: "2027-01-05T12:00:00Z", extraido: { valor: "100.00", estabelecimento: "PADARIA" } };
+    const aprovada = { ...comLoja, status: "aprovada", decidido_por: "regra", despesa_id: "d1" };
+    const despesa = reg("despesa", "INSERT", null, { ...feira, descricao: null, estabelecimento: "PADARIA" });
+
+    expect(resumoDaOperacao([reg("notificacao", "UPDATE", lida, aprovada), despesa], nomes)).toMatch(
+      /^Compra lançada da notificação: PADARIA · R\$\s100,00$/,
+    );
+    expect(resumoDaOperacao([reg("notificacao", "UPDATE", lida, comLoja)], nomes)).toBe("Notificação em dúvida: PADARIA");
+    expect(resumoDaOperacao([reg("notificacao", "UPDATE", lida, { ...lida, lida_em: "x", status: "descartada", decidido_por: "regra" })], nomes)).toBe(
+      "Notificação descartada: Compra aprovada",
+    );
+    expect(resumoDaOperacao([reg("notificacao", "UPDATE", comLoja, { ...comLoja, status: "duplicata", decidido_por: "voce" })], nomes)).toBe(
+      "Notificação marcada como duplicata: PADARIA",
+    );
+    expect(
+      resumoDaOperacao([reg("notificacao", "UPDATE", aprovada, { ...aprovada, decidido_por: "voce" }), reg("despesa", "UPDATE", feira, { ...feira, categoria_id: "casa" })], nomes),
+    ).toBe("Compra conferida: PADARIA");
+    expect(
+      resumoDaOperacao([reg("notificacao", "UPDATE", aprovada, { ...comLoja, despesa_id: null }), reg("despesa", "DELETE", feira, null)], nomes),
+    ).toBe("Notificação reaberta: PADARIA");
+
+    const prevista = { ...feira, status: "prevista", descricao: null, conta_fixa_id: "aluguel" };
+    expect(
+      resumoDaOperacao([reg("notificacao", "UPDATE", comLoja, { ...comLoja, status: "aprovada", decidido_por: "voce" }), reg("despesa", "UPDATE", prevista, { ...prevista, status: "paga" })], nomes),
+    ).toMatch(/^Conta fixa confirmada pela notificação: Aluguel · R\$\s100,00$/);
+
+    // A duplicata que só acompanha não conta como decisão.
+    const wallet = { ...comLoja, id: "n2", status: "duplicata", decidido_por: "regra", despesa_id: null, duplicata_de: "n1" };
+    expect(
+      resumoDaOperacao([reg("notificacao", "UPDATE", comLoja, { ...comLoja, status: "aprovada", decidido_por: "voce" }), despesa, reg("notificacao", "UPDATE", wallet, { ...wallet, despesa_id: "d1" })], nomes),
+    ).toMatch(/^Compra lançada da notificação: PADARIA/);
+  });
+
+  it("a leitura de várias notificações de uma vez", () => {
+    const n = (id: string) => ({ id, status: "nova", lida_em: null, decidido_por: null, texto_original: "x", extraido: null });
+    expect(
+      resumoDaOperacao(
+        [
+          reg("notificacao", "UPDATE", n("a"), { ...n("a"), lida_em: "t", status: "aprovada", decidido_por: "regra", despesa_id: "d1" }),
+          reg("despesa", "INSERT", null, feira),
+          reg("notificacao", "UPDATE", n("b"), { ...n("b"), lida_em: "t", status: "descartada", decidido_por: "regra" }),
+          reg("notificacao", "UPDATE", n("c"), { ...n("c"), lida_em: "t", status: "descartada", decidido_por: "regra" }),
+          reg("notificacao", "UPDATE", n("d"), { ...n("d"), lida_em: "t" }),
+          // O Wallet lido e, na mesma leitura, ligado como duplicata: conta uma vez.
+          reg("notificacao", "UPDATE", n("w"), { ...n("w"), lida_em: "t" }),
+          reg("notificacao", "UPDATE", { ...n("w"), lida_em: "t" }, { ...n("w"), lida_em: "t", status: "duplicata", decidido_por: "regra" }),
+        ],
+        nomes,
+      ),
+    ).toBe("Leitura de 5 notificações: 1 lançada, 2 descartadas, 1 duplicata, 1 em dúvida");
+  });
 });
 
 describe("descreverRegistro", () => {
