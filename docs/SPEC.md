@@ -136,7 +136,7 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
 5. **Débito ou crédito.** Deve ser identificado pela notificação do banco sempre que possível. Se não der, vai para dúvida.
 6. **Duplicatas.** O Google Wallet e o app do banco notificam a mesma compra. As duas notificações ficam ligadas à mesma despesa: a do banco prevalece, porque costuma dizer se foi débito ou crédito, e a outra fica marcada como duplicata (não é apagada). O critério é mesmo valor, mesmo cartão e poucos minutos de diferença. Duas compras reais iguais em poucos minutos não são decididas pela regra: vão para auditoria.
    - O cruzamento usa os finais do cartão (regra 32) e o app de origem de cada notificação. Ex.: Itaú e Google Wallet notificam R$ 30 no mesmo cartão no mesmo momento.
-   - Reenvio da mesma notificação (falta de internet, notificação atualizada) não é duplicata: não cria linha nova, por causa da chave de idempotência gerada no celular.
+   - Reenvio da mesma notificação (falta de internet) não é duplicata: não cria linha nova, por causa da chave de idempotência gerada no celular. Notificação atualizada com o mesmo texto também não cria linha nova; com texto diferente, vira linha nova, porque o banco pode reusar a mesma notificação para outra compra.
 7. **Auditoria pela IA.** O Claude, via MCP, audita tudo que está "não auditada" e "dúvida": aprova, descarta, corrige ou marca como duplicata/transferência. Toda decisão registra quem decidiu (`regra`, `ia` ou `voce`) e o motivo, e é reversível.
 8. **Quando a auditoria acontece.** Não é em tempo real, porque não há API. Acontece sob demanda, quando o usuário pede numa conversa, ou numa tarefa agendada no Claude (ex.: toda noite).
 9. **Bancos do usuário hoje** (dados iniciais, cadastráveis):
@@ -181,7 +181,7 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
 - Supabase: Postgres, Auth, RLS e `pg_cron`. Regiões em São Paulo (Supabase `sa-east-1`, Vercel `gru1`).
 - Tarefas agendadas (previstas do mês, fechamento de fatura, alertas) rodam no `pg_cron`, não no cron da Vercel.
 - Regras que mudam estado são funções no Postgres, chamadas por todas as portas de entrada (app, MCP, webhook do celular e rotinas). O parser de notificações fica em TypeScript.
-- O webhook do celular é autenticado por token por dispositivo, guardado só como hash e revogável.
+- O webhook do celular é autenticado por token por dispositivo, guardado só como hash e revogável. São funções no Postgres, chamadas pela API do Supabase com a chave pública do projeto; a função confere o token antes de qualquer coisa.
 - Repositório único: Next.js na raiz, `supabase/`, `android/` e `docs/`.
 - Supabase no plano gratuito, sem backup, enquanto o app é teste. Se der certo, passa para o plano pago com o backup ligado.
 
