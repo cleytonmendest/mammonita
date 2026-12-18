@@ -1,0 +1,20 @@
+// Lê um valor em reais digitado no formato brasileiro, como "1.234,56", "-50"
+// ou "R$ 10,5". Devolve null quando não é um valor com até duas casas decimais.
+export function lerValor(texto: string): number | null {
+  const limpo = texto.replace(/R\$/i, "").replace(/\s/g, "");
+  let normal = limpo;
+  if (limpo.includes(",")) {
+    normal = limpo.replace(/\./g, "").replace(",", ".");
+  } else if (/^-?\d{1,3}(\.\d{3})+$/.test(limpo)) {
+    // Sem vírgula, ponto a cada três dígitos é milhar: "1.234" são mil reais.
+    normal = limpo.replace(/\./g, "");
+  }
+  if (!/^-?\d+(\.\d{1,2})?$/.test(normal)) return null;
+  return Number(normal);
+}
+
+// Dia do mês de 1 a 31, como no fechamento e no vencimento do cartão.
+export function lerDia(texto: string): number | null {
+  const dia = Number(texto);
+  return texto.trim() !== "" && Number.isInteger(dia) && dia >= 1 && dia <= 31 ? dia : null;
+}
