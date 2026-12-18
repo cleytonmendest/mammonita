@@ -194,6 +194,9 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
 - Painel de leitura: orçamento, fluxo de caixa, faturas, previstos e caixa de entrada de notificações. Ele é a página inicial; a caixa de entrada entra junto com o parser.
 - Lançar e editar despesas, entradas, contas fixas e parcelamentos.
 - Instalável no Android. Sem internet, mostra o último estado salvo, só para leitura.
+  - Cada tela aberta com internet fica salva no aparelho como estava da última vez (cada mês e cada página do histórico contam), até as 60 mais recentes. A cópia se atualiza ao abrir a tela, ao trocar de tela e quando o app vai para segundo plano. Tela nunca aberta mostra que não foi salva.
+  - Sem internet, uma faixa mostra a hora da cópia, e lançar, editar, pagar e desfazer ficam desligados. Com a internet de volta, a faixa oferece "Atualizar".
+  - A cópia abre sem pedir senha, como o app aberto enquanto o login vale. Ela é apagada ao tocar em "Sair" e quando o app, com internet, cai na tela de login. Telas de login nunca são salvas.
 - Cadastro só por convite. Login por e-mail e senha, seguido do código do app autenticador (MFA), obrigatório para todos.
 - Sem MFA verificado, o banco não entrega nem grava dado nenhum, nem para o app nem para o token OAuth do Claude.
 
