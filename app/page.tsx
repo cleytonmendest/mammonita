@@ -21,6 +21,7 @@ const LINKS = [
   ["/contas", "Contas e cartões"],
   ["/categorias", "Categorias"],
   ["/celular", "Celular"],
+  ["/historico", "Histórico"],
 ] as const;
 
 export default function Painel({ searchParams }: { searchParams: Busca }) {
