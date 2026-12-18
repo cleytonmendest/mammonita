@@ -51,6 +51,8 @@ class Ouvinte : NotificationListenerService() {
     private fun capturar(sbn: StatusBarNotification): Boolean {
         val config = Configuracao(this)
         if (!config.pareado || sbn.packageName !in config.apps) return false
+        // O resumo que junta as notificações de um app só repete o que elas já trazem.
+        if ((sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return false
 
         val extras = sbn.notification.extras
         val texto = montarTexto(
