@@ -22,7 +22,10 @@ export type DespesaEditavel = {
   estabelecimento: string | null;
   pago_em: string | null; // só no boleto pago
 };
-type Cadastros = { contas: ContaDaDespesa[]; categorias: Opcao[]; principal: Opcao | null; hoje: string };
+export type Cadastros = { contas: ContaDaDespesa[]; categorias: Opcao[]; principal: Opcao | null; hoje: string };
+
+// À vista e de 2x a 99x, como no banco.
+export const OPCOES_DE_PARCELAS = Array.from({ length: 99 }, (_, k) => k + 1);
 
 const ROTULO_DA_CONTA: Record<TipoDeConta, string> = {
   corrente: "Conta",
@@ -38,9 +41,14 @@ function CamposDaDespesa({
   categorias,
   principal,
   hoje,
-}: Cadastros & { prefixo: string; despesa?: DespesaEditavel }) {
+  parcelavel = false,
+}: Cadastros & { prefixo: string; despesa?: DespesaEditavel; parcelavel?: boolean }) {
   const [forma, setForma] = useState<Forma>(despesa?.forma ?? "debito");
   const [pago, setPago] = useState(despesa?.pago_em != null);
+  // Seletor, e não campo de texto, para continuar escolhido depois de lançar,
+  // como a forma de pagamento.
+  const [parcelas, setParcelas] = useState("1");
+  const parcelado = parcelavel && forma === "credito" && parcelas !== "1";
   const tipo = tipoDaConta(forma);
   const opcoes = contas.filter((c) => c.tipo === tipo);
   // Conta já escolhida, se for do tipo certo; na conta corrente, a principal.
@@ -57,7 +65,7 @@ function CamposDaDespesa({
       <div className="grid grid-cols-2 gap-3">
         <Campo
           id={`${prefixo}-valor`}
-          rotulo="Valor"
+          rotulo={parcelado ? "Valor total" : "Valor"}
           name="valor"
           inputMode="decimal"
           placeholder="Ex.: 52,90"
@@ -86,6 +94,26 @@ function CamposDaDespesa({
           </option>
         ))}
       </Selecao>
+      {parcelavel && forma === "credito" && (
+        <Selecao
+          id={`${prefixo}-parcelas`}
+          rotulo="Parcelas"
+          name="parcelas"
+          value={parcelas}
+          onChange={(e) => setParcelas(e.target.value)}
+          dica={
+            parcelado
+              ? "As parcelas nascem todas agora, uma em cada fatura a partir da desta compra. O valor é o total, e os centavos que sobram vão na 1ª."
+              : undefined
+          }
+        >
+          {OPCOES_DE_PARCELAS.map((n) => (
+            <option key={n} value={n}>
+              {n === 1 ? "À vista" : `${n}x`}
+            </option>
+          ))}
+        </Selecao>
+      )}
       {forma === "boleto" && (
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" name="pago" checked={pago} onChange={(e) => setPago(e.target.checked)} className="size-4" />
@@ -160,7 +188,7 @@ export function NovaDespesa(cadastros: Cadastros) {
   const { estado, enviar, pendente, ref } = useFormulario(salvarDespesa.bind(null, null));
   return (
     <form ref={ref} onSubmit={enviar} className="flex flex-col gap-4">
-      <CamposDaDespesa prefixo="nova" {...cadastros} />
+      <CamposDaDespesa prefixo="nova" parcelavel {...cadastros} />
       <Erro mensagem={estado.erro} />
       <Botao pendente={pendente}>Lançar despesa</Botao>
     </form>
@@ -193,14 +221,15 @@ export function EditarDespesa({
 
 export function ExcluirDespesa({
   id,
+  acao = async () => excluirDespesa(id),
   rotulo = "Excluir despesa",
   pergunta = "Excluir esta despesa? O histórico guarda o que foi apagado.",
 }: {
   id: string;
+  acao?: () => Promise<EstadoDoFormulario>;
   rotulo?: string;
   pergunta?: string;
 }) {
-  const acao = async (): Promise<EstadoDoFormulario> => excluirDespesa(id);
   const { estado, enviar, pendente, ref } = useFormulario(acao);
   return (
     <form

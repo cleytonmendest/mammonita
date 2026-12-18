@@ -73,7 +73,7 @@ Não é produto. Não será vendido nem lançado.
 
 ### Parcelado
 
-15. Cada parcela é uma despesa na fatura em que cai e conta no orçamento do mês de vencimento dessa fatura (regra 13).
+15. Cada parcela é uma despesa na fatura em que cai e conta no orçamento do mês de vencimento dessa fatura (regra 13). Todas as parcelas são criadas na hora da compra, já nas faturas dos meses seguintes, para a projeção enxergar o que vem.
 16. O valor total fica guardado no parcelamento, para análises (ex.: "quanto decidi gastar em compras parceladas este ano").
 
 ### Contas fixas
@@ -219,4 +219,3 @@ Todas as tabelas têm dono (usuário) e permissões por usuário. O schema compl
 - **Open Finance (Meu Pluggy, gratuito, até 5 conexões).** Foi citado como possível fonte de confirmação dos lançamentos. Não foi decidido se entra nem quando.
 - **Critério de "gasto fora do normal".** Ainda não definido.
 - **Intervalo do sinal de vida da captura.** Quanto tempo sem notícia do celular vira alerta.
-- **Criação das parcelas.** Se todas as parcelas são lançadas na compra, já nas faturas futuras, ou uma a uma quando cada fatura abre. Enquanto não for decidido, compra parcelada lida numa notificação vai para dúvida.

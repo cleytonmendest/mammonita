@@ -6,6 +6,7 @@ import type { EstadoDoFormulario as Estado } from "@/app/_componentes/estado-do-
 import { exigirLoginCompleto } from "@/lib/acesso/sessao";
 import { lerValor } from "@/lib/contas/valor";
 import { lerForma } from "@/lib/despesas/formas";
+import { lerParcelas } from "@/lib/parcelados/parcelas";
 
 const FALHOU = "Não deu para salvar agora. Atualize a página e tente de novo.";
 const OK: Estado = { erro: null, ok: true };
@@ -39,6 +40,14 @@ export async function salvarDespesa(despesaId: string | null, _anterior: Estado,
   }
   const usaConta = forma !== "nenhuma" && (forma !== "boleto" || pagoEm !== null);
 
+  // Despesa nova no crédito em 2 parcelas ou mais é compra parcelada: o valor
+  // é o total, e as parcelas nascem todas agora, já nas faturas seguintes.
+  if (despesaId === null && forma === "credito") {
+    const parcelas = lerParcelas(campo(dados, "parcelas"));
+    if (parcelas === null) return { erro: "Informe as parcelas, de 1 a 99. Uma é à vista." };
+    if (parcelas > 1) return gravarParcelamento(null, valor, parcelas, dataCompra, dados);
+  }
+
   const { supabase } = await exigirLoginCompleto();
   const { error } = await supabase.rpc("salvar_despesa", {
     despesa_id: despesaId,
@@ -56,6 +65,71 @@ export async function salvarDespesa(despesaId: string | null, _anterior: Estado,
       "23503": "A conta ou a categoria escolhida não serve para essa forma de pagamento. Atualize a página e confira.",
     });
   }
+  refresh();
+  return OK;
+}
+
+async function gravarParcelamento(
+  parcelamentoId: string | null,
+  valorTotal: number,
+  parcelas: number,
+  dataCompra: string,
+  dados: FormData,
+): Promise<Estado> {
+  const { supabase } = await exigirLoginCompleto();
+  const { error } = await supabase.rpc("salvar_parcelamento", {
+    parcelamento_id: parcelamentoId,
+    valor_total: valorTotal,
+    num_parcelas: parcelas,
+    data_compra: dataCompra,
+    cartao_id: campo(dados, "conta") || null,
+    categoria_id: campo(dados, "categoria") || null,
+    descricao: campo(dados, "descricao") || null,
+    estabelecimento: campo(dados, "estabelecimento") || null,
+  });
+  if (error) {
+    return erroDoBanco(error, {
+      "23503": "O cartão ou a categoria escolhida não serve para a compra parcelada. Atualize a página e confira.",
+    });
+  }
+  refresh();
+  return OK;
+}
+
+// Edita a compra parcelada inteira. Mudar o total, a data, o cartão ou o
+// número de parcelas refaz todas em partes iguais; o resto vale para todas.
+export async function salvarParcelamento(parcelamentoId: string, _anterior: Estado, dados: FormData): Promise<Estado> {
+  const valor = lerValor(campo(dados, "valor"));
+  if (valor === null || valor <= 0) return { erro: "Informe o valor total, como 1.234,56." };
+  const parcelas = lerParcelas(campo(dados, "parcelas"));
+  if (parcelas === null || parcelas < 2) return { erro: "Informe as parcelas, de 2 a 99." };
+  const dataCompra = campo(dados, "data_compra");
+  if (!DATA.test(dataCompra)) return { erro: "Informe a data da compra." };
+  return gravarParcelamento(parcelamentoId, valor, parcelas, dataCompra, dados);
+}
+
+// Edita uma parcela sozinha; o total da compra vira a soma das parcelas.
+export async function salvarParcela(despesaId: string, _anterior: Estado, dados: FormData): Promise<Estado> {
+  const valor = lerValor(campo(dados, "valor"));
+  if (valor === null || valor <= 0) return { erro: "Informe o valor da parcela, como 1.234,56." };
+
+  const { supabase } = await exigirLoginCompleto();
+  const { error } = await supabase.rpc("salvar_parcela", {
+    despesa_id: despesaId,
+    valor,
+    categoria_id: campo(dados, "categoria") || null,
+    descricao: campo(dados, "descricao") || null,
+    estabelecimento: campo(dados, "estabelecimento") || null,
+  });
+  if (error) return erroDoBanco(error);
+  refresh();
+  return OK;
+}
+
+export async function excluirParcelamento(parcelamentoId: string): Promise<Estado> {
+  const { supabase } = await exigirLoginCompleto();
+  const { error } = await supabase.rpc("excluir_parcelamento", { parcelamento_id: parcelamentoId });
+  if (error) return erroDoBanco(error);
   refresh();
   return OK;
 }

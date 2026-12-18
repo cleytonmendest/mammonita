@@ -23,6 +23,7 @@ type Despesa = {
   estorno_de: string | null;
   parcelamento_id: string | null;
   numero_parcela: number | null;
+  parcelamento: { num_parcelas: number } | null;
 };
 type Pagamento = { fatura_id: string; conta_id: string; data: string; valor: number };
 type Busca = Promise<{ mes?: string | string[] }>;
@@ -79,7 +80,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
     supabase
       .from("despesa")
       .select(
-        "id, fatura_id, valor, data_compra, descricao, estabelecimento, categoria_id, estorno_de, parcelamento_id, numero_parcela",
+        "id, fatura_id, valor, data_compra, descricao, estabelecimento, categoria_id, estorno_de, parcelamento_id, numero_parcela, parcelamento(num_parcelas)",
       )
       .in("fatura_id", ids)
       .order("data_compra")
@@ -109,7 +110,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
   function titulo(d: Despesa) {
     if (d.estorno_de) return `Estorno de ${nomeDaOriginal.get(d.estorno_de) ?? "despesa"}${d.descricao ? ` (${d.descricao})` : ""}`;
     const nome = d.estabelecimento ?? d.descricao ?? "Sem descrição";
-    return d.numero_parcela ? `${nome} (parcela ${d.numero_parcela})` : nome;
+    return d.numero_parcela ? `${nome} (parcela ${d.numero_parcela} de ${d.parcelamento?.num_parcelas ?? "?"})` : nome;
   }
 
   return (
@@ -189,7 +190,11 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
                           d.categoria_id ? nomeDaCategoria.get(d.categoria_id) : "Sem categoria",
                         ].join(" · ")}
                       </p>
-                      {!d.parcelamento_id && <MoverDespesa despesaId={d.id} titulo={titulo(d)} />}
+                      <MoverDespesa
+                        despesaId={d.id}
+                        titulo={titulo(d)}
+                        comAsSeguintes={d.numero_parcela !== null && d.numero_parcela < (d.parcelamento?.num_parcelas ?? 0)}
+                      />
                     </li>
                   ))}
                 </ul>
