@@ -80,8 +80,16 @@ Não é produto. Não será vendido nem lançado.
 
 17. Uma conta fixa de saída gera, todo mês, uma despesa `prevista`.
 18. Uma conta fixa de entrada gera, todo mês, uma entrada prevista.
+   - A prevista nasce numa rotina diária do banco, às 3h de Brasília, com o valor estimado e a data de vencimento do mês. Vencimento no dia 31 cai no último dia dos meses mais curtos.
+   - Conta fixa cadastrada no meio do mês só ganha a prevista deste mês se o vencimento ainda não passou; senão, começa no mês seguinte.
+   - "Não vai ter este mês" apaga a prevista do mês, e ela não volta.
+   - Editar a conta fixa muda a prevista pendente; o que já foi confirmado não muda. Saída ou entrada não muda depois de criada.
+   - Desativar para de gerar e apaga a prevista pendente. Excluir só vale para conta fixa que nunca teve lançamento confirmado; se teve, desative.
 19. Quando o lançamento real chega, ele é casado com o previsto: a própria prevista vira o lançamento real.
+   - Confirmar abre o lançamento preenchido com os dados da conta fixa e a data de hoje. A prevista segue a regra da forma de pagamento: débito e Pix nascem pagos, crédito vai para a fatura, boleto fica a pagar (ou pago, com a data). A entrada vira entrada realizada.
+   - Depois de confirmado, é um lançamento comum: edita-se ou exclui-se em Despesas ou Movimentos e continua ligado à conta fixa e ao mês. Excluí-lo não traz a prevista de volta.
 20. Se o lançamento real não chegar até a data de vencimento, isso vira alerta.
+   - A prevista vencida aparece como atrasada na tela de contas fixas e num aviso na página inicial, e também no painel, quando ele existir.
 
 ### Entradas
 
