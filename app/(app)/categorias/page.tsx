@@ -1,0 +1,85 @@
+import { Suspense } from "react";
+import { Colunas, Pagina, Secao } from "@/app/_componentes/blocos";
+import { exigirLoginCompleto } from "@/lib/acesso/sessao";
+import { formatarValor } from "@/lib/contas/valor";
+import { EditarCategoria, NovaCategoria } from "./formularios";
+
+type Categoria = { id: string; nome: string; tipo: "gasto" | "entrada"; orcamento_mensal: number | null };
+
+export default function PaginaCategorias() {
+  return (
+    <Pagina titulo="Categorias" descricao="Gastos e entradas têm categorias separadas. O orçamento mensal vale só para gastos.">
+      <Suspense fallback={<p className="text-sm text-muted-foreground">Carregando…</p>}>
+        <Lista />
+      </Suspense>
+    </Pagina>
+  );
+}
+
+async function Lista() {
+  const { supabase } = await exigirLoginCompleto();
+  const { data, error } = await supabase
+    .from("categoria")
+    .select("id, nome, tipo, orcamento_mensal")
+    .order("nome")
+    .returns<Categoria[]>();
+
+  if (error) {
+    return (
+      <p role="alert" className="text-sm text-destructive">
+        Não deu para carregar as categorias. Atualize a página.
+      </p>
+    );
+  }
+
+  const gastos = data.filter((c) => c.tipo === "gasto");
+  const entradas = data.filter((c) => c.tipo === "entrada");
+  const orcado = gastos.reduce((soma, c) => soma + (c.orcamento_mensal ?? 0), 0);
+
+  return (
+    <>
+      <Colunas
+        lateral={
+          <Secao titulo="Nova categoria">
+            <NovaCategoria />
+          </Secao>
+        }
+      >
+        <Secao
+          titulo="Gastos"
+          descricao={gastos.some((c) => c.orcamento_mensal !== null) ? `Orçamento do mês somado: ${formatarValor(orcado)}` : undefined}
+        >
+          <Itens categorias={gastos} vazio="Nenhuma categoria de gasto ainda." />
+        </Secao>
+
+        <Secao titulo="Entradas">
+          <Itens categorias={entradas} vazio="Nenhuma categoria de entrada ainda." />
+        </Secao>
+      </Colunas>
+    </>
+  );
+}
+
+function Itens({ categorias, vazio }: { categorias: Categoria[]; vazio: string }) {
+  if (categorias.length === 0) return <p className="text-sm text-muted-foreground">{vazio}</p>;
+  return (
+    <ul className="flex flex-col divide-y divide-border">
+      {categorias.map((categoria) => (
+        <li key={categoria.id} className="py-3">
+          <EditarCategoria categoria={categoria}>
+            <div className="min-w-0">
+              <p className="break-words font-medium">{categoria.nome}</p>
+              {categoria.tipo === "gasto" && (
+                <p className="text-sm text-muted-foreground">
+                  {categoria.orcamento_mensal === null
+                    ? "Sem orçamento"
+                    : `Orçamento de ${formatarValor(categoria.orcamento_mensal)} por mês`}
+                </p>
+              )}
+            </div>
+          </EditarCategoria>
+        </li>
+      ))}
+    </ul>
+  );
+}

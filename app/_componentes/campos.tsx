@@ -1,8 +1,9 @@
 import { useSoLeitura } from "@/lib/app-instalavel/conexao";
 import type { InputHTMLAttributes, SelectHTMLAttributes } from "react";
-
-const estiloDoCampo =
-  "rounded-md border border-zinc-300 bg-white px-3 py-2 text-base outline-none focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/20 dark:border-zinc-700 dark:bg-zinc-900 dark:focus:border-zinc-100";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export function Campo({
   rotulo,
@@ -11,16 +12,10 @@ export function Campo({
 }: InputHTMLAttributes<HTMLInputElement> & { rotulo: string; dica?: string }) {
   const id = props.id ?? props.name;
   return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor={id} className="text-sm font-medium">
-        {rotulo}
-      </label>
-      <input
-        id={id}
-        {...props}
-        className={estiloDoCampo}
-      />
-      {dica && <p className="text-xs text-zinc-500">{dica}</p>}
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={id}>{rotulo}</Label>
+      <Input id={id} {...props} className="h-10 rounded-xl px-3" />
+      {dica && <p className="text-xs text-muted-foreground">{dica}</p>}
     </div>
   );
 }
@@ -30,17 +25,19 @@ export function Selecao({
   dica,
   children,
   ...props
-}: SelectHTMLAttributes<HTMLSelectElement> & { rotulo: string; dica?: string }) {
+}: Omit<SelectHTMLAttributes<HTMLSelectElement>, "size"> & { rotulo: string; dica?: string }) {
   const id = props.id ?? props.name;
   return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor={id} className="text-sm font-medium">
-        {rotulo}
-      </label>
-      <select id={id} {...props} className={estiloDoCampo}>
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={id}>{rotulo}</Label>
+      <NativeSelect
+        id={id}
+        {...props}
+        className="w-full [&_select]:h-10 [&_select]:rounded-xl [&_select]:pl-3 [&_select]:text-base md:[&_select]:text-sm"
+      >
         {children}
-      </select>
-      {dica && <p className="text-xs text-zinc-500">{dica}</p>}
+      </NativeSelect>
+      {dica && <p className="text-xs text-muted-foreground">{dica}</p>}
     </div>
   );
 }
@@ -49,20 +46,16 @@ export function Botao({ pendente, children }: { pendente: boolean; children: str
   // Sem internet o botão fica desligado, mas não está esperando nada.
   const soLeitura = useSoLeitura();
   return (
-    <button
-      type="submit"
-      disabled={pendente || soLeitura}
-      className="w-full rounded-md bg-zinc-900 px-4 py-2 font-medium text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
-    >
+    <Button type="submit" disabled={pendente || soLeitura} className="h-10 w-full rounded-xl text-sm">
       {pendente && !soLeitura ? "Aguarde…" : children}
-    </button>
+    </Button>
   );
 }
 
 export function Erro({ mensagem }: { mensagem: string | null }) {
   if (!mensagem) return null;
   return (
-    <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+    <p role="alert" className="text-sm text-destructive">
       {mensagem}
     </p>
   );

@@ -17,7 +17,7 @@ async function AvisoDoLink({ searchParams }: Pick<PageProps<"/entrar">, "searchP
   const { erro } = await searchParams;
   if (erro !== "link") return null;
   return (
-    <p role="alert" className="mb-4 text-sm text-red-700 dark:text-red-400">
+    <p role="alert" className="mb-4 text-sm text-destructive">
       O link do convite expirou ou já foi usado. Peça um convite novo.
     </p>
   );
