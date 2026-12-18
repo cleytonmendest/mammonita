@@ -15,11 +15,11 @@ const botaoPequeno =
 // Só marca a fatura: a compra com data antes do fechamento continua caindo nela.
 export function FecharFatura({ faturaId }: { faturaId: string }) {
   const acao = async (): Promise<EstadoDoFormulario> => fecharFatura(faturaId);
-  const { estado, enviar, pendente, ref } = useFormulario(acao);
+  const { estado, enviar, pendente, aguardando, ref } = useFormulario(acao);
   return (
     <form ref={ref} onSubmit={enviar} className="flex flex-col gap-1">
       <button type="submit" disabled={pendente} className={`${botaoPequeno} self-start`}>
-        {pendente ? "Aguarde…" : "Fechar fatura"}
+        {aguardando ? "Aguarde…" : "Fechar fatura"}
       </button>
       <Erro mensagem={estado.erro} />
     </form>
@@ -76,7 +76,7 @@ export function PagarFatura({
 
 export function DesfazerPagamento({ faturaId }: { faturaId: string }) {
   const acao = async (): Promise<EstadoDoFormulario> => desfazerPagamento(faturaId);
-  const { estado, enviar, pendente, ref } = useFormulario(acao);
+  const { estado, enviar, pendente, aguardando, ref } = useFormulario(acao);
   return (
     <form
       ref={ref}
@@ -94,7 +94,7 @@ export function DesfazerPagamento({ faturaId }: { faturaId: string }) {
         disabled={pendente}
         className="self-start text-sm text-red-700 underline disabled:opacity-60 dark:text-red-400"
       >
-        {pendente ? "Aguarde…" : "Desfazer pagamento"}
+        {aguardando ? "Aguarde…" : "Desfazer pagamento"}
       </button>
       <Erro mensagem={estado.erro} />
     </form>

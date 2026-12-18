@@ -1,10 +1,9 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { exigirLoginCompleto } from "@/lib/acesso/sessao";
-import { mesCurto } from "@/lib/datas/mes";
+import { dataEHora, mesCurto } from "@/lib/datas/mes";
 import {
   completarNomes,
-  dataEHora,
   descreverRegistro,
   rotuloDoAutor,
   tituloDaOperacao,

@@ -1,6 +1,7 @@
 "use client";
 
 import { startTransition, useActionState, useEffect, useRef, useSyncExternalStore, type FormEvent } from "react";
+import { useSoLeitura } from "@/lib/app-instalavel/conexao";
 import type { EstadoDoFormulario } from "./estado-do-formulario";
 
 const inicial: EstadoDoFormulario = { erro: null };
@@ -14,12 +15,16 @@ const inicial: EstadoDoFormulario = { erro: null };
 // onSubmit ainda não existe, e um clique ou um Enter faria o envio nativo do
 // formulário, que é GET: os valores digitados iriam para a URL (e para os logs
 // do servidor) sem salvar nada. Com o botão desativado, nem o Enter envia.
+//
+// Sem internet, ou na cópia salva da tela, `pendente` também vale: o app fica
+// só para leitura. `aguardando` é só a espera de verdade, para o rótulo do botão.
 export function useFormulario(
   acao: (anterior: EstadoDoFormulario, dados: FormData) => Promise<EstadoDoFormulario>,
   { limpar = true }: { limpar?: boolean } = {},
 ) {
   const [estado, despachar, enviando] = useActionState(acao, inicial);
   const hidratado = useHidratado();
+  const soLeitura = useSoLeitura();
   const ref = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
@@ -32,7 +37,8 @@ export function useFormulario(
     startTransition(() => despachar(dados));
   }
 
-  return { estado, enviar, pendente: enviando || !hidratado, ref };
+  const aguardando = enviando || !hidratado;
+  return { estado, enviar, pendente: aguardando || soLeitura, aguardando, ref };
 }
 
 const semAssinatura = () => () => {};

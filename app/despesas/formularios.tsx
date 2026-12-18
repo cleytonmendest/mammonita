@@ -230,7 +230,7 @@ export function ExcluirDespesa({
   rotulo?: string;
   pergunta?: string;
 }) {
-  const { estado, enviar, pendente, ref } = useFormulario(acao);
+  const { estado, enviar, pendente, aguardando, ref } = useFormulario(acao);
   return (
     <form
       ref={ref}
@@ -248,7 +248,7 @@ export function ExcluirDespesa({
         disabled={pendente}
         className="self-start text-sm text-red-700 underline disabled:opacity-60 dark:text-red-400"
       >
-        {pendente ? "Aguarde…" : rotulo}
+        {aguardando ? "Aguarde…" : rotulo}
       </button>
       <Erro mensagem={estado.erro} />
     </form>

@@ -46,3 +46,16 @@ export function dataCompleta(data: string): string {
   const [ano, mes, dia] = data.split("-");
   return `${dia}/${mes}/${ano}`;
 }
+
+// "2026-12-18T18:12:24+00:00" vira "18/12/2026 às 15:12", no horário de Brasília.
+export function dataEHora(iso: string): string {
+  const texto = new Date(iso).toLocaleString("pt-BR", {
+    timeZone: "America/Sao_Paulo",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  return texto.replace(", ", " às ");
+}

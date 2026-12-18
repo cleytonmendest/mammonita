@@ -95,7 +95,7 @@ export function EditarCategoria({ categoria, children }: { categoria: Categoria;
 }
 
 function ExcluirCategoria({ categoria }: { categoria: Categoria }) {
-  const { estado, enviar, pendente, ref } = useFormulario(excluirCategoria.bind(null, categoria.id));
+  const { estado, enviar, pendente, aguardando, ref } = useFormulario(excluirCategoria.bind(null, categoria.id));
   return (
     <form
       ref={ref}
@@ -113,7 +113,7 @@ function ExcluirCategoria({ categoria }: { categoria: Categoria }) {
         disabled={pendente}
         className="self-start text-sm text-red-700 underline disabled:opacity-60 dark:text-red-400"
       >
-        {pendente ? "Aguarde…" : "Excluir categoria"}
+        {aguardando ? "Aguarde…" : "Excluir categoria"}
       </button>
       <Erro mensagem={estado.erro} />
     </form>

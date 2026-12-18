@@ -1,3 +1,4 @@
+import { useSoLeitura } from "@/lib/app-instalavel/conexao";
 import type { InputHTMLAttributes, SelectHTMLAttributes } from "react";
 
 const estiloDoCampo =
@@ -45,13 +46,15 @@ export function Selecao({
 }
 
 export function Botao({ pendente, children }: { pendente: boolean; children: string }) {
+  // Sem internet o botão fica desligado, mas não está esperando nada.
+  const soLeitura = useSoLeitura();
   return (
     <button
       type="submit"
-      disabled={pendente}
+      disabled={pendente || soLeitura}
       className="w-full rounded-md bg-zinc-900 px-4 py-2 font-medium text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
     >
-      {pendente ? "Aguarde…" : children}
+      {pendente && !soLeitura ? "Aguarde…" : children}
     </button>
   );
 }

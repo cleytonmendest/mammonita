@@ -8,7 +8,7 @@ import { desfazerOperacao } from "./acoes";
 // Desfazer volta cada registro ao que era antes; desfazer um desfazer refaz.
 export function Desfazer({ historicoId, refazer = false }: { historicoId: number; refazer?: boolean }) {
   const acao = async (): Promise<EstadoDoFormulario> => desfazerOperacao(historicoId);
-  const { estado, enviar, pendente, ref } = useFormulario(acao);
+  const { estado, enviar, pendente, aguardando, ref } = useFormulario(acao);
   const pergunta = refazer
     ? "Refazer esta operação? Os registros voltam a como ficaram depois dela."
     : "Desfazer esta operação? Cada registro volta a como era antes, e dá para refazer depois.";
@@ -29,7 +29,7 @@ export function Desfazer({ historicoId, refazer = false }: { historicoId: number
         disabled={pendente}
         className="self-start rounded-md border border-zinc-300 px-3 py-1 text-sm disabled:opacity-60 dark:border-zinc-700"
       >
-        {pendente ? "Aguarde…" : refazer ? "Refazer" : "Desfazer"}
+        {aguardando ? "Aguarde…" : refazer ? "Refazer" : "Desfazer"}
       </button>
       <Erro mensagem={estado.erro} />
     </form>

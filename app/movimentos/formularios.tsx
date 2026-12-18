@@ -188,7 +188,7 @@ export function EditarMovimento({
 
 function ExcluirMovimento({ id }: { id: string }) {
   const acao = async (): Promise<EstadoDoFormulario> => excluirMovimento(id);
-  const { estado, enviar, pendente, ref } = useFormulario(acao);
+  const { estado, enviar, pendente, aguardando, ref } = useFormulario(acao);
   return (
     <form
       ref={ref}
@@ -206,7 +206,7 @@ function ExcluirMovimento({ id }: { id: string }) {
         disabled={pendente}
         className="self-start text-sm text-red-700 underline disabled:opacity-60 dark:text-red-400"
       >
-        {pendente ? "Aguarde…" : "Excluir movimento"}
+        {aguardando ? "Aguarde…" : "Excluir movimento"}
       </button>
       <Erro mensagem={estado.erro} />
     </form>
