@@ -136,6 +136,10 @@ Não é produto. Não será vendido nem lançado.
 ### Histórico
 
 34. Toda escrita no banco, de qualquer autor (`regra`, `ia` ou `voce`), fica no histórico com o antes, o depois, o motivo e quando. Desfazer reaplica o "antes" e também fica registrado.
+   - Uma operação é tudo o que uma ação gravou junto, e se desfaz junto: cada registro volta ao "antes", na ordem inversa. Desfazer um desfazer refaz.
+   - Só desfaz se for seguro: nada do que a operação gravou mudou depois; nada feito depois se apoia nela (um estorno sobre a compra, uma compra ou um pagamento na fatura que ela criou); e a fatura, a compra parcelada ou a compra original para onde algo voltaria não mudou depois. Se não for seguro, a tela diz o que bloqueou.
+   - Não se desfaz pelo histórico o que a rotina automática gravou (para a prevista, "Não vai ter este mês") nem o pareamento ou a revogação do celular.
+   - Exceção: o sinal de vida do celular não entra no histórico quando só muda a hora do último contato.
 35. O autor vem da autenticação, nunca de um parâmetro. Escrita da IA sem motivo é recusada.
 
 ## Pipeline de notificações
