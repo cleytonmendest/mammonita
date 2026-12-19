@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import type { EstadoDoFormulario as Estado } from "@/app/_componentes/estado-do-formulario";
 import { exigirLoginCompleto } from "@/lib/acesso/sessao";
 import { lerBandeira } from "@/lib/contas/tipos";
-import { lerDia, lerValor } from "@/lib/contas/valor";
+import { lerDia, lerFinais, lerValor } from "@/lib/contas/valor";
 
 const FALHOU = "Não deu para salvar agora. Atualize a página e tente de novo.";
 const OK: Estado = { erro: null, ok: true };
@@ -14,8 +14,7 @@ function campo(dados: FormData, nome: string) {
   return String(dados.get(nome) ?? "").trim();
 }
 
-// Cria (sem `cartaoId`) ou edita o cartão, com o final do cartão físico, numa
-// operação só.
+// Cria (sem `cartaoId`) ou edita o cartão, com os finais dele, numa operação só.
 export async function salvarCartao(cartaoId: string | null, _anterior: Estado, dados: FormData): Promise<Estado> {
   const nome = campo(dados, "nome");
   if (!nome) return { erro: "Dê um nome ao cartão." };
@@ -24,8 +23,10 @@ export async function salvarCartao(cartaoId: string | null, _anterior: Estado, d
   if (fechamento === null || vencimento === null) {
     return { erro: "Informe os dias de fechamento e de vencimento, de 1 a 31." };
   }
-  const final = campo(dados, "final");
-  if (final && !/^[0-9]{4}$/.test(final)) return { erro: "O final tem 4 dígitos, como aparece na notificação." };
+  const finais = lerFinais(campo(dados, "finais"));
+  if (finais === null) {
+    return { erro: "Cada final tem 4 dígitos, como aparece na notificação. Separe um do outro por vírgula." };
+  }
   const textoDoLimite = campo(dados, "limite");
   const limite = textoDoLimite ? lerValor(textoDoLimite) : null;
   if (textoDoLimite && (limite === null || limite <= 0)) {
@@ -43,7 +44,7 @@ export async function salvarCartao(cartaoId: string | null, _anterior: Estado, d
     limite,
     // Vazio: a fatura é paga pela conta padrão do momento (regra 12).
     conta_pagadora_id: campo(dados, "conta_pagadora") || null,
-    final: final || null,
+    finais,
   });
   if (error) {
     if (error.code === "22023") return { erro: error.message };

@@ -7,7 +7,7 @@ import { ehUuid } from "@/lib/contas/ids";
 import { rotuloDoTipo } from "@/lib/contas/tipos";
 import { formatarValor, valorParaDigitar } from "@/lib/contas/valor";
 import type { TipoDeConta } from "@/lib/despesas/formas";
-import { ArquivarConta, FormularioDaConta, ListaDeFinais } from "../formularios";
+import { ArquivarConta, FormularioDaConta } from "../formularios";
 
 type Conta = {
   id: string;
@@ -16,7 +16,6 @@ type Conta = {
   instituicao_id: string | null;
   cheque_especial: number;
   arquivada: boolean;
-  cartao_final: { id: string; final: string; descricao: string | null }[];
 };
 type Parametros = Promise<{ id: string }>;
 
@@ -41,7 +40,7 @@ async function Conteudo({ params }: { params: Parametros }) {
   const [conta, saldos, inicial, perfil, instituicoes, compras, fixas, cartoes] = await Promise.all([
     supabase
       .from("conta")
-      .select("id, nome, tipo, instituicao_id, cheque_especial, arquivada, cartao_final(id, final, descricao)")
+      .select("id, nome, tipo, instituicao_id, cheque_especial, arquivada")
       .eq("id", contaId)
       .maybeSingle<Conta>(),
     supabase.rpc("saldos").eq("conta_id", contaId),
@@ -118,15 +117,6 @@ async function Conteudo({ params }: { params: Parametros }) {
                 </p>
               )}
             </Secao>
-
-            {(c.tipo === "corrente" || c.cartao_final.length > 0) && (
-              <Secao
-                titulo="Finais do cartão de débito"
-                descricao="Os 4 últimos dígitos que aparecem nas notificações de compra no débito desta conta."
-              >
-                <ListaDeFinais de="conta" id={c.id} nome={c.nome} finais={c.cartao_final} />
-              </Secao>
-            )}
 
             <Secao
               titulo={c.arquivada ? "Arquivada" : "Arquivar"}

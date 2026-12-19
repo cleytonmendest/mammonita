@@ -124,38 +124,6 @@ export async function criarInstituicao(_anterior: Estado, dados: FormData): Prom
   return OK;
 }
 
-// O final é de um cartão de crédito (os extras, como o virtual) ou do cartão
-// de débito de uma conta.
-export async function adicionarFinal(
-  onde: "conta" | "cartao",
-  id: string,
-  _anterior: Estado,
-  dados: FormData,
-): Promise<Estado> {
-  const final = campo(dados, "final");
-  if (!/^[0-9]{4}$/.test(final)) return { erro: "O final tem 4 dígitos, como aparece na notificação." };
-
-  const { supabase } = await exigirLoginCompleto();
-  const dono = onde === "cartao" ? { cartao_id: id } : { conta_id: id };
-  const { error } = await supabase
-    .from("cartao_final")
-    .insert({ ...dono, final, descricao: campo(dados, "descricao") || null });
-  if (error) {
-    return erroDoBanco(error, { "23505": onde === "cartao" ? "Esse final já está neste cartão." : "Esse final já está nesta conta." });
-  }
-  refresh();
-  return OK;
-}
-
-export async function removerFinal(finalId: string): Promise<Estado> {
-  const { supabase } = await exigirLoginCompleto();
-  const { data, error } = await supabase.from("cartao_final").delete().eq("id", finalId).select("id");
-  if (error) return erroDoBanco(error, {});
-  if (data.length === 0) return { erro: "Esse final já não existe. Atualize a página." };
-  refresh();
-  return OK;
-}
-
 export async function ligarApp(appId: string, _anterior: Estado, dados: FormData): Promise<Estado> {
   const instituicao = campo(dados, "instituicao") || null;
   const { supabase } = await exigirLoginCompleto();

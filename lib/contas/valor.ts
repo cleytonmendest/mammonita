@@ -19,6 +19,15 @@ export function lerDia(texto: string): number | null {
   return texto.trim() !== "" && Number.isInteger(dia) && dia >= 1 && dia <= 31 ? dia : null;
 }
 
+// Os finais do cartão digitados num campo só, como "1234, 5678": separados por
+// vírgula, ponto e vírgula ou espaço, sem repetir, na ordem digitada. Devolve
+// null quando algum não tem exatamente 4 dígitos.
+export function lerFinais(texto: string): string[] | null {
+  const finais = texto.split(/[\s,;]+/).filter(Boolean);
+  if (!finais.every((f) => /^[0-9]{4}$/.test(f))) return null;
+  return [...new Set(finais)];
+}
+
 const REAIS = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 
 // Valor em reais para mostrar na tela, como "R$ 1.234,56".

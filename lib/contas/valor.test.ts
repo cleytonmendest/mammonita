@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatarValor, lerDia, lerValor, valorParaDigitar } from "./valor";
+import { formatarValor, lerDia, lerFinais, lerValor, valorParaDigitar } from "./valor";
 
 describe("lerValor", () => {
   it("lê o formato brasileiro, com milhar e centavos", () => {
@@ -55,6 +55,26 @@ describe("formatarValor", () => {
 
   it("lê de volta o que mostra", () => {
     expect(lerValor(formatarValor(98765.43))).toBe(98765.43);
+  });
+});
+
+describe("lerFinais", () => {
+  it("lê os finais separados por vírgula, espaço ou ponto e vírgula, sem repetir", () => {
+    expect(lerFinais("1234, 5678")).toEqual(["1234", "5678"]);
+    expect(lerFinais(" 1234 5678;9012 ")).toEqual(["1234", "5678", "9012"]);
+    expect(lerFinais("1234,1234")).toEqual(["1234"]);
+  });
+
+  it("campo vazio é um cartão sem finais", () => {
+    expect(lerFinais("")).toEqual([]);
+    expect(lerFinais("  ")).toEqual([]);
+  });
+
+  it("recusa final que não tem 4 dígitos", () => {
+    expect(lerFinais("123")).toBeNull();
+    expect(lerFinais("12345")).toBeNull();
+    expect(lerFinais("1234, 12a4")).toBeNull();
+    expect(lerFinais("1234-5678")).toBeNull();
   });
 });
 

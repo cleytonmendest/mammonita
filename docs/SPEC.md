@@ -35,7 +35,7 @@ Não é produto. Não será vendido nem lançado.
 - **Parcelamento:** compra parcelada. Gera uma despesa por parcela.
 - **Conta fixa:** compromisso recorrente, de saída (aluguel, escola) ou de entrada (salário, benefícios).
 - **Notificação:** texto recebido do celular. Passa pela caixa de entrada antes de virar qualquer coisa.
-- **Final do cartão:** os 4 últimos dígitos de um cartão (físico, virtual ou adicional). Nunca o número completo. O do cartão físico fica no cadastro do cartão; os outros são finais extras.
+- **Final do cartão:** os 4 últimos dígitos de um cartão (físico, virtual ou adicional). Nunca o número completo. Todos ficam numa lista no cadastro do cartão.
 - **Dispositivo:** celular pareado que envia as notificações.
 - **Histórico:** registro de toda escrita no banco, com o antes, o depois, quem fez e o motivo.
 
@@ -145,8 +145,8 @@ Não é produto. Não será vendido nem lançado.
 
 ### Finais de cartão
 
-32. Cada cartão guarda seus finais (4 dígitos, nunca o número completo): físico, virtual e adicional. Todos caem no mesmo cartão. O do cartão físico é um só e fica no cadastro do cartão; virtual e adicional são finais extras, com descrição. Os finais servem para reconhecer o cartão na notificação e para cruzar duplicatas com o app de origem.
-33. O que separa débito de crédito é a forma de pagamento. Compra no débito com o final de um cartão sai da conta corrente do mesmo banco.
+32. Cada cartão guarda seus finais numa lista no próprio cadastro (4 dígitos cada, nunca o número completo): físico, virtual e adicional, sem repetir no mesmo cartão. Todos caem no mesmo cartão. Os finais só dizem qual cartão foi usado: servem para reconhecer o cartão na notificação e para cruzar duplicatas com o app de origem. O mesmo final em dois cartões deixa a compra em dúvida.
+33. O que separa débito de crédito é a forma de pagamento que a notificação escreve, nunca o final. No crédito, a compra vai para o cartão do final. No débito, com o final de um cartão, sai da conta corrente do mesmo banco; com um final que não está em nenhum cartão, vale a instituição do app que notificou, como numa notificação sem final: uma conta corrente lá, a compra entra nela; mais de uma, fica em dúvida.
 
 ### Histórico
 
@@ -230,7 +230,7 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
 - Lançar e editar despesas, entradas, contas fixas e parcelamentos.
   - Despesa, entrada, transferência e ajuste se lançam pelo botão + no canto de toda tela, num modal, sem sair da tela em que você está.
   - Em Contas fixas e em Categorias, o mesmo + também cadastra a conta fixa ou a categoria, no mesmo tipo de modal.
-- Contas e Cartões têm telas próprias, cada uma com a lista, o cadastro e a edição. Na conta: saldo de hoje, disponível, saldo inicial, cheque especial, finais do débito e arquivar. No cartão: limite disponível, finais extras e arquivar.
+- Contas e Cartões têm telas próprias, cada uma com a lista, o cadastro e a edição. Na conta: saldo de hoje, disponível, saldo inicial, cheque especial e arquivar. No cartão: limite disponível, os finais no próprio cadastro e arquivar.
 - Instalável no Android. Sem internet, mostra o último estado salvo, só para leitura.
   - Cada tela aberta com internet fica salva no aparelho como estava da última vez (cada mês e cada página do histórico contam), até as 60 mais recentes. A cópia se atualiza ao abrir a tela, ao trocar de tela e quando o app vai para segundo plano. Tela nunca aberta mostra que não foi salva.
   - Sem internet, uma faixa mostra a hora da cópia, e lançar, editar, pagar e desfazer ficam desligados. Com a internet de volta, a faixa oferece "Atualizar".
@@ -258,8 +258,7 @@ Todas as tabelas têm dono (usuário) e permissões por usuário. O schema compl
 | instituicao | nome |
 | app_origem | pacote_android, nome, instituicao (opcional), ativo |
 | conta | instituicao (não no dinheiro), nome, tipo (corrente, poupanca, dinheiro), cheque_especial (só corrente), arquivada |
-| cartao | instituicao, nome, bandeira, limite, dia_fechamento, dia_vencimento, conta_pagadora (corrente; vazio = a padrão), arquivado |
-| cartao_final | cartão de crédito ou conta (o débito), final (4 dígitos), descricao, fisico (um por cartão) |
+| cartao | instituicao, nome, bandeira, limite, dia_fechamento, dia_vencimento, conta_pagadora (corrente; vazio = a padrão), finais (lista de 4 dígitos), arquivado |
 | categoria | nome, tipo (gasto, entrada), orcamento_mensal |
 | despesa | valor, data_compra, categoria, descricao, estabelecimento, forma, conta (fora do crédito) ou cartao (no crédito), status, fatura, parcelamento, numero_parcela, conta_fixa, mes_conta_fixa, estorno_de |
 | fatura | cartao, mes_referencia (mês do vencimento), data_fechamento, vencimento, status |
