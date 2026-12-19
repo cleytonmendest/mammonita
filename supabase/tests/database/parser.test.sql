@@ -62,8 +62,9 @@ create function pg_temp.id(n text) returns uuid language sql as $$ select id fro
 create function pg_temp.n(nome text) returns public.notificacao language sql as $$
   select x from public.notificacao x where x.id = pg_temp.id(nome)
 $$;
-create function pg_temp.d(nome text) returns public.despesa language sql as $$
-  select d from public.despesa d where d.id = (pg_temp.n(nome)).despesa_id
+-- A compra (movimento `saida`) que a notificação lançou.
+create function pg_temp.d(nome text) returns public.movimento language sql as $$
+  select d from public.movimento d where d.id = (pg_temp.n(nome)).movimento_id
 $$;
 
 -- Notificação recebida do celular, ainda não lida.
@@ -148,7 +149,7 @@ select ok((pg_temp.n('estranha')).lida_em is not null, 'a dúvida também fica l
 select pg_temp.ler('ruim', 'com.nu.production', '2027-01-10 14:02+00',
   '{"tipo": "compra", "valor": "abc", "forma": "credito", "final": "1234"}');
 select is((pg_temp.n('ruim')).motivo, 'Não deu para ler o valor da compra.', 'compra sem valor legível fica em dúvida');
-select is((pg_temp.n('ruim')).despesa_id, null, 'e não lança nada');
+select is((pg_temp.n('ruim')).movimento_id, null, 'e não lança nada');
 
 
 -- Filtro 2: iFood, sem final, pela instituição do app -------------------------------
@@ -157,25 +158,25 @@ select pg_temp.ler('ifood1', 'br.com.ifood.benefits', '2027-01-10 15:00+00',
 select is((select (x.status, x.classificacao, x.decidido_por, x.motivo)::text from pg_temp.n('ifood1') x),
           ('aprovada', 'transacao', 'regra', 'Compra no débito em iFood Alimentação, a única conta possível (filtro 2).')::text,
           'compra no cartão do benefício com uma única conta da instituição entra aprovada pela regra (não auditada)');
-select is((select (d.dono_id, d.valor, d.data_compra, d.forma, d.conta_id, d.status, d.categoria_id, d.estabelecimento)::text
+select is((select (d.tipo, d.dono_id, d.valor, d.data, d.forma, d.conta_id, d.status, d.categoria_id, d.estabelecimento)::text
              from pg_temp.d('ifood1') d),
-          ('aaaaaaaa-0000-0000-0000-000000000001'::uuid, 47.15, '2027-01-10'::date, 'debito', pg_temp.id('ifood_alim'),
-           'paga', null::uuid, 'FARMACIA EXEMPLO')::text,
+          ('saida', 'aaaaaaaa-0000-0000-0000-000000000001'::uuid, 47.15, '2027-01-10'::date, 'debito', pg_temp.id('ifood_alim'),
+           'realizada', null::uuid, 'FARMACIA EXEMPLO')::text,
           'a despesa nasce do dono da notificação, paga, no débito da conta do benefício, sem categoria, na data de Brasília');
-select is((select (m.tipo, m.valor, m.data, m.conta_id, m.descricao)::text
-             from public.movimento m where m.despesa_id = (pg_temp.n('ifood1')).despesa_id),
-          ('saida', 47.15, '2027-01-10'::date, pg_temp.id('ifood_alim'), 'FARMACIA EXEMPLO')::text,
-          'com o movimento de saída do benefício');
+-- A compra no débito é a própria saída: não há outro movimento, e o valor sai
+-- do saldo do benefício.
+select is((select s.saldo from public.saldos() s where s.conta_id = pg_temp.id('ifood_alim')), -47.15,
+          'com a saída tirando o valor do saldo do benefício');
 select is((pg_temp.n('ifood1')).extraido ->> 'conta_id', pg_temp.id('ifood_alim')::text,
           'a conta fica guardada, para cruzar com o Google Wallet');
 select is((select h.autor::text from public.historico h
-            where h.tabela = 'despesa' and h.registro_id = (pg_temp.n('ifood1')).despesa_id),
+            where h.tabela = 'movimento' and h.registro_id = (pg_temp.n('ifood1')).movimento_id),
           'regra', 'o histórico registra a regra como autora');
 
 -- Compra às 23h30 de Brasília (02h30 UTC do dia seguinte) fica no dia de Brasília.
 select pg_temp.ler('ifood_noite', 'br.com.ifood.benefits', '2027-01-11 02:30+00',
   '{"tipo": "compra", "valor": "9.90", "forma": "debito"}');
-select is((pg_temp.d('ifood_noite')).data_compra, '2027-01-10'::date, 'a data da compra é a de Brasília');
+select is((pg_temp.d('ifood_noite')).data, '2027-01-10'::date, 'a data da compra é a de Brasília');
 
 -- Lida de novo, nada muda.
 select public.aplicar_leitura(pg_temp.id('ifood1'), '{"tipo": "descarte", "motivo": "x"}');
@@ -187,10 +188,11 @@ select is((pg_temp.n('ifood1')).status::text, 'aprovada', 'notificação já lid
 -- débito: sem um cartão com esse final, o Wallet não acha a compra do banco.
 select pg_temp.ler('wallet1', 'com.google.android.apps.walletnfcrel', '2027-01-10 15:11+00',
   '{"tipo": "compra", "valor": "47.15", "estabelecimento": "FARMACIA EXEMPLO", "final": "5678", "carteira": true}');
-select is((select (x.status, x.motivo, x.despesa_id)::text from pg_temp.n('wallet1') x),
+select is((select (x.status, x.motivo, x.movimento_id)::text from pg_temp.n('wallet1') x),
           ('nova', 'Nenhum cartão com final 5678. Cadastre o final em Cartões.', null::uuid)::text,
           'o Wallet com o final de um cartão só de débito fica em dúvida, sem lançar');
-select is((select count(*) from public.despesa d where d.valor = 47.15), 1::bigint, 'e a compra conta uma vez só');
+select is((select count(*) from public.movimento d where d.tipo = 'saida' and d.valor = 47.15), 1::bigint,
+          'e a compra conta uma vez só');
 
 -- Antes do banco: fica em dúvida e vira duplicata quando o Nubank chega.
 select pg_temp.ler('wallet2', 'com.google.android.apps.walletnfcrel', '2027-01-10 16:00+00',
@@ -198,21 +200,22 @@ select pg_temp.ler('wallet2', 'com.google.android.apps.walletnfcrel', '2027-01-1
 select is((select (x.status, x.motivo)::text from pg_temp.n('wallet2') x),
           ('nova', 'O Google Wallet não diz se foi débito ou crédito: fica em dúvida até a notificação do banco chegar.')::text,
           'o Wallet sozinho fica em dúvida');
-select is((pg_temp.n('wallet2')).despesa_id, null, 'e não lança nada');
+select is((pg_temp.n('wallet2')).movimento_id, null, 'e não lança nada');
 
 select pg_temp.ler('nu1', 'com.nu.production', '2027-01-10 16:00:03+00',
   '{"tipo": "compra", "valor": "21.90", "estabelecimento": "LOJA ONLINE", "final": "1234", "forma": "credito"}');
-select is((select (d.forma, d.conta_id, d.cartao_id, d.status, d.data_compra)::text from pg_temp.d('nu1') d),
+select is((select (d.forma, d.conta_id, d.cartao_id, d.status, d.data)::text from pg_temp.d('nu1') d),
           ('credito', null::uuid, pg_temp.id('nu_cartao'), 'na_fatura', '2027-01-10'::date)::text,
           'a compra no crédito pelo final entra na fatura do cartão');
 select is((select (f.dono_id, f.mes_referencia, f.data_fechamento, f.vencimento)::text
              from public.fatura f where f.id = (pg_temp.d('nu1')).fatura_id),
           ('aaaaaaaa-0000-0000-0000-000000000001'::uuid, '2027-02-01'::date, '2027-01-25'::date, '2027-02-05'::date)::text,
           'a fatura nasce sem usuário, com o dono do cartão e os dias dele');
-select is((select count(*) from public.movimento m where m.despesa_id = (pg_temp.n('nu1')).despesa_id), 0::bigint,
-          'crédito não tem movimento de saída');
-select is((select (x.status, x.duplicata_de, x.despesa_id)::text from pg_temp.n('wallet2') x),
-          ('duplicata', pg_temp.id('nu1'), (pg_temp.n('nu1')).despesa_id)::text,
+-- A compra no crédito não sai de conta nenhuma: só o pagamento da fatura sai.
+select is((select s.saldo from public.saldos() s where s.conta_id = pg_temp.id('nu_conta')), 0::numeric,
+          'crédito não tira da conta: a corrente do mesmo banco fica com o saldo de antes');
+select is((select (x.status, x.duplicata_de, x.movimento_id)::text from pg_temp.n('wallet2') x),
+          ('duplicata', pg_temp.id('nu1'), (pg_temp.n('nu1')).movimento_id)::text,
           'o Wallet que chegou antes vira duplicata do banco');
 
 select pg_temp.ler('wallet3', 'com.google.android.apps.walletnfcrel', '2027-01-10 16:30+00',
@@ -256,10 +259,10 @@ select is((pg_temp.n('itau1')).motivo, 'Ligue o app Itaú a uma instituição em
 select pg_temp.ler('nu5', 'com.nu.production', '2027-01-10 19:02+00',
   '{"tipo": "compra", "valor": "30.00", "final": "1234", "forma": "debito"}');
 select is((select (d.forma, d.conta_id, d.status)::text from pg_temp.d('nu5') d),
-          ('debito', pg_temp.id('nu_conta'), 'paga')::text,
+          ('debito', pg_temp.id('nu_conta'), 'realizada')::text,
           'débito com o final do cartão de crédito sai da corrente do mesmo banco (regra 33)');
-select is((select m.conta_id from public.movimento m where m.despesa_id = (pg_temp.n('nu5')).despesa_id), pg_temp.id('nu_conta'),
-          'com o movimento de saída na corrente');
+select is((select s.saldo from public.saldos() s where s.conta_id = pg_temp.id('nu_conta')), -30.00,
+          'com a saída tirando o valor do saldo da corrente');
 select is((pg_temp.n('nu5')).extraido ->> 'cartao_id', pg_temp.id('nu_cartao')::text,
           'e o cartão continua sendo o do final');
 
@@ -304,7 +307,7 @@ select pg_temp.entrar('aaaaaaaa-0000-0000-0000-000000000001');
 set local role authenticated;
 insert into ids values ('streaming',
   public.salvar_conta_fixa(null, 'Streaming', 'saida', 55.90, 20, pg_temp.id('mercado'), 'credito', null, pg_temp.id('latam')));
-insert into ids select 'prevista', d.id from public.despesa d
+insert into ids select 'prevista', d.id from public.movimento d
   where d.conta_fixa_id = pg_temp.id('streaming') and d.mes_conta_fixa = '2027-01-01';
 reset role;
 select pg_temp.sem_usuario();
@@ -441,11 +444,11 @@ insert into ids values ('desp_wallet3',
   public.lancar_da_notificacao(pg_temp.id('wallet3'), 15, '2027-01-10', 'debito', pg_temp.id('nu_conta'), null,
                                pg_temp.id('mercado'), null, 'PADARIA'));
 select pg_temp.passo();
-select is((select (d.valor, d.forma, d.conta_id, d.categoria_id, d.estabelecimento, d.status)::text
-             from public.despesa d where d.id = pg_temp.id('desp_wallet3')),
-          (15.00, 'debito', pg_temp.id('nu_conta'), pg_temp.id('mercado'), 'PADARIA', 'paga')::text,
+select is((select (d.tipo, d.valor, d.forma, d.conta_id, d.categoria_id, d.estabelecimento, d.status)::text
+             from public.movimento d where d.id = pg_temp.id('desp_wallet3')),
+          ('saida', 15.00, 'debito', pg_temp.id('nu_conta'), pg_temp.id('mercado'), 'PADARIA', 'realizada')::text,
           'lançar cria a despesa pela regra da forma, com o que foi conferido');
-select is((select (x.status, x.classificacao, x.decidido_por, x.motivo, x.despesa_id)::text from pg_temp.n('wallet3') x),
+select is((select (x.status, x.classificacao, x.decidido_por, x.motivo, x.movimento_id)::text from pg_temp.n('wallet3') x),
           ('aprovada', 'transacao', 'voce', 'Lançada da caixa de entrada.', pg_temp.id('desp_wallet3'))::text,
           'e a notificação fica aprovada por você, ligada a ela');
 select throws_ok($$select public.lancar_da_notificacao(pg_temp.id('wallet3'), 15, '2027-01-10', 'debito', pg_temp.id('nu_conta'))$$,
@@ -455,7 +458,7 @@ select throws_ok($$select public.lancar_da_notificacao(pg_temp.id('wallet3'), 15
 select is(public.lancar_da_notificacao(pg_temp.id('latam1'), 55.90, '2027-01-10', 'credito', null, pg_temp.id('latam'),
                                        pg_temp.id('mercado'), 'Streaming', 'STREAMING', null, pg_temp.id('prevista')),
           pg_temp.id('prevista'), 'com a prevista, lançar confirma a própria prevista');
-select is((select (d.status, d.conta_fixa_id)::text from public.despesa d where d.id = pg_temp.id('prevista')),
+select is((select (d.status, d.conta_fixa_id)::text from public.movimento d where d.id = pg_temp.id('prevista')),
           ('na_fatura', pg_temp.id('streaming'))::text, 'que vira a compra real, ainda ligada à conta fixa');
 select is((pg_temp.n('latam1')).motivo, 'Confirmada como a conta fixa prevista.', 'com o motivo da confirmação');
 select throws_ok($$select public.lancar_da_notificacao(pg_temp.id('nu7'), 12, '2027-01-10', 'credito', null, pg_temp.id('latam'),
@@ -464,8 +467,8 @@ select throws_ok($$select public.lancar_da_notificacao(pg_temp.id('nu7'), 12, '2
 
 -- Marcar duplicata.
 select lives_ok($$select public.marcar_duplicata(pg_temp.id('wallet4'), pg_temp.id('nu3'))$$, 'marca como duplicata');
-select is((select (x.status, x.decidido_por, x.duplicata_de, x.despesa_id, x.motivo)::text from pg_temp.n('wallet4') x),
-          ('duplicata', 'voce', pg_temp.id('nu3'), (pg_temp.n('nu3')).despesa_id, 'Mesma compra de outra notificação.')::text,
+select is((select (x.status, x.decidido_por, x.duplicata_de, x.movimento_id, x.motivo)::text from pg_temp.n('wallet4') x),
+          ('duplicata', 'voce', pg_temp.id('nu3'), (pg_temp.n('nu3')).movimento_id, 'Mesma compra de outra notificação.')::text,
           'a duplicata aponta para a outra notificação e para a despesa dela');
 select throws_ok($$select public.marcar_duplicata(pg_temp.id('nu4'), pg_temp.id('oferta'))$$, '22023',
   'A outra notificação foi descartada ou já é duplicata: escolha a que vale', 'não se marca duplicata de uma descartada');
@@ -481,7 +484,7 @@ select throws_ok($$select public.conferir_notificacao(pg_temp.id('wallet3'), nul
   'Só se confere a compra que a regra lançou', 'o que você lançou não se confere');
 
 -- Excluir a despesa direto.
-select throws_ok($$select public.excluir_despesa((pg_temp.n('nu2')).despesa_id)$$, '22023',
+select throws_ok($$select public.excluir_despesa((pg_temp.n('nu2')).movimento_id)$$, '22023',
   'Esta compra foi lançada pela regra a partir de uma notificação: para apagá-la, reabra a notificação na Caixa de entrada',
   'a despesa da regra não se exclui em Despesas');
 select throws_ok($$select public.excluir_despesa(pg_temp.id('desp_wallet3'))$$, '22023',
@@ -489,15 +492,15 @@ select throws_ok($$select public.excluir_despesa(pg_temp.id('desp_wallet3'))$$, 
   'nem a que você lançou da caixa de entrada');
 
 -- Reabrir o que a regra decidiu.
-insert into ids select 'desp_nu1', (pg_temp.n('nu1')).despesa_id;
+insert into ids select 'desp_nu1', (pg_temp.n('nu1')).movimento_id;
 select lives_ok($$select public.reabrir_notificacao(pg_temp.id('nu1'))$$, 'reabre a compra lançada pela regra');
-select is((select (x.status, x.classificacao, x.decidido_por, x.despesa_id, x.motivo)::text from pg_temp.n('nu1') x),
+select is((select (x.status, x.classificacao, x.decidido_por, x.movimento_id, x.motivo)::text from pg_temp.n('nu1') x),
           ('nova', 'duvida', null, null,
            'Reaberta. A regra tinha decidido: Compra no crédito em Nubank cartão, a única conta possível (filtro 2).')::text,
           'a notificação volta para a dúvida');
-select is((select count(*) from public.despesa d where d.id = pg_temp.id('desp_nu1')), 0::bigint,
+select is((select count(*) from public.movimento d where d.id = pg_temp.id('desp_nu1')), 0::bigint,
           'e a despesa que a regra criou é apagada');
-select is((select (x.status, x.duplicata_de, x.despesa_id)::text from pg_temp.n('wallet2') x),
+select is((select (x.status, x.duplicata_de, x.movimento_id)::text from pg_temp.n('wallet2') x),
           ('duplicata', pg_temp.id('nu1'), null)::text,
           'o Wallet continua duplicata dela, sem despesa');
 select lives_ok($$select public.reabrir_notificacao(pg_temp.id('oferta'))$$, 'reabre o descarte da regra');
@@ -510,17 +513,17 @@ select throws_ok($$select public.reabrir_notificacao(pg_temp.id('wallet3'))$$, '
 -- Lançar de novo a reaberta leva a duplicata junto.
 insert into ids values ('desp_nu1_nova',
   public.lancar_da_notificacao(pg_temp.id('nu1'), 21.90, '2027-01-10', 'credito', null, pg_temp.id('nu_cartao')));
-select is((pg_temp.n('wallet2')).despesa_id, pg_temp.id('desp_nu1_nova'), 'as duplicatas apontam para a despesa lançada');
+select is((pg_temp.n('wallet2')).movimento_id, pg_temp.id('desp_nu1_nova'), 'as duplicatas apontam para a despesa lançada');
 
 -- Desfazer o lançamento pelo histórico.
 select lives_ok($$select public.desfazer_operacao(
   (select min(h.id) from public.historico h
     where h.feito_em = (select h2.feito_em from public.historico h2
-                         where h2.tabela = 'despesa' and h2.registro_id = pg_temp.id('desp_wallet3') and h2.operacao = 'INSERT')))$$,
+                         where h2.tabela = 'movimento' and h2.registro_id = pg_temp.id('desp_wallet3') and h2.operacao = 'INSERT')))$$,
   'o lançamento da caixa de entrada se desfaz pelo histórico');
-select is((select (x.status, x.despesa_id)::text from pg_temp.n('wallet3') x), ('nova', null)::text,
+select is((select (x.status, x.movimento_id)::text from pg_temp.n('wallet3') x), ('nova', null)::text,
           'a notificação volta para a dúvida');
-select is((select count(*) from public.despesa d where d.id = pg_temp.id('desp_wallet3')), 0::bigint,
+select is((select count(*) from public.movimento d where d.id = pg_temp.id('desp_wallet3')), 0::bigint,
           'e a despesa some');
 
 -- A IA decide com motivo, e o autor vem da autenticação.

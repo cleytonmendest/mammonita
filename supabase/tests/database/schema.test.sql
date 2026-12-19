@@ -3,7 +3,7 @@
 -- no fim.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(50);
+select plan(55);
 
 -- "Loga" como um usuário: os mesmos claims que o Supabase põe no JWT. Com
 -- cliente, simula o token que o Claude recebe do servidor OAuth. Por padrão a
@@ -52,22 +52,19 @@ select lives_ok($$insert into public.categoria (id, nome, tipo, orcamento_mensal
 select lives_ok($$insert into public.fatura (id, cartao_id, mes_referencia, data_fechamento, vencimento) values
   ('40000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000002', '2027-01-01', '2026-12-25', '2027-01-05')$$,
   'cria fatura do cartão (mês do vencimento)');
-select lives_ok($$insert into public.despesa (id, valor, data_compra, categoria_id, forma, cartao_id, status, fatura_id) values
-  ('50000000-0000-0000-0000-000000000001', 300, '2026-12-20', '30000000-0000-0000-0000-000000000001', 'credito', '20000000-0000-0000-0000-000000000002', 'na_fatura', '40000000-0000-0000-0000-000000000001')$$,
-  'despesa no crédito, na fatura');
-select lives_ok($$insert into public.despesa (valor, data_compra, forma, cartao_id, status, fatura_id, estorno_de) values
-  (-100, '2026-12-22', 'credito', '20000000-0000-0000-0000-000000000002', 'na_fatura', '40000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000001')$$,
-  'estorno no crédito: negativo e ligado à original');
-select lives_ok($$with d as (
-    insert into public.despesa (valor, data_compra, forma, conta_id, status)
-    values (45.9, '2026-12-18', 'debito', '20000000-0000-0000-0000-000000000001', 'paga') returning id)
-  insert into public.movimento (tipo, valor, data, conta_id, despesa_id)
-  select 'saida', 45.9, '2026-12-18', '20000000-0000-0000-0000-000000000001', id from d$$,
-  'despesa no débito nasce paga, com movimento');
-select lives_ok($$insert into public.despesa (valor, data_compra, forma, conta_id, status) values
-  (80, '2026-12-10', 'nenhuma', '20000000-0000-0000-0000-000000000001', 'paga')$$,
+select lives_ok($$insert into public.movimento (id, tipo, valor, data, categoria_id, forma, cartao_id, status, fatura_id) values
+  ('50000000-0000-0000-0000-000000000001', 'saida', 300, '2026-12-20', '30000000-0000-0000-0000-000000000001', 'credito', '20000000-0000-0000-0000-000000000002', 'na_fatura', '40000000-0000-0000-0000-000000000001')$$,
+  'compra no crédito, na fatura');
+select lives_ok($$insert into public.movimento (tipo, valor, data, forma, cartao_id, status, fatura_id, estorno_de) values
+  ('estorno', 100, '2026-12-22', 'credito', '20000000-0000-0000-0000-000000000002', 'na_fatura', '40000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000001')$$,
+  'estorno no crédito: positivo, com tipo próprio e ligado à original');
+select lives_ok($$insert into public.movimento (tipo, valor, data, forma, conta_id, status) values
+  ('saida', 45.9, '2026-12-18', 'debito', '20000000-0000-0000-0000-000000000001', 'realizada')$$,
+  'compra no débito é um movimento só, já realizado');
+select lives_ok($$insert into public.movimento (tipo, valor, data, forma, conta_id, status) values
+  ('saida', 80, '2026-12-10', 'nenhuma', '20000000-0000-0000-0000-000000000001', 'realizada')$$,
   'despesa livre na conta principal');
-select lives_ok($$insert into public.despesa (valor, data_compra, forma, status) values (500, '2026-12-15', 'boleto', 'a_pagar')$$,
+select lives_ok($$insert into public.movimento (tipo, valor, data, forma, status) values ('saida', 500, '2026-12-15', 'boleto', 'a_pagar')$$,
   'boleto a pagar ainda sem conta');
 select lives_ok($$insert into public.movimento (tipo, valor, data, conta_id, motivo) values
   ('ajuste', 2500, '2026-12-01', '20000000-0000-0000-0000-000000000001', 'saldo inicial')$$,
@@ -86,39 +83,54 @@ select lives_ok($$insert into public.notificacao (pacote_android, texto_original
 select throws_ok($$insert into public.fatura (cartao_id, mes_referencia, data_fechamento, vencimento) values
   ('20000000-0000-0000-0000-000000000001', '2027-02-01', '2027-01-25', '2027-02-05')$$,
   '23503', null, 'recusa fatura numa conta corrente');
-select throws_ok($$insert into public.despesa (valor, data_compra, forma, conta_id, status, fatura_id) values
-  (10, '2026-12-20', 'credito', '20000000-0000-0000-0000-000000000001', 'na_fatura', '40000000-0000-0000-0000-000000000001')$$,
+select throws_ok($$insert into public.movimento (tipo, valor, data, forma, conta_id, status, fatura_id) values
+  ('saida', 10, '2026-12-20', 'credito', '20000000-0000-0000-0000-000000000001', 'na_fatura', '40000000-0000-0000-0000-000000000001')$$,
   '23514', null, 'recusa crédito numa conta');
-select throws_ok($$insert into public.despesa (valor, data_compra, forma, cartao_id, status, fatura_id) values
-  (10, '2026-12-20', 'credito', '20000000-0000-0000-0000-000000000001', 'na_fatura', '40000000-0000-0000-0000-000000000001')$$,
+select throws_ok($$insert into public.movimento (tipo, valor, data, forma, cartao_id, status, fatura_id) values
+  ('saida', 10, '2026-12-20', 'credito', '20000000-0000-0000-0000-000000000001', 'na_fatura', '40000000-0000-0000-0000-000000000001')$$,
   '23503', null, 'recusa crédito com uma conta corrente no lugar do cartão');
-select throws_ok($$insert into public.despesa (valor, data_compra, forma, cartao_id, status) values
-  (10, '2026-12-20', 'debito', '20000000-0000-0000-0000-000000000002', 'paga')$$,
+select throws_ok($$insert into public.movimento (tipo, valor, data, forma, cartao_id, status) values
+  ('saida', 10, '2026-12-20', 'debito', '20000000-0000-0000-0000-000000000002', 'realizada')$$,
   '23514', null, 'recusa débito num cartão de crédito');
-select throws_ok($$insert into public.despesa (valor, data_compra, forma, cartao_id, status, fatura_id) values
-  (10, '2026-12-20', 'credito', '20000000-0000-0000-0000-000000000003', 'na_fatura', '40000000-0000-0000-0000-000000000001')$$,
+select throws_ok($$insert into public.movimento (tipo, valor, data, forma, cartao_id, status, fatura_id) values
+  ('saida', 10, '2026-12-20', 'credito', '20000000-0000-0000-0000-000000000003', 'na_fatura', '40000000-0000-0000-0000-000000000001')$$,
   '23503', null, 'recusa crédito na fatura de outro cartão');
-select throws_ok($$insert into public.despesa (valor, data_compra, forma, cartao_id, status) values
-  (10, '2026-12-20', 'credito', '20000000-0000-0000-0000-000000000002', 'na_fatura')$$,
+select throws_ok($$insert into public.movimento (tipo, valor, data, forma, cartao_id, status) values
+  ('saida', 10, '2026-12-20', 'credito', '20000000-0000-0000-0000-000000000002', 'na_fatura')$$,
   '23514', null, 'recusa crédito sem fatura');
-select throws_ok($$insert into public.despesa (valor, data_compra, forma, conta_id, status) values
-  (10, '2026-12-20', 'debito', '20000000-0000-0000-0000-000000000001', 'na_fatura')$$,
+select throws_ok($$insert into public.movimento (tipo, valor, data, forma, conta_id, status) values
+  ('saida', 10, '2026-12-20', 'debito', '20000000-0000-0000-0000-000000000001', 'na_fatura')$$,
   '23514', null, 'recusa débito com status na_fatura');
-select throws_ok($$insert into public.despesa (valor, data_compra, forma, status) values (10, '2026-12-20', 'pix', 'paga')$$,
-  '23514', null, 'recusa despesa paga sem conta');
-select throws_ok($$insert into public.despesa (valor, data_compra, forma, conta_id, status) values
-  (-10, '2026-12-20', 'pix', '20000000-0000-0000-0000-000000000001', 'paga')$$,
-  '23514', null, 'recusa valor negativo que não é estorno');
-select throws_ok($$insert into public.despesa (valor, data_compra, categoria_id, forma, conta_id, status) values
-  (10, '2026-12-20', '30000000-0000-0000-0000-000000000002', 'pix', '20000000-0000-0000-0000-000000000001', 'paga')$$,
-  '23503', null, 'recusa despesa com categoria de entrada');
+select throws_ok($$insert into public.movimento (tipo, valor, data, forma, status) values ('saida', 10, '2026-12-20', 'pix', 'realizada')$$,
+  '23514', null, 'recusa compra paga sem conta');
+select throws_ok($$insert into public.movimento (tipo, valor, data, forma, conta_id, status) values
+  ('saida', -10, '2026-12-20', 'pix', '20000000-0000-0000-0000-000000000001', 'realizada')$$,
+  '23514', null, 'recusa valor negativo fora do ajuste');
+select throws_ok($$insert into public.movimento (tipo, valor, data, categoria_id, forma, conta_id, status) values
+  ('saida', 10, '2026-12-20', '30000000-0000-0000-0000-000000000002', 'pix', '20000000-0000-0000-0000-000000000001', 'realizada')$$,
+  '23503', null, 'recusa compra com categoria de entrada');
 select throws_ok($$insert into public.movimento (tipo, valor, data, conta_id) values
   ('ajuste', -50, '2026-12-01', '20000000-0000-0000-0000-000000000001')$$,
   '23514', null, 'recusa ajuste sem motivo');
-select throws_ok($$insert into public.movimento (tipo, valor, data, conta_id, fatura_id) values
-  ('saida', 200, '2027-01-05', '20000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000001'),
-  ('saida', 100, '2027-01-05', '20000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000001')$$,
+select throws_ok($$insert into public.movimento (tipo, valor, data, conta_id, cartao_id, fatura_id) values
+  ('pagamento_fatura', 200, '2027-01-05', '20000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000002', '40000000-0000-0000-0000-000000000001'),
+  ('pagamento_fatura', 100, '2027-01-05', '20000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000002', '40000000-0000-0000-0000-000000000001')$$,
   '23505', null, 'recusa segundo pagamento da mesma fatura');
+select throws_ok($$insert into public.movimento (tipo, valor, data, conta_id) values
+  ('pagamento_fatura', 200, '2027-01-05', '20000000-0000-0000-0000-000000000001')$$,
+  '23514', null, 'recusa pagamento de fatura sem fatura');
+select throws_ok($$insert into public.movimento (tipo, valor, data, forma, conta_id, status) values
+  ('estorno', 10, '2026-12-22', 'pix', '20000000-0000-0000-0000-000000000001', 'realizada')$$,
+  '23514', null, 'recusa estorno sem a compra original');
+select throws_ok($$insert into public.movimento (tipo, valor, data, conta_id, status) values
+  ('saida', 10, '2026-12-20', '20000000-0000-0000-0000-000000000001', 'realizada')$$,
+  '23514', null, 'recusa compra sem forma de pagamento');
+select throws_ok($$insert into public.movimento (tipo, valor, data, forma, conta_id, status) values
+  ('saida', 500, '2026-12-15', 'boleto', '20000000-0000-0000-0000-000000000001', 'realizada')$$,
+  '23514', null, 'recusa boleto pago sem a data do pagamento');
+select throws_ok($$insert into public.movimento (tipo, valor, data, forma, cartao_id, status, fatura_id, parcelamento_id, numero_parcela, num_parcelas) values
+  ('saida', 10, '2026-12-20', 'credito', '20000000-0000-0000-0000-000000000002', 'na_fatura', '40000000-0000-0000-0000-000000000001', gen_random_uuid(), 3, 2)$$,
+  '23514', null, 'recusa parcela além do número de parcelas');
 select throws_ok($$update public.cartao set finais = '{12345}' where id = '20000000-0000-0000-0000-000000000002'$$,
   '23514', null, 'recusa final com mais de 4 dígitos');
 select throws_ok($$insert into public.conta (nome, tipo) values ('X', 'cartao')$$,
@@ -132,7 +144,7 @@ select throws_ok($$insert into public.historico (dono_id, tabela, registro_id, o
   '42501', null, 'ninguém escreve direto no histórico');
 select throws_ok($$insert into public.notificacao (pacote_android, texto_original, recebida_em, chave_idempotencia, classificacao, status, decidido_por, motivo, decidido_em) values
   ('com.nu.production', 'x', '2026-12-17 10:00-03', 'k2', 'transacao', 'aprovada', 'voce', 'teste', now())$$,
-  '23514', null, 'recusa notificação aprovada sem despesa nem movimento');
+  '23514', null, 'recusa notificação aprovada sem movimento');
 select throws_ok($$insert into public.notificacao (pacote_android, texto_original, recebida_em, chave_idempotencia, classificacao) values
   ('com.nu.production', 'Compra de R$ 30,00 aprovada', '2026-12-17 10:00-03', 'k1', 'duvida')$$,
   '23505', null, 'mesma notificação reenviada não cria linha nova');
@@ -144,13 +156,13 @@ select pg_temp.entrar('bbbbbbbb-0000-0000-0000-000000000002');
 select is((select count(*) from public.conta), 0::bigint, 'familiar não vê as contas do dono');
 select is((select count(*) from public.historico where dono_id <> auth.uid()), 0::bigint, 'familiar não vê o histórico do dono');
 select is((select count(*) from public.usuario), 1::bigint, 'familiar vê só o próprio perfil');
-select throws_ok($$insert into public.despesa (valor, data_compra, forma, conta_id, status) values
-  (10, '2026-12-20', 'pix', '20000000-0000-0000-0000-000000000001', 'paga')$$,
+select throws_ok($$insert into public.movimento (tipo, valor, data, forma, conta_id, status) values
+  ('saida', 10, '2026-12-20', 'pix', '20000000-0000-0000-0000-000000000001', 'realizada')$$,
   '23503', null, 'familiar não aponta para a conta do dono');
 select throws_ok($$insert into public.instituicao (dono_id, nome) values ('aaaaaaaa-0000-0000-0000-000000000001', 'Invasão')$$,
   '42501', null, 'familiar não grava em nome do dono');
-select lives_ok($$update public.despesa set valor = 1 where id = '50000000-0000-0000-0000-000000000001'$$,
-  'update do familiar na despesa do dono não acha a linha (conferido no fim)');
+select lives_ok($$update public.movimento set valor = 1 where id = '50000000-0000-0000-0000-000000000001'$$,
+  'update do familiar na compra do dono não acha a linha (conferido no fim)');
 
 
 -- Familiar pelo Claude, sem acesso_ia -------------------------------------------
@@ -166,14 +178,14 @@ select pg_temp.entrar('aaaaaaaa-0000-0000-0000-000000000001', 'cliente-claude');
 
 select is((select count(*) from public.conta) + (select count(*) from public.cartao), 4::bigint,
   'com acesso_ia, a IA vê as contas e os cartões do dono');
-select throws_ok($$update public.despesa set descricao = 'mercado' where id = '50000000-0000-0000-0000-000000000001'$$,
+select throws_ok($$update public.movimento set descricao = 'mercado' where id = '50000000-0000-0000-0000-000000000001'$$,
   'P0001', null, 'IA não escreve sem motivo');
 select set_config('app.motivo', 'categorizada pela auditoria', true);
-select lives_ok($$update public.despesa set descricao = 'mercado' where id = '50000000-0000-0000-0000-000000000001'$$,
+select lives_ok($$update public.movimento set descricao = 'mercado' where id = '50000000-0000-0000-0000-000000000001'$$,
   'IA escreve com motivo');
 select is(
   (select autor || ' | ' || motivo || ' | ' || cliente_oauth || ' | ' || (depois ->> 'descricao')
-     from public.historico where tabela = 'despesa' and autor = 'ia'),
+     from public.historico where tabela = 'movimento' and autor = 'ia'),
   'ia | categorizada pela auditoria | cliente-claude | mercado',
   'histórico registra autor ia, motivo, cliente e o novo valor');
 
@@ -188,8 +200,8 @@ select is((select count(*) from public.historico where tabela = 'usuario' and op
 select ok((select count(*) from public.historico where autor = 'voce') > 10, 'escritas do dono pelo app ficam como voce');
 select is((select count(*) from public.instituicao where nome in ('Invasão', 'Banco do familiar')),
   0::bigint, 'escritas recusadas não deixam rastro');
-select is((select valor from public.despesa where id = '50000000-0000-0000-0000-000000000001'),
-  300.00::numeric, 'despesa do dono continua com o valor original');
+select is((select valor from public.movimento where id = '50000000-0000-0000-0000-000000000001'),
+  300.00::numeric, 'compra do dono continua com o valor original');
 
 select * from finish();
 rollback;

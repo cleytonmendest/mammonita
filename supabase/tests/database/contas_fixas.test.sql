@@ -31,12 +31,14 @@ insert into auth.users (id, email, raw_user_meta_data) values
 create temp table ids (nome text primary key, id uuid);
 grant all on ids to authenticated;
 create function pg_temp.id(n text) returns uuid language sql as $$ select id from ids where nome = n $$;
--- A despesa ou o movimento da conta fixa no mês.
-create function pg_temp.despesa(fixa text, mes text) returns public.despesa language sql as $$
-  select d from public.despesa d where d.conta_fixa_id = pg_temp.id(fixa) and d.mes_conta_fixa = mes::date
+-- O movimento de saída ou de entrada da conta fixa no mês.
+create function pg_temp.despesa(fixa text, mes text) returns public.movimento language sql as $$
+  select d from public.movimento d
+   where d.conta_fixa_id = pg_temp.id(fixa) and d.mes_conta_fixa = mes::date and d.tipo = 'saida'
 $$;
 create function pg_temp.entrada(fixa text, mes text) returns public.movimento language sql as $$
-  select m from public.movimento m where m.conta_fixa_id = pg_temp.id(fixa) and m.mes_conta_fixa = mes::date
+  select m from public.movimento m
+   where m.conta_fixa_id = pg_temp.id(fixa) and m.mes_conta_fixa = mes::date and m.tipo = 'entrada'
 $$;
 create function pg_temp.gerada_ate(fixa text) returns date language sql as $$
   select c.gerada_ate from public.conta_fixa c where c.id = pg_temp.id(fixa)
@@ -46,14 +48,11 @@ create function pg_temp.fixa(n text) returns public.conta_fixa language sql as $
 $$;
 -- Os lançamentos de conta fixa dos usuários de teste (só como postgres).
 create function pg_temp.total() returns bigint language sql as $$
-  select (select count(*) from public.despesa d where d.conta_fixa_id is not null
-            and d.dono_id in (select id from auth.users where email like '%@teste'))
-       + (select count(*) from public.movimento m where m.conta_fixa_id is not null
-            and m.dono_id in (select id from auth.users where email like '%@teste'))
+  select count(*) from public.movimento m where m.conta_fixa_id is not null
+     and m.dono_id in (select id from auth.users where email like '%@teste')
 $$;
 create function pg_temp.lancamentos(fixa text) returns bigint language sql as $$
-  select (select count(*) from public.despesa d where d.conta_fixa_id = pg_temp.id(fixa))
-       + (select count(*) from public.movimento m where m.conta_fixa_id = pg_temp.id(fixa))
+  select count(*) from public.movimento m where m.conta_fixa_id = pg_temp.id(fixa)
 $$;
 
 select pg_temp.entrar('aaaaaaaa-0000-0000-0000-000000000001');
@@ -73,11 +72,11 @@ insert into ids select 'salario', id from public.categoria where nome = 'Salári
 -- e as previstas vão até dezembro.
 insert into ids values
   ('aluguel', public.salvar_conta_fixa(null, ' Aluguel ', 'saida', 2000, 15, pg_temp.id('casa'), 'boleto'));
-select is((select (d.valor, d.data_compra, d.descricao, d.forma, d.conta_id, d.status)::text from pg_temp.despesa('aluguel', '2027-01-01') d),
+select is((select (d.valor, d.data, d.descricao, d.forma, d.conta_id, d.status)::text from pg_temp.despesa('aluguel', '2027-01-01') d),
           (2000.00, '2027-01-15'::date, 'Aluguel', 'boleto', null::uuid, 'prevista')::text,
           'a saída cadastrada antes do vencimento já tem a prevista do mês, com o valor estimado e a data do vencimento');
 select is(pg_temp.lancamentos('aluguel'), 12::bigint, 'nascem as previstas deste mês e dos 11 seguintes');
-select is((select (d.valor, d.data_compra, d.status)::text from pg_temp.despesa('aluguel', '2027-12-01') d),
+select is((select (d.valor, d.data, d.status)::text from pg_temp.despesa('aluguel', '2027-12-01') d),
           (2000.00, '2027-12-15'::date, 'prevista')::text, 'a de dezembro, com o mesmo valor e o mesmo dia');
 select is(pg_temp.gerada_ate('aluguel'), '2027-12-01'::date, 'a conta fixa guarda o último mês gerado');
 
@@ -100,10 +99,10 @@ select is((select forma::text from public.conta_fixa where id = pg_temp.id('empr
 -- Dia 31 no crédito: a data é o último dia do mês, e a prevista não tem fatura.
 insert into ids values
   ('streaming', public.salvar_conta_fixa(null, 'Streaming', 'saida', 55.90, 31, pg_temp.id('casa'), 'credito', null, pg_temp.id('latam')));
-select is((select (d.data_compra, d.forma, d.cartao_id, d.fatura_id)::text from pg_temp.despesa('streaming', '2027-01-01') d),
+select is((select (d.data, d.forma, d.cartao_id, d.fatura_id)::text from pg_temp.despesa('streaming', '2027-01-01') d),
           ('2027-01-31'::date, 'credito', pg_temp.id('latam'), null::uuid)::text,
           'a prevista no crédito ainda não tem fatura');
-select is((pg_temp.despesa('streaming', '2027-04-01')).data_compra, '2027-04-30'::date,
+select is((pg_temp.despesa('streaming', '2027-04-01')).data, '2027-04-30'::date,
           'o dia 31 vira o último dia dos meses de 30 dias');
 
 -- Com o último mês, as previstas param nele.
@@ -144,15 +143,16 @@ select throws_ok($$select public.salvar_conta_fixa(null, 'X', 'saida', 10, 1, pg
 
 
 -- Confirmar ---------------------------------------------------------------------------
--- Salvar a prevista é confirmar: ela vira a despesa real, pela regra da forma.
+-- Salvar a prevista é confirmar: ela vira a compra real, pela regra da forma.
 select is(public.salvar_despesa((pg_temp.despesa('aluguel', '2027-01-01')).id, 2100, '2027-01-12', 'pix',
                                 pg_temp.id('nubank'), null, pg_temp.id('casa'), 'Aluguel'),
           (pg_temp.despesa('aluguel', '2027-01-01')).id, 'a própria prevista vira o lançamento real');
-select is((select (d.valor, d.data_compra, d.forma, d.conta_id, d.status, d.conta_fixa_id, d.mes_conta_fixa)::text from pg_temp.despesa('aluguel', '2027-01-01') d),
-          (2100.00, '2027-01-12'::date, 'pix', pg_temp.id('nubank'), 'paga', pg_temp.id('aluguel'), '2027-01-01'::date)::text,
+select is((select (d.valor, d.data, d.forma, d.conta_id, d.status, d.conta_fixa_id, d.mes_conta_fixa)::text from pg_temp.despesa('aluguel', '2027-01-01') d),
+          (2100.00, '2027-01-12'::date, 'pix', pg_temp.id('nubank'), 'realizada', pg_temp.id('aluguel'), '2027-01-01'::date)::text,
           'confirmada no Pix, fica paga e continua ligada à conta fixa e ao mês');
-select is((select (m.tipo, m.valor, m.data, m.conta_id)::text from public.movimento m where m.despesa_id = (pg_temp.despesa('aluguel', '2027-01-01')).id),
-          ('saida', 2100.00, '2027-01-12'::date, pg_temp.id('nubank'))::text,
+-- A própria linha tira o dinheiro da conta: realizada, com a conta, no dia em que o dinheiro se move.
+select is((select (m.tipo, m.status, m.valor, coalesce(m.data_pagamento, m.data), m.conta_id)::text from pg_temp.despesa('aluguel', '2027-01-01') m),
+          ('saida', 'realizada', 2100.00, '2027-01-12'::date, pg_temp.id('nubank'))::text,
           'e o dinheiro sai da conta no dia informado');
 
 select lives_ok(format($$select public.salvar_despesa(%L, 55.90, '2027-01-08', 'credito', null, %L, %L, 'Streaming')$$,
@@ -177,8 +177,8 @@ select throws_ok(format($$select public.salvar_movimento(%L, 'transferencia', 51
 -- Só este mês: muda a prevista daquele mês e nada mais.
 select lives_ok($$select public.editar_prevista(pg_temp.id('aluguel'), '2027-03-01', 'so_este', 'Aluguel', 2500, 20, pg_temp.id('casa'), 'boleto')$$,
                 'muda só a prevista de março');
-select is((select array_agg((d.valor, d.data_compra)::text order by d.mes_conta_fixa) from public.despesa d
-            where d.conta_fixa_id = pg_temp.id('aluguel') and d.mes_conta_fixa in ('2027-03-01', '2027-04-01')),
+select is((select array_agg((d.valor, d.data)::text order by d.mes_conta_fixa) from public.movimento d
+            where d.tipo = 'saida' and d.conta_fixa_id = pg_temp.id('aluguel') and d.mes_conta_fixa in ('2027-03-01', '2027-04-01')),
           array[(2500.00, '2027-03-20'::date)::text, (2000.00, '2027-04-15'::date)::text],
           'março muda, abril fica com o valor e o dia da conta fixa');
 select is(((pg_temp.fixa('aluguel')).valor_estimado, (pg_temp.fixa('aluguel')).dia_vencimento)::text, (2000.00, 15)::text,
@@ -201,11 +201,11 @@ select lives_ok($$select public.editar_prevista(pg_temp.id('aluguel'), '2027-05-
                 'muda maio e os próximos');
 select is(((pg_temp.fixa('aluguel')).nome, (pg_temp.fixa('aluguel')).valor_estimado, (pg_temp.fixa('aluguel')).dia_vencimento)::text,
           ('Aluguel novo', 2300.00, 10)::text, 'a conta fixa muda');
-select is((select count(*) from public.despesa d where d.conta_fixa_id = pg_temp.id('aluguel') and d.mes_conta_fixa >= '2027-05-01'
-             and d.valor = 2300 and extract(day from d.data_compra) = 10 and d.descricao = 'Aluguel novo'),
+select is((select count(*) from public.movimento d where d.tipo = 'saida' and d.conta_fixa_id = pg_temp.id('aluguel') and d.mes_conta_fixa >= '2027-05-01'
+             and d.valor = 2300 and extract(day from d.data) = 10 and d.descricao = 'Aluguel novo'),
           8::bigint, 'as previstas de maio a dezembro acompanham');
-select is((select array_agg((d.valor, d.data_compra)::text order by d.mes_conta_fixa) from public.despesa d
-            where d.conta_fixa_id = pg_temp.id('aluguel') and d.mes_conta_fixa in ('2027-02-01', '2027-03-01')),
+select is((select array_agg((d.valor, d.data)::text order by d.mes_conta_fixa) from public.movimento d
+            where d.tipo = 'saida' and d.conta_fixa_id = pg_temp.id('aluguel') and d.mes_conta_fixa in ('2027-02-01', '2027-03-01')),
           array[(2000.00, '2027-02-15'::date)::text, (2500.00, '2027-03-20'::date)::text],
           'os meses de antes ficam como estavam');
 
@@ -213,8 +213,8 @@ select is((select array_agg((d.valor, d.data_compra)::text order by d.mes_conta_
 -- fica com o seu dia, inclusive março, mudado só nele.
 select lives_ok($$select public.editar_prevista(pg_temp.id('aluguel'), '2027-06-01', 'todos', 'Aluguel novo', 2400, 10, pg_temp.id('casa'), 'boleto')$$,
                 'muda o valor de todos os meses');
-select is((select array_agg((d.valor, extract(day from d.data_compra))::text order by d.mes_conta_fixa) from public.despesa d
-            where d.conta_fixa_id = pg_temp.id('aluguel') and d.mes_conta_fixa in ('2027-02-01', '2027-03-01', '2027-06-01')),
+select is((select array_agg((d.valor, extract(day from d.data))::text order by d.mes_conta_fixa) from public.movimento d
+            where d.tipo = 'saida' and d.conta_fixa_id = pg_temp.id('aluguel') and d.mes_conta_fixa in ('2027-02-01', '2027-03-01', '2027-06-01')),
           array[(2400.00, 15)::text, (2400.00, 20)::text, (2400.00, 10)::text],
           'o valor vale para todas as pendentes, e o dia de cada mês fica');
 select is(((pg_temp.fixa('aluguel')).nome, (pg_temp.fixa('aluguel')).valor_estimado, (pg_temp.fixa('aluguel')).dia_vencimento)::text,
@@ -222,17 +222,17 @@ select is(((pg_temp.fixa('aluguel')).nome, (pg_temp.fixa('aluguel')).valor_estim
 -- Agora o nome e o dia, a partir da prevista de julho: o valor que não mudou fica.
 select lives_ok($$select public.editar_prevista(pg_temp.id('aluguel'), '2027-07-01', 'todos', 'Aluguel', 2400, 15, pg_temp.id('casa'), 'boleto')$$,
                 'muda o nome e o dia de todos os meses');
-select is((select count(*) from public.despesa d where d.conta_fixa_id = pg_temp.id('aluguel') and d.status = 'prevista'
-             and d.valor = 2400 and extract(day from d.data_compra) = 15 and d.descricao = 'Aluguel'),
+select is((select count(*) from public.movimento d where d.tipo = 'saida' and d.conta_fixa_id = pg_temp.id('aluguel') and d.status = 'prevista'
+             and d.valor = 2400 and extract(day from d.data) = 15 and d.descricao = 'Aluguel'),
           11::bigint, 'as 11 pendentes acompanham, março inclusive');
 -- O dia 31 que caiu no dia 30 de abril não conta como mudado.
 select lives_ok($$select public.editar_prevista(pg_temp.id('streaming'), '2027-04-01', 'todos', 'Streaming', 59.90, 31, pg_temp.id('casa'), 'credito', null, pg_temp.id('latam'))$$,
                 'muda o valor do streaming pela prevista de abril');
-select is((select array_agg((d.valor, d.data_compra)::text order by d.mes_conta_fixa) from public.despesa d
-            where d.conta_fixa_id = pg_temp.id('streaming') and d.mes_conta_fixa in ('2027-04-01', '2027-05-01')),
+select is((select array_agg((d.valor, d.data)::text order by d.mes_conta_fixa) from public.movimento d
+            where d.tipo = 'saida' and d.conta_fixa_id = pg_temp.id('streaming') and d.mes_conta_fixa in ('2027-04-01', '2027-05-01')),
           array[(59.90, '2027-04-30'::date)::text, (59.90, '2027-05-31'::date)::text],
           'o dia segue 31, e abril segue no dia 30');
-select is((select (d.valor, d.status)::text from pg_temp.despesa('aluguel', '2027-01-01') d), (2100.00, 'paga')::text,
+select is((select (d.valor, d.status)::text from pg_temp.despesa('aluguel', '2027-01-01') d), (2100.00, 'realizada')::text,
           'a confirmada fica de fora');
 
 -- Na entrada, só este mês muda o valor, o dia e a conta que recebe.
@@ -313,20 +313,18 @@ select is((select array_agg((c.nome, c.gerada_ate)::text order by c.nome) from p
                 ('Colônia de férias', '2027-03-01'::date)::text, ('Escola', '2028-01-01'::date)::text,
                 ('Música', '2027-12-01'::date)::text, ('Salário', '2028-01-01'::date)::text, ('Streaming', '2028-01-01'::date)::text],
           'no mês novo, a rotina gera o mês que entra na janela; a que terminou e a desativada ficam de fora');
-select is((select (d.valor, d.data_compra, d.status)::text from pg_temp.despesa('escola', '2028-01-01') d),
+select is((select (d.valor, d.data, d.status)::text from pg_temp.despesa('escola', '2028-01-01') d),
           (900.00, '2028-01-05'::date, 'prevista')::text, 'a escola ganha janeiro de 2028');
-select is((select d.data_compra from pg_temp.despesa('streaming', '2027-02-01') d), '2027-02-28'::date,
+select is((select d.data from pg_temp.despesa('streaming', '2027-02-01') d), '2027-02-28'::date,
           'o dia 31 vira o último dia de fevereiro');
 select is((select (m.valor, m.status)::text from pg_temp.entrada('emprego', '2027-02-01') m),
           (5000.00, 'prevista')::text, 'a entrada de fevereiro fica com o valor estimado');
 select is((select h.autor::text from public.historico h
-            where h.tabela = 'despesa' and h.registro_id = (pg_temp.despesa('escola', '2028-01-01')).id),
+            where h.tabela = 'movimento' and h.registro_id = (pg_temp.despesa('escola', '2028-01-01')).id),
           'regra', 'o histórico registra a rotina como regra');
 
 select public.gerar_previstas_do_dia();
-select is((select count(*) from public.despesa d where d.mes_conta_fixa = '2028-01-01'
-             and d.dono_id in (select id from auth.users where email like '%@teste'))
-          + (select count(*) from public.movimento m where m.mes_conta_fixa = '2028-01-01'
+select is((select count(*) from public.movimento m where m.mes_conta_fixa = '2028-01-01'
              and m.dono_id in (select id from auth.users where email like '%@teste')),
           6::bigint, 'rodar de novo no mesmo mês não duplica');
 select is((select schedule from cron.job where jobname = 'gerar-previstas-das-contas-fixas'), '0 6 * * *',
@@ -339,8 +337,8 @@ select pg_temp.entrar('aaaaaaaa-0000-0000-0000-000000000001');
 set local role authenticated;
 select lives_ok($$select public.salvar_conta_fixa(pg_temp.id('aluguel'), 'Aluguel', 'saida', 2200, 16, pg_temp.id('casa'), 'boleto')$$,
                 'edita a conta fixa');
-select is((select array_agg((d.valor, d.data_compra)::text order by d.mes_conta_fixa) from public.despesa d
-            where d.conta_fixa_id = pg_temp.id('aluguel') and d.mes_conta_fixa in ('2027-01-01', '2027-02-01', '2028-01-01')),
+select is((select array_agg((d.valor, d.data)::text order by d.mes_conta_fixa) from public.movimento d
+            where d.tipo = 'saida' and d.conta_fixa_id = pg_temp.id('aluguel') and d.mes_conta_fixa in ('2027-01-01', '2027-02-01', '2028-01-01')),
           array[(2100.00, '2027-01-12'::date)::text, (2200.00, '2027-02-16'::date)::text, (2200.00, '2028-01-16'::date)::text],
           'as previstas pendentes acompanham a edição, e o confirmado não muda');
 select throws_ok($$select public.salvar_conta_fixa(pg_temp.id('aluguel'), 'Aluguel', 'entrada', 2200, 16, pg_temp.id('salario'))$$,
@@ -357,15 +355,15 @@ select lives_ok($$select public.editar_prevista(pg_temp.id('aluguel'), '2027-03-
                 'muda só a prevista de março');
 select lives_ok($$select public.salvar_conta_fixa(pg_temp.id('aluguel'), 'Aluguel', 'saida', 2200, 16, pg_temp.id('casa'), 'boleto', null, null, true, '2027-08-01')$$,
                 'marca agosto como o último mês');
-select is(((select count(*) from public.despesa d where d.conta_fixa_id = pg_temp.id('aluguel') and d.mes_conta_fixa > '2027-08-01'),
+select is(((select count(*) from public.movimento d where d.tipo = 'saida' and d.conta_fixa_id = pg_temp.id('aluguel') and d.mes_conta_fixa > '2027-08-01'),
            pg_temp.gerada_ate('aluguel'))::text, (0, '2027-08-01'::date)::text,
           'as previstas depois de agosto somem');
 select lives_ok($$select public.salvar_conta_fixa(pg_temp.id('aluguel'), 'Aluguel', 'saida', 2200, 16, pg_temp.id('casa'), 'boleto')$$,
                 'tira o último mês');
-select is(((select count(*) from public.despesa d where d.conta_fixa_id = pg_temp.id('aluguel') and d.status = 'prevista'),
+select is(((select count(*) from public.movimento d where d.tipo = 'saida' and d.conta_fixa_id = pg_temp.id('aluguel') and d.status = 'prevista'),
            pg_temp.gerada_ate('aluguel'))::text, (12, '2028-01-01'::date)::text,
           'os meses até janeiro de 2028 voltam');
-select is((select (d.valor, d.data_compra)::text from pg_temp.despesa('aluguel', '2027-03-01') d), (2250.00, '2027-03-18'::date)::text,
+select is((select (d.valor, d.data)::text from pg_temp.despesa('aluguel', '2027-03-01') d), (2250.00, '2027-03-18'::date)::text,
           'e março fica como foi mudado só nele');
 
 -- Desativar e reativar.
@@ -381,7 +379,7 @@ select pg_temp.entrar('aaaaaaaa-0000-0000-0000-000000000001');
 set local role authenticated;
 select lives_ok($$select public.salvar_conta_fixa(pg_temp.id('academia'), 'Academia', 'saida', 120, 20, pg_temp.id('casa'), 'debito')$$,
                 'reativa a conta fixa');
-select is((select (d.data_compra, d.status)::text from pg_temp.despesa('academia', '2027-02-01') d),
+select is((select (d.data, d.status)::text from pg_temp.despesa('academia', '2027-02-01') d),
           ('2027-02-20'::date, 'prevista')::text, 'reativada antes do vencimento, a prevista do mês volta');
 select is((pg_temp.lancamentos('academia'), pg_temp.gerada_ate('academia'))::text, (12, '2028-01-01'::date)::text,
           'com os 11 meses seguintes');
@@ -437,13 +435,13 @@ select ok(not has_function_privilege('authenticated', 'public.gerar_previstas_do
 -- Meses sem rodar ---------------------------------------------------------------------
 -- A rotina recupera a partir do mês atual, mesmo com o vencimento já passado.
 select set_config('request.jwt.claims', '', true);
-delete from public.despesa where conta_fixa_id = pg_temp.id('escola') and mes_conta_fixa > '2027-02-01';
+delete from public.movimento where conta_fixa_id = pg_temp.id('escola') and mes_conta_fixa > '2027-02-01';
 update public.conta_fixa set gerada_ate = '2027-02-01' where id = pg_temp.id('escola');
 create or replace function public.hoje() returns date language sql stable set search_path = ''
 as $$ select '2027-04-12'::date $$;
 select public.gerar_previstas_do_dia();
-select is((select array_agg(d.mes_conta_fixa order by d.mes_conta_fixa) from public.despesa d
-            where d.conta_fixa_id = pg_temp.id('escola') and d.mes_conta_fixa <= '2027-05-01'),
+select is((select array_agg(d.mes_conta_fixa order by d.mes_conta_fixa) from public.movimento d
+            where d.tipo = 'saida' and d.conta_fixa_id = pg_temp.id('escola') and d.mes_conta_fixa <= '2027-05-01'),
           array['2027-02-01'::date, '2027-04-01'::date, '2027-05-01'::date],
           'depois de meses sem rodar, gera do mês atual em diante, e o vencido de abril também');
 select is(pg_temp.gerada_ate('escola'), '2028-03-01'::date, 'até 11 meses à frente');

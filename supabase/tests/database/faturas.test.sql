@@ -36,11 +36,12 @@ create function pg_temp.id(n text) returns uuid language sql as $$ select id fro
 create function pg_temp.fatura(mes text) returns uuid language sql as $$
   select f.id from public.fatura f where f.cartao_id = pg_temp.id('latam') and f.mes_referencia = mes::date
 $$;
+-- O pagamento também aponta para a fatura, mas pelo tipo se separa das compras.
 create function pg_temp.pagamento(mes text) returns numeric language sql as $$
-  select m.valor from public.movimento m where m.fatura_id = pg_temp.fatura(mes)
+  select m.valor from public.movimento m where m.fatura_id = pg_temp.fatura(mes) and m.tipo = 'pagamento_fatura'
 $$;
 create function pg_temp.mes_da(despesa text) returns date language sql as $$
-  select f.mes_referencia from public.despesa d join public.fatura f on f.id = d.fatura_id where d.id = pg_temp.id(despesa)
+  select f.mes_referencia from public.movimento d join public.fatura f on f.id = d.fatura_id where d.id = pg_temp.id(despesa)
 $$;
 
 select pg_temp.entrar('aaaaaaaa-0000-0000-0000-000000000001');
@@ -67,7 +68,7 @@ select is((select status::text from public.fatura where id = pg_temp.fatura('202
 select throws_ok(format($$select public.fechar_fatura(%L)$$, pg_temp.fatura('2027-01-01')),
                  '22023', 'Esta fatura já está fechada', 'fatura fechada não fecha de novo');
 insert into ids values ('c4', public.salvar_despesa(null, 30, '2026-12-24', 'credito', null, pg_temp.id('latam')));
-select is((select (status, pg_temp.mes_da('c4'))::text from public.despesa where id = pg_temp.id('c4')),
+select is((select (status, pg_temp.mes_da('c4'))::text from public.movimento where id = pg_temp.id('c4')),
           ('na_fatura', '2027-01-01'::date)::text,
           'compra com data antes do fechamento continua caindo na fatura fechada');
 
@@ -85,13 +86,13 @@ select throws_ok(format($$select public.pagar_fatura(%L, null, '2027-01-05')$$, 
                  '22023', 'Escolha a conta que pagou', 'o pagamento pede a conta');
 
 insert into ids values ('pagamento', public.pagar_fatura(pg_temp.fatura('2027-01-01'), pg_temp.id('itau'), '2027-01-05'));
-select is((select (tipo, valor, data, conta_id, fatura_id)::text from public.movimento where id = pg_temp.id('pagamento')),
-          ('saida', 160.00, '2027-01-05'::date, pg_temp.id('itau'), pg_temp.fatura('2027-01-01'))::text,
-          'o pagamento é uma saída com o total, compras menos estornos, da conta escolhida');
+select is((select (tipo, valor, data, conta_id, cartao_id, fatura_id)::text from public.movimento where id = pg_temp.id('pagamento')),
+          ('pagamento_fatura', 160.00, '2027-01-05'::date, pg_temp.id('itau'), pg_temp.id('latam'), pg_temp.fatura('2027-01-01'))::text,
+          'o pagamento é um pagamento de fatura com o total, compras menos estornos, da conta escolhida');
 select is((select (f.status, array_agg(distinct d.status))::text from public.fatura f
-             join public.despesa d on d.fatura_id = f.id
+             join public.movimento d on d.fatura_id = f.id and d.tipo in ('saida', 'estorno')
             where f.id = pg_temp.fatura('2027-01-01') group by f.status),
-          ('paga', array['paga']::public.status_despesa[])::text, 'a fatura e todas as despesas dela ficam pagas');
+          ('paga', array['realizada']::public.status_movimento[])::text, 'a fatura e todas as despesas dela ficam pagas');
 select throws_ok(format($$select public.pagar_fatura(%L, %L, '2027-01-05')$$, pg_temp.fatura('2027-01-01'), pg_temp.id('itau')),
                  '22023', 'Esta fatura já foi paga', 'fatura paga não se paga de novo');
 select throws_ok(format($$select public.fechar_fatura(%L)$$, pg_temp.fatura('2027-01-01')),
@@ -100,12 +101,12 @@ select throws_ok(format($$select public.fechar_fatura(%L)$$, pg_temp.fatura('202
 
 -- Fatura paga continua editável (regra 8) ----------------------------------------
 insert into ids values ('c5', public.salvar_despesa(null, 25, '2026-12-15', 'credito', null, pg_temp.id('latam')));
-select is((select (status, pg_temp.pagamento('2027-01-01'))::text from public.despesa where id = pg_temp.id('c5')),
-          ('paga', 185.00)::text, 'compra nova numa fatura paga nasce paga e entra no pagamento');
+select is((select (status, pg_temp.pagamento('2027-01-01'))::text from public.movimento where id = pg_temp.id('c5')),
+          ('realizada', 185.00)::text, 'compra nova numa fatura paga nasce paga e entra no pagamento');
 select public.salvar_despesa(pg_temp.id('c2'), 70, '2026-12-20', 'credito', null, pg_temp.id('latam'));
 select is(pg_temp.pagamento('2027-01-01'), 205.00, 'editar o valor acompanha o pagamento');
 select public.salvar_despesa(pg_temp.id('c2'), 70, '2026-12-26', 'credito', null, pg_temp.id('latam'));
-select is((select (status, pg_temp.mes_da('c2'), pg_temp.pagamento('2027-01-01'))::text from public.despesa
+select is((select (status, pg_temp.mes_da('c2'), pg_temp.pagamento('2027-01-01'))::text from public.movimento
             where id = pg_temp.id('c2')),
           ('na_fatura', '2027-02-01'::date, 135.00)::text,
           'a compra que muda de data sai da fatura paga, que diminui o pagamento');
@@ -115,15 +116,15 @@ select is(pg_temp.pagamento('2027-01-01'), 110.00, 'excluir uma compra da fatura
 
 -- Mover (regra 6) ----------------------------------------------------------------
 select public.mover_despesa(pg_temp.id('c3'), 'anterior');
-select is((select (status, pg_temp.mes_da('c3'), pg_temp.pagamento('2027-01-01'))::text from public.despesa
+select is((select (status, pg_temp.mes_da('c3'), pg_temp.pagamento('2027-01-01'))::text from public.movimento
             where id = pg_temp.id('c3')),
-          ('paga', '2027-01-01'::date, 150.00)::text, 'a compra movida para a fatura paga fica paga e entra no pagamento');
+          ('realizada', '2027-01-01'::date, 150.00)::text, 'a compra movida para a fatura paga fica paga e entra no pagamento');
 select is((select count(*) from public.historico
-            where tabela = 'despesa' and registro_id = pg_temp.id('c3') and operacao = 'UPDATE'
+            where tabela = 'movimento' and registro_id = pg_temp.id('c3') and operacao = 'UPDATE'
               and antes ->> 'fatura_id' is distinct from depois ->> 'fatura_id'),
           1::bigint, 'o histórico registra a troca de fatura');
 select public.mover_despesa(pg_temp.id('c3'), 'proxima');
-select is((select (status, pg_temp.mes_da('c3'), pg_temp.pagamento('2027-01-01'))::text from public.despesa
+select is((select (status, pg_temp.mes_da('c3'), pg_temp.pagamento('2027-01-01'))::text from public.movimento
             where id = pg_temp.id('c3')),
           ('na_fatura', '2027-02-01'::date, 110.00)::text, 'de volta à próxima, ela sai do pagamento');
 select public.mover_despesa(pg_temp.id('c3'), 'proxima');
@@ -149,10 +150,10 @@ select throws_ok(format($$select public.mover_despesa(%L, 'proxima')$$, pg_temp.
 -- Desfazer o pagamento -----------------------------------------------------------
 select public.desfazer_pagamento(pg_temp.fatura('2027-01-01'));
 select is((select (f.status, array_agg(distinct d.status), count(m.id))::text from public.fatura f
-             join public.despesa d on d.fatura_id = f.id
-             left join public.movimento m on m.fatura_id = f.id
+             join public.movimento d on d.fatura_id = f.id and d.tipo in ('saida', 'estorno')
+             left join public.movimento m on m.fatura_id = f.id and m.tipo = 'pagamento_fatura'
             where f.id = pg_temp.fatura('2027-01-01') group by f.status),
-          ('fechada', array['na_fatura']::public.status_despesa[], 0)::text,
+          ('fechada', array['na_fatura']::public.status_movimento[], 0)::text,
           'desfazer apaga o movimento, as despesas voltam para a fatura e ela volta a fechada');
 select throws_ok(format($$select public.desfazer_pagamento(%L)$$, pg_temp.fatura('2027-01-01')),
                  '22023', 'Esta fatura não está paga', 'só se desfaz o pagamento de fatura paga');
@@ -177,7 +178,7 @@ select public.corrigir_datas_fatura(pg_temp.fatura('2027-02-01'), '2027-01-27', 
 select is((select (mes_referencia, data_fechamento, vencimento)::text from public.fatura where id = pg_temp.fatura('2027-02-01')),
           ('2027-02-01'::date, '2027-01-27'::date, '2027-02-08'::date)::text,
           'as datas reais mudam, e o mês da fatura fica');
-select is((select count(*) from public.despesa where fatura_id = pg_temp.fatura('2027-02-01')), 3::bigint,
+select is((select count(*) from public.movimento where fatura_id = pg_temp.fatura('2027-02-01') and tipo in ('saida', 'estorno')), 3::bigint,
           'as compras que já estavam nela ficam');
 insert into ids values ('c6', public.salvar_despesa(null, 15, '2027-01-26', 'credito', null, pg_temp.id('latam')));
 select is(pg_temp.mes_da('c6'), '2027-02-01'::date, 'a compra lançada depois segue a data nova de fechamento');

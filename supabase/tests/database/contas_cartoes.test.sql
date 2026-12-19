@@ -261,7 +261,7 @@ select results_eq(
 select is((select sum(total) from public.faturas_a_pagar() where cartao_id = pg_temp.id('nu_cartao')),
   (select em_aberto from public.limites_dos_cartoes() where cartao_id = pg_temp.id('nu_cartao')),
   'o que está em aberto é o mesmo total das faturas a pagar');
-select is((select count(distinct fatura_id) from public.despesa where cartao_id = pg_temp.id('nu_cartao')), 2::bigint,
+select is((select count(distinct fatura_id) from public.movimento where tipo = 'saida' and cartao_id = pg_temp.id('nu_cartao')), 2::bigint,
   'as duas compras caíram em faturas diferentes');
 
 select * from finish();

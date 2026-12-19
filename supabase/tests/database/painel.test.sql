@@ -128,7 +128,8 @@ select results_eq(
   'dezembro: o débito pela data da compra; o crédito de 20/12 não conta aqui');
 
 -- Confirmar a prevista leva o valor do previsto para o gasto.
-select public.salvar_despesa((select id from public.despesa where conta_fixa_id = pg_temp.id('aluguel') and mes_conta_fixa = '2027-01-01'),
+select public.salvar_despesa((select id from public.movimento
+                               where tipo = 'saida' and conta_fixa_id = pg_temp.id('aluguel') and mes_conta_fixa = '2027-01-01'),
                              1950, '2027-01-10', 'boleto', null, null, pg_temp.id('casa'), 'Aluguel');
 select results_eq(
   $$select gasto, previsto from public.orcamento_do_mes('2027-01-01') where nome = 'Casa'$$,

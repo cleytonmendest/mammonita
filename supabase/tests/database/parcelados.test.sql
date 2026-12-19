@@ -35,20 +35,33 @@ create function pg_temp.id(n text) returns uuid language sql as $$ select id fro
 create function pg_temp.fatura(mes text) returns uuid language sql as $$
   select f.id from public.fatura f where f.cartao_id = pg_temp.id('latam') and f.mes_referencia = mes::date
 $$;
+-- O pagamento também aponta para a fatura, mas pelo tipo se separa das parcelas.
 create function pg_temp.pagamento(mes text) returns numeric language sql as $$
-  select m.valor from public.movimento m where m.fatura_id = pg_temp.fatura(mes)
+  select m.valor from public.movimento m where m.fatura_id = pg_temp.fatura(mes) and m.tipo = 'pagamento_fatura'
 $$;
 create function pg_temp.parcela(compra text, k int) returns uuid language sql as $$
-  select d.id from public.despesa d where d.parcelamento_id = pg_temp.id(compra) and d.numero_parcela = k
+  select d.id from public.movimento d where d.parcelamento_id = pg_temp.id(compra) and d.numero_parcela = k
 $$;
 -- Valores e meses das faturas das parcelas, na ordem das parcelas.
 create function pg_temp.valores(compra text) returns numeric[] language sql as $$
-  select array_agg(d.valor order by d.numero_parcela) from public.despesa d where d.parcelamento_id = pg_temp.id(compra)
+  select array_agg(d.valor order by d.numero_parcela) from public.movimento d where d.parcelamento_id = pg_temp.id(compra)
 $$;
 create function pg_temp.meses(compra text) returns text[] language sql as $$
   select array_agg(to_char(f.mes_referencia, 'YYYY-MM') order by d.numero_parcela)
-    from public.despesa d join public.fatura f on f.id = d.fatura_id
+    from public.movimento d join public.fatura f on f.id = d.fatura_id
    where d.parcelamento_id = pg_temp.id(compra)
+$$;
+-- A compra parcelada, lida das parcelas: o total é a soma delas; o número de
+-- parcelas está em cada uma (nulo se elas discordam); a data e o
+-- estabelecimento são os da parcela 1.
+create function pg_temp.compra(compra text)
+returns table (valor_total numeric, num_parcelas smallint, data_compra date, estabelecimento text)
+language sql as $$
+  select sum(d.valor),
+         case when min(d.num_parcelas) = max(d.num_parcelas) then min(d.num_parcelas) end,
+         min(d.data) filter (where d.numero_parcela = 1),
+         min(d.estabelecimento) filter (where d.numero_parcela = 1)
+    from public.movimento d where d.parcelamento_id = pg_temp.id(compra)
 $$;
 
 select pg_temp.entrar('aaaaaaaa-0000-0000-0000-000000000001');
@@ -65,14 +78,14 @@ insert into ids select 'casa', id from public.categoria where nome = 'Casa';
 -- Latam fecha dia 25 e vence dia 5: compra em 10/12/2026 cai na fatura de janeiro.
 insert into ids values
   ('a', public.salvar_parcelamento(null, 600, 6, '2026-12-10', pg_temp.id('latam'), null, null, 'Loja A'));
-select is((select (valor_total, num_parcelas, data_compra, estabelecimento)::text from public.parcelamento where id = pg_temp.id('a')),
+select is((select (valor_total, num_parcelas, data_compra, estabelecimento)::text from pg_temp.compra('a')),
           (600.00, 6, '2026-12-10'::date, 'Loja A')::text,
-          'o total, o número de parcelas e a data ficam guardados na compra');
+          'o total é a soma das parcelas, e o número de parcelas e a data ficam guardados nelas');
 select is(pg_temp.valores('a'), array[100, 100, 100, 100, 100, 100]::numeric[], 'todas as parcelas nascem na compra');
 select is(pg_temp.meses('a'), array['2027-01', '2027-02', '2027-03', '2027-04', '2027-05', '2027-06'],
           'a 1ª cai na fatura pela data da compra, e cada seguinte na fatura do mês seguinte');
-select is((select array_agg(distinct (d.data_compra, d.forma, d.cartao_id, d.status, d.estabelecimento)::text)
-             from public.despesa d where d.parcelamento_id = pg_temp.id('a')),
+select is((select array_agg(distinct (d.data, d.forma, d.cartao_id, d.status, d.estabelecimento)::text)
+             from public.movimento d where d.parcelamento_id = pg_temp.id('a')),
           array[('2026-12-10'::date, 'credito', pg_temp.id('latam'), 'na_fatura', 'Loja A')::text],
           'toda parcela guarda a data da compra, no crédito do cartão, na fatura');
 select is((select (data_fechamento, vencimento, status)::text from public.fatura where id = pg_temp.fatura('2027-06-01')),
@@ -107,17 +120,17 @@ select public.pagar_fatura(pg_temp.fatura('2027-01-01'), pg_temp.id('itau'), '20
 select is(pg_temp.pagamento('2027-01-01'), 133.34::numeric, 'a fatura de janeiro foi paga com as 1ªs parcelas');
 insert into ids values
   ('c', public.salvar_parcelamento(null, 60, 2, '2026-12-15', pg_temp.id('latam')));
-select is((select array_agg(d.status::text order by d.numero_parcela) from public.despesa d where d.parcelamento_id = pg_temp.id('c')),
-          array['paga', 'na_fatura'], 'a parcela que cai na fatura paga nasce paga');
+select is((select array_agg(d.status::text order by d.numero_parcela) from public.movimento d where d.parcelamento_id = pg_temp.id('c')),
+          array['realizada', 'na_fatura'], 'a parcela que cai na fatura paga nasce paga');
 select is(pg_temp.pagamento('2027-01-01'), 163.34::numeric, 'e o pagamento acompanha');
 
 
 -- Editar uma parcela sozinha -------------------------------------------------------
 select public.salvar_parcela(pg_temp.parcela('a', 2), 110, pg_temp.id('casa'), 'Com juros', 'Loja A');
-select is((select (valor, categoria_id, descricao)::text from public.despesa where id = pg_temp.parcela('a', 2)),
+select is((select (valor, categoria_id, descricao)::text from public.movimento where id = pg_temp.parcela('a', 2)),
           (110.00, pg_temp.id('casa'), 'Com juros')::text, 'a parcela muda sozinha');
 select is(pg_temp.valores('a'), array[100, 110, 100, 100, 100, 100]::numeric[], 'as outras ficam como estavam');
-select is((select valor_total from public.parcelamento where id = pg_temp.id('a')), 610.00::numeric,
+select is((select valor_total from pg_temp.compra('a')), 610.00::numeric,
           'o total da compra vira a soma das parcelas');
 select public.salvar_parcela(pg_temp.parcela('a', 1), 105, null, null, 'Loja A');
 select is(pg_temp.pagamento('2027-01-01'), 168.34::numeric, 'a parcela da fatura paga leva o pagamento junto');
@@ -132,20 +145,20 @@ select throws_ok(format($$select public.salvar_parcela(%L, 10)$$, pg_temp.id('de
 select public.salvar_parcelamento(pg_temp.id('a'), 615, 6, '2026-12-10', pg_temp.id('latam'), pg_temp.id('casa'), 'Geladeira', 'Loja A');
 select is(pg_temp.valores('a'), array[105, 110, 100, 100, 100, 100]::numeric[],
           'sem mudar total, data, cartão nem parcelas, os ajustes das parcelas ficam');
-select is((select array_agg(distinct (d.categoria_id, d.descricao)::text) from public.despesa d where d.parcelamento_id = pg_temp.id('a')),
+select is((select array_agg(distinct (d.categoria_id, d.descricao)::text) from public.movimento d where d.parcelamento_id = pg_temp.id('a')),
           array[(pg_temp.id('casa'), 'Geladeira')::text], 'a categoria e a descrição mudadas na compra valem para todas');
 
 select public.salvar_parcelamento(pg_temp.id('a'), 600, 4, '2026-12-10', pg_temp.id('latam'), pg_temp.id('casa'), 'Geladeira', 'Loja A');
 select is(pg_temp.valores('a'), array[150, 150, 150, 150]::numeric[],
           'mudar o número de parcelas refaz todas em partes iguais');
-select is((select (valor_total, num_parcelas)::text from public.parcelamento where id = pg_temp.id('a')),
+select is((select (valor_total, num_parcelas)::text from pg_temp.compra('a')),
           (600.00, 4)::text, 'e a compra guarda o novo total');
 select is(pg_temp.pagamento('2027-01-01'), 213.34::numeric, 'a fatura paga acompanha a parcela refeita');
 
 select public.salvar_parcelamento(pg_temp.id('a'), 600, 4, '2026-12-26', pg_temp.id('latam'), pg_temp.id('casa'), 'Geladeira', 'Loja A');
 select is(pg_temp.meses('a'), array['2027-02', '2027-03', '2027-04', '2027-05'], 'mudar a data leva as parcelas para as faturas da data nova');
 select is(pg_temp.pagamento('2027-01-01'), 63.34::numeric, 'e a fatura paga de onde a 1ª saiu acompanha');
-select is((select status::text from public.despesa where id = pg_temp.parcela('a', 1)), 'na_fatura',
+select is((select status::text from public.movimento where id = pg_temp.parcela('a', 1)), 'na_fatura',
           'a parcela que saiu da fatura paga volta a estar só na fatura');
 
 
@@ -157,12 +170,12 @@ select public.mover_despesa(pg_temp.parcela('b', 2), 'anterior');
 select public.mover_despesa(pg_temp.parcela('b', 3), 'anterior');
 select is(pg_temp.meses('b'), array['2027-01', '2027-02', '2027-02'], 'antecipar a última deixa duas na mesma fatura');
 select public.mover_despesa(pg_temp.parcela('c', 2), 'anterior');
-select is((select (d.status, f.mes_referencia)::text from public.despesa d join public.fatura f on f.id = d.fatura_id
+select is((select (d.status, f.mes_referencia)::text from public.movimento d join public.fatura f on f.id = d.fatura_id
             where d.id = pg_temp.parcela('c', 2)),
-          ('paga', '2027-01-01'::date)::text, 'a parcela que entra na fatura paga fica paga');
+          ('realizada', '2027-01-01'::date)::text, 'a parcela que entra na fatura paga fica paga');
 select is(pg_temp.pagamento('2027-01-01'), 93.34::numeric, 'e o pagamento acompanha');
 select ok(exists (select 1 from public.historico h
-                   where h.tabela = 'despesa' and h.registro_id = pg_temp.parcela('c', 2) and h.operacao = 'UPDATE'
+                   where h.tabela = 'movimento' and h.registro_id = pg_temp.parcela('c', 2) and h.operacao = 'UPDATE'
                      and h.antes ->> 'fatura_id' <> h.depois ->> 'fatura_id'),
           'o histórico registra a troca de fatura');
 
@@ -178,9 +191,11 @@ select throws_ok(format($$select public.salvar_estorno(null, %L, 10, '2027-01-02
 
 -- Excluir ---------------------------------------------------------------------------
 select public.excluir_parcelamento(pg_temp.id('c'));
-select is((select count(*) from public.despesa where parcelamento_id = pg_temp.id('c')), 0::bigint,
+select is((select count(*) from public.movimento where parcelamento_id = pg_temp.id('c')), 0::bigint,
           'excluir apaga todas as parcelas');
-select is((select count(*) from public.parcelamento where id = pg_temp.id('c')), 0::bigint, 'e a compra');
+-- Sem tabela da compra, ela existe enquanto houver parcela: some com elas.
+select throws_ok(format($$select public.excluir_parcelamento(%L)$$, pg_temp.id('c')),
+                 'P0002', 'Compra parcelada não encontrada', 'e a compra');
 select is(pg_temp.pagamento('2027-01-01'), 33.34::numeric, 'e a fatura paga acompanha');
 
 select throws_ok(format($$select public.salvar_parcelamento(%L, 100, 3, '2026-12-26', %L)$$, pg_temp.id('b'), pg_temp.id('latam')),
