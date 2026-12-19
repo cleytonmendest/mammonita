@@ -1,0 +1,40 @@
+import { McpServer } from "@modelcontextprotocol/server";
+import type { Contexto } from "./base";
+import { registrar, type Ferramenta } from "./ferramenta";
+import { cadastros } from "./ferramentas/cadastros";
+import { caixa } from "./ferramentas/caixa";
+import { contasFixas } from "./ferramentas/contas-fixas";
+import { faturas } from "./ferramentas/faturas";
+import { lancamentos } from "./ferramentas/lancamentos";
+import { leitura } from "./ferramentas/leitura";
+import { metasEHistorico } from "./ferramentas/metas-e-historico";
+
+// O servidor MCP do Mammonita: as mesmas ações do app, para a IA lançar,
+// editar, auditar e analisar pelo chat. Um servidor por pedido, com o token de
+// quem chamou (rota app/api/mcp).
+
+export const FERRAMENTAS = [
+  ...leitura,
+  ...lancamentos,
+  ...faturas,
+  ...contasFixas,
+  ...cadastros,
+  ...caixa,
+  ...metasEHistorico,
+] as unknown as Ferramenta[];
+
+const INSTRUCOES = `Mammonita é o controle de gastos pessoal do dono, em reais, no fuso de São Paulo.
+
+- Comece por ver_cadastros: ele traz os ids de contas, cartões, categorias, contas fixas e metas, e a data de hoje.
+- Valores em reais com ponto decimal (12.5 é R$ 12,50). Datas AAAA-MM-DD; meses AAAA-MM.
+- Toda escrita pede um motivo curto: o pedido do dono ("Você pediu: ...") ou o que a auditoria achou. Ele vai para o Histórico, onde a escrita se desfaz (desfazer_operacao).
+- No crédito, a compra entra na fatura do cartão e conta no orçamento do mês do vencimento. Parcelada: salvar_despesa com parcelas.
+- Conta fixa gera uma despesa prevista por mês. Confirmar que foi paga é salvar_despesa (ou salvar_movimento, na entrada) com o id da prevista.
+- A caixa de entrada guarda as notificações do celular: em dúvida (decidir), lançadas pela regra (conferir) e descartadas pela regra (reabrir se a regra errou).
+- Antes de excluir, desfazer ou mexer em muitos lançamentos de uma vez, mostre ao dono o que vai mudar e espere o sim. Quando a ferramenta recusar, a mensagem diz o que corrigir.`;
+
+export function criarServidor(ctx: Contexto): McpServer {
+  const servidor = new McpServer({ name: "mammonita", title: "Mammonita", version: "1.0.0" }, { instructions: INSTRUCOES });
+  for (const f of FERRAMENTAS) registrar(servidor, ctx, f);
+  return servidor;
+}

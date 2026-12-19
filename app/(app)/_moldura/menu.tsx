@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   ArrowLeftRight,
+  Bot,
   CalendarClock,
   CreditCard,
   History,
@@ -57,6 +58,7 @@ const GRUPOS: { rotulo?: string; telas: Tela[] }[] = [
       { href: "/cartoes", rotulo: "Cartões", icone: WalletCards },
       { href: "/categorias", rotulo: "Categorias", icone: Shapes },
       { href: "/celular", rotulo: "Celular", icone: Smartphone },
+      { href: "/ia", rotulo: "IA", icone: Bot },
     ],
   },
   {

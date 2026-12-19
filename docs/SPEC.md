@@ -4,20 +4,19 @@ Documento de decisões. Tudo aqui foi discutido e aprovado pelo dono do projeto.
 
 ## Objetivo
 
-Centralizar os gastos e entradas de todas as contas e cartões num app (web e celular), alimentado principalmente pelas notificações financeiras do celular Android, com um servidor MCP para que o Claude (assinatura do dono) audite os lançamentos e ajude em análises e planejamento financeiro.
+Centralizar os gastos e entradas de todas as contas e cartões num app (web e celular), alimentado principalmente pelas notificações financeiras do celular Android, com um servidor MCP para que a IA de cada usuário (o Claude do dono ou outra ferramenta com MCP) lance, audite e ajude em análises e planejamento financeiro.
 
 Não é produto. Não será vendido nem lançado.
 
 ## Fora de escopo
 
 - Pagamento parcial de fatura. A fatura é sempre paga inteira.
-- IA para outros usuários. O MCP e as análises com IA são só do dono.
-- Uso de API paga de IA. A IA usada é a assinatura do Claude do dono, via MCP.
+- Uso de API paga de IA. Cada usuário usa a assinatura da própria ferramenta de IA, via MCP.
 
 ## Usuários
 
 - Inicialmente, só o dono.
-- No futuro, talvez familiares, cada um vendo apenas os próprios dados e sem acesso à IA.
+- No futuro, talvez familiares, cada um vendo apenas os próprios dados. Cada um pode conectar a própria IA, que também só alcança os dados dele (decidido em 2026-12-19).
 - Por isso, todo registro tem dono desde o primeiro dia, com permissões por usuário no banco.
 
 ## Glossário
@@ -156,7 +155,7 @@ Não é produto. Não será vendido nem lançado.
    - As operações de antes da tabela única de movimentos, quando despesa, parcelamento e movimento eram tabelas separadas, continuam no histórico, mas não se desfazem por ele.
    - Não se desfaz pelo histórico o que a rotina automática gravou (a prevista se apaga em Contas fixas) nem o pareamento ou a revogação do celular.
    - Exceção: o sinal de vida do celular não entra no histórico quando só muda a hora do último contato.
-35. O autor vem da autenticação, nunca de um parâmetro. Escrita da IA sem motivo é recusada.
+35. O autor vem da autenticação, nunca de um parâmetro. Escrita da IA sem motivo é recusada. O MCP pede o motivo em toda ferramenta que escreve e o manda ao banco junto com a escrita; o Histórico guarda também o cliente OAuth.
 
 ### Contas e cartões
 
@@ -187,8 +186,8 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
    - O cruzamento usa os finais do cartão (regra 32) e o app de origem de cada notificação. Ex.: Itaú e Google Wallet notificam R$ 30 no mesmo cartão no mesmo momento. Quando o banco não manda o final, como o iFood, vale a instituição do app de origem.
    - O Google Wallet sozinho não diz se foi débito ou crédito: sem a notificação do banco, vai para dúvida e não entra nas somas. Quando a notificação do banco da mesma compra aparece, antes ou depois, o Wallet vira duplicata dela.
    - Reenvio da mesma notificação (falta de internet) não é duplicata: não cria linha nova, por causa da chave de idempotência gerada no celular. Notificação atualizada com o mesmo texto também não cria linha nova; com texto diferente, vira linha nova, porque o banco pode reusar a mesma notificação para outra compra.
-7. **Auditoria pela IA.** O Claude, via MCP, audita tudo que está "não auditada" e "dúvida": aprova, descarta, corrige ou marca como duplicata/transferência. Toda decisão registra quem decidiu (`regra`, `ia` ou `voce`) e o motivo, e é reversível.
-8. **Quando a auditoria acontece.** Não é em tempo real, porque não há API. Acontece sob demanda, quando o usuário pede numa conversa, ou numa tarefa agendada no Claude (ex.: toda noite).
+7. **Auditoria pela IA.** A IA, via MCP, audita tudo que está "não auditada" e "dúvida": aprova, descarta, corrige ou marca como duplicata/transferência. Toda decisão registra quem decidiu (`regra`, `ia` ou `voce`) e o motivo, e é reversível.
+8. **Quando a auditoria acontece.** Não é em tempo real, porque não há API. Acontece sob demanda, quando o usuário pede numa conversa, ou numa tarefa agendada na ferramenta de IA (ex.: toda noite).
 9. **Bancos do usuário hoje** (dados iniciais, cadastráveis):
    - Itaú, com o cartão Latam Pass
    - Nubank, conta padrão e cartão Nubank
@@ -208,13 +207,24 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
 
 ## MCP
 
-- Só do dono. Os dados são financeiros, então o acesso precisa de autenticação forte.
-- Autenticação pelo servidor OAuth 2.1 do Supabase, com um único cliente cadastrado para o Claude (registro dinâmico desligado). A tela de consentimento fica no app e só autoriza quem tem `acesso_ia`, com MFA verificado. O mesmo RLS do app vale para a IA.
-- O conector fica autorizado até ser revogado no app, para a auditoria agendada funcionar sem o dono presente.
+- Cada usuário conecta a própria IA, só aos próprios dados: o token leva o usuário que autorizou, e o RLS e as ligações entre registros conferem o dono. Os dados são financeiros, então o acesso precisa de autenticação forte.
+- Autenticação pelo servidor OAuth 2.1 do Supabase. Qualquer ferramenta de IA com MCP serve, mas cada uma é cadastrada à mão como cliente, com o endereço de retorno dela, com o sim do dono; o registro dinâmico fica desligado, para ninguém de fora criar um cliente com nome falso. A tela de consentimento fica no app (`/oauth/consent`), mostra o nome da ferramenta e o domínio para onde vai o acesso, pede o login completo (senha e código) e só autoriza com `acesso_ia` ligado. O mesmo RLS do app vale para a IA.
+  - O token OAuth do Supabase não carrega o MFA, e a API dele aprova sozinha quem já consentiu. Por isso o app registra cada autorização feita na tela de consentimento, e o banco só aceita o token da sessão OAuth que nasce dessa autorização nos 5 minutos seguintes. Um token conseguido só com a senha, direto pela API do Supabase, não lê nem grava nada.
+- O conector fica autorizado até ser desconectado no app, para a auditoria agendada funcionar sem o usuário presente.
+- Tela IA, no menu: liga e desliga o `acesso_ia`, lista as conexões e desconecta. Desligar ou desconectar corta o acesso na hora; desconectar também apaga o consentimento, e a próxima conexão pede autorização de novo.
+- A IA pode fazer tudo o que o app faz, menos login, celular e o próprio acesso. As ferramentas, em `lib/mcp/ferramentas/`:
+  - leitura: cadastros com saldos e limites, resumo do mês, busca de movimentos, gastos por categoria mês a mês, faturas, caixa de entrada e histórico;
+  - lançamentos: compra à vista ou parcelada (e a confirmação da prevista), parcela, entrada, transferência, ajuste, estorno e exclusão;
+  - faturas: fechar, pagar, desfazer o pagamento, corrigir as datas e mudar a compra de fatura;
+  - contas fixas: cadastro, exclusão, editar e apagar a prevista do mês com o alcance;
+  - cadastros: categorias, contas (saldo inicial, cheque especial, principal, arquivar), cartões (finais, limite, arquivar), instituições e apps de notificação;
+  - caixa de entrada: lançar, descartar, marcar duplicata, conferir e reabrir;
+  - metas e desfazer pelo histórico.
+- Na edição, a ferramenta muda só os campos que a IA mandou; o resto fica como está.
 - Capacidades desejadas:
   - consultas ("quanto gastei com X")
   - auditoria da caixa de entrada
-  - avisar gasto fora do normal
+  - avisar gasto fora do normal: é análise da IA sobre os gastos por categoria, sem critério fixo nem tabela no app
   - planejamento com metas (reserva, quitar dívida, juntar para uma compra)
   - sugerir onde cortar
   - projeção do mês e dos próximos meses, considerando contas fixas e parcelas futuras
@@ -237,7 +247,7 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
   - Sem internet, uma faixa mostra a hora da cópia, e lançar, editar, pagar e desfazer ficam desligados. Com a internet de volta, a faixa oferece "Atualizar".
   - A cópia abre sem pedir senha, como o app aberto enquanto o login vale. Ela é apagada ao tocar em "Sair" e quando o app, com internet, cai na tela de login. Telas de login nunca são salvas.
 - Cadastro só por convite. Login por e-mail e senha, seguido do código do app autenticador (MFA), obrigatório para todos.
-- Sem MFA verificado, o banco não entrega nem grava dado nenhum, nem para o app nem para o token OAuth do Claude.
+- Sem MFA verificado, o banco não entrega nem grava dado nenhum para o app. O token OAuth da IA só vale com `acesso_ia` ligado e na conexão que o próprio usuário autorizou no app, com MFA verificado.
 
 ## Stack
 
@@ -268,10 +278,10 @@ Todas as tabelas têm dono (usuário) e permissões por usuário. O schema compl
 | meta | nome, valor_alvo, prazo, descricao |
 | dispositivo | nome, token_hash, ultimo_contato_em, revogado_em |
 | historico | tabela, registro, operacao, antes, depois, autor (regra, ia, voce), motivo, cliente_oauth, desfaz |
+| conexao_ia | cliente (OAuth), autorizacao (o pedido aprovado no app), autorizada_em, sessao (a sessão OAuth liberada), liberada_em, desconectada_em |
 
 ## Em aberto (não decidir sem perguntar)
 
 - **Notificações reais para calibrar o filtro 1.** O usuário vai fornecer textos reais, principalmente os que geraram lançamento falso em outros apps. As regras do parser devem ser testadas contra esses textos.
 - **Open Finance (Meu Pluggy, gratuito, até 5 conexões).** Foi citado como possível fonte de confirmação dos lançamentos. Não foi decidido se entra nem quando.
-- **Critério de "gasto fora do normal".** Ainda não definido.
 - **Intervalo do sinal de vida da captura.** Quanto tempo sem notícia do celular vira alerta.

@@ -1,0 +1,207 @@
+import { createMcpHandler } from "@modelcontextprotocol/server";
+import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
+import { describe, expect, it } from "vitest";
+import { fraseDoBanco, mesclar, motivoNoCabecalho, type Contexto } from "./base";
+import { diaDaPrevista } from "./ferramentas/contas-fixas";
+import { acertarDestino } from "./ferramentas/lancamentos";
+import { criarServidor, FERRAMENTAS } from "./servidor";
+import { lerBearer, origemDoPedido, pedirLogin } from "./token";
+import { destinoDoAcesso } from "@/app/oauth/consent/frase";
+
+const erro = (code: string, message = "Mensagem do banco") => ({ code, message }) as PostgrestError;
+
+describe("motivo no cabeçalho", () => {
+  it("vai em base64 e volta com os acentos", () => {
+    const motivo = "  Você pediu: lançar o almoço de ontem  ";
+    const cabecalho = motivoNoCabecalho(motivo);
+    expect(cabecalho).toMatch(/^[A-Za-z0-9+/]+=*$/);
+    expect(Buffer.from(cabecalho, "base64").toString("utf8")).toBe("Você pediu: lançar o almoço de ontem");
+  });
+});
+
+describe("mesclar", () => {
+  it("o que veio substitui, o que não veio fica, null apaga", () => {
+    const atual = { valor: 10, categoria_id: "a", descricao: "x" as string | null };
+    expect(mesclar(atual, { valor: 12, descricao: null })).toEqual({ valor: 12, categoria_id: "a", descricao: null });
+    expect(mesclar(atual, { categoria_id: undefined })).toEqual(atual);
+  });
+});
+
+describe("acertarDestino", () => {
+  const base = {
+    valor: 10.005,
+    data_compra: "2026-12-19",
+    conta_id: "conta",
+    cartao_id: "cartao",
+    categoria_id: null,
+    descricao: null,
+    estabelecimento: null,
+    pago_em: "2026-12-20",
+  };
+
+  it("no crédito vai o cartão, sem conta", () => {
+    expect(acertarDestino({ ...base, forma: "credito" })).toMatchObject({ conta_id: null, cartao_id: "cartao", pago_em: null });
+  });
+
+  it("fora do crédito vai a conta, sem cartão; só o boleto leva a data do pagamento", () => {
+    expect(acertarDestino({ ...base, forma: "pix" })).toMatchObject({ conta_id: "conta", cartao_id: null, pago_em: null });
+    expect(acertarDestino({ ...base, forma: "boleto" })).toMatchObject({ pago_em: "2026-12-20" });
+  });
+
+  it("sem forma, nenhum dos dois; o valor em centavos", () => {
+    expect(acertarDestino({ ...base, forma: "nenhuma" })).toMatchObject({ conta_id: null, cartao_id: null, valor: 10.01 });
+  });
+});
+
+describe("diaDaPrevista", () => {
+  it("o dia 31 que virou 30 em abril conta como 31, como no banco", () => {
+    expect(diaDaPrevista("2027-04-30", 31)).toBe(31);
+    expect(diaDaPrevista("2027-05-31", 31)).toBe(31);
+    expect(diaDaPrevista("2027-02-28", 30)).toBe(30);
+  });
+
+  it("a prevista movida para outro dia fica com o dia dela", () => {
+    expect(diaDaPrevista("2027-04-15", 31)).toBe(15);
+    expect(diaDaPrevista("2027-02-27", 30)).toBe(27);
+  });
+});
+
+describe("token", () => {
+  it("lê só o Bearer", () => {
+    expect(lerBearer("Bearer abc.def-ghi_jkl")).toBe("abc.def-ghi_jkl");
+    expect(lerBearer("bearer abc")).toBe("abc");
+    expect(lerBearer("Basic abc")).toBeNull();
+    expect(lerBearer("Bearer abc def")).toBeNull();
+    expect(lerBearer(null)).toBeNull();
+  });
+
+  it("401 com o endereço dos metadados, para o Claude achar o login", async () => {
+    const semToken = pedirLogin("https://app.exemplo");
+    expect(semToken.status).toBe(401);
+    expect(semToken.headers.get("www-authenticate")).toBe(
+      'Bearer resource_metadata="https://app.exemplo/.well-known/oauth-protected-resource/api/mcp"',
+    );
+    const recusado = pedirLogin("https://app.exemplo", "Conexao nao liberada");
+    expect(recusado.headers.get("www-authenticate")).toContain('error="invalid_token"');
+    expect(await recusado.json()).toEqual({ error: "invalid_token", error_description: "Conexao nao liberada" });
+  });
+
+  it("a origem vem dos cabeçalhos da Vercel", () => {
+    const pedido = new Request("http://localhost:3000/api/mcp", {
+      headers: { "x-forwarded-host": "app.exemplo", "x-forwarded-proto": "https" },
+    });
+    expect(origemDoPedido(pedido)).toBe("https://app.exemplo");
+    expect(origemDoPedido(new Request("http://127.0.0.1:3000/api/mcp", { headers: { host: "127.0.0.1:3000" } }))).toBe(
+      "http://127.0.0.1:3000",
+    );
+  });
+});
+
+describe("fraseDoBanco", () => {
+  it("passa a frase das funções do banco e traduz as recusas de tabela", () => {
+    expect(fraseDoBanco(erro("22023", "Escolha a categoria"))).toBe("Escolha a categoria.");
+    expect(fraseDoBanco(erro("P0002", "Fatura não encontrada."))).toBe("Fatura não encontrada.");
+    expect(fraseDoBanco(erro("42501"))).toMatch(/acesso da IA/);
+    expect(fraseDoBanco(erro("23505"))).toMatch(/Já existe/);
+  });
+});
+
+describe("ferramentas", () => {
+  it("são as 35 aprovadas, cada uma com um nome", () => {
+    expect(FERRAMENTAS).toHaveLength(35);
+    expect(new Set(FERRAMENTAS.map((f) => f.nome)).size).toBe(35);
+  });
+
+  it("toda escrita pede motivo, e a leitura não", () => {
+    for (const f of FERRAMENTAS) {
+      expect("motivo" in f.entrada.shape, f.nome).toBe(f.escreve);
+    }
+    const desfazer = FERRAMENTAS.find((f) => f.nome === "desfazer_operacao")!;
+    expect(desfazer.entrada.safeParse({ historico_id: 1 }).success).toBe(false);
+    expect(desfazer.entrada.safeParse({ historico_id: 1, motivo: "Você pediu: desfazer" }).success).toBe(true);
+  });
+});
+
+// Um Contexto de mentira: grava o motivo de cada escrita e as funções chamadas.
+function contextoFalso(resposta: { data: unknown; error: PostgrestError | null }) {
+  const chamadas: { motivo: string | null; funcao: string; args: unknown }[] = [];
+  const cliente = (motivo: string | null) =>
+    ({
+      rpc: async (funcao: string, args: unknown) => {
+        chamadas.push({ motivo, funcao, args });
+        return resposta;
+      },
+    }) as unknown as SupabaseClient;
+  const ctx: Contexto = { ler: cliente(null), escrever: (motivo) => cliente(motivo), hoje: "2026-12-19" };
+  return { ctx, chamadas };
+}
+
+async function chamar(ctx: Contexto, corpo: object) {
+  const handler = createMcpHandler(() => criarServidor(ctx), { legacy: "stateless" });
+  const resposta = await handler.fetch(
+    new Request("http://local/api/mcp", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        "mcp-protocol-version": "2025-06-18",
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, ...corpo }),
+    }),
+  );
+  // O protocolo de 2025 responde em SSE: a resposta vem na linha "data:".
+  const texto = await resposta.text();
+  const dados = texto.split("\n").find((linha) => linha.startsWith("data: "));
+  return JSON.parse(dados ? dados.slice("data: ".length) : texto) as { result?: Record<string, unknown>; error?: unknown };
+}
+
+describe("servidor MCP", () => {
+  it("lista as ferramentas com o esquema e a marca de leitura", async () => {
+    const { ctx } = contextoFalso({ data: null, error: null });
+    const { result } = await chamar(ctx, { method: "tools/list", params: {} });
+    const ferramentas = result?.tools as { name: string; inputSchema: { required?: string[] }; annotations: { readOnlyHint: boolean } }[];
+    expect(ferramentas).toHaveLength(35);
+    const desfazer = ferramentas.find((f) => f.name === "desfazer_operacao")!;
+    expect(desfazer.inputSchema.required).toEqual(expect.arrayContaining(["historico_id", "motivo"]));
+    expect(desfazer.annotations.readOnlyHint).toBe(false);
+    expect(ferramentas.find((f) => f.name === "ver_cadastros")!.annotations.readOnlyHint).toBe(true);
+  });
+
+  it("a escrita vai com o motivo, que o banco grava no Histórico", async () => {
+    const { ctx, chamadas } = contextoFalso({ data: null, error: null });
+    const { result } = await chamar(ctx, {
+      method: "tools/call",
+      params: { name: "desfazer_operacao", arguments: { historico_id: 42, motivo: "Você pediu: desfazer o lançamento" } },
+    });
+    expect(result?.isError).toBeFalsy();
+    expect(chamadas).toEqual([
+      {
+        motivo: "Você pediu: desfazer o lançamento",
+        funcao: "desfazer_operacao",
+        args: { historico_id: 42, motivo: "Você pediu: desfazer o lançamento" },
+      },
+    ]);
+  });
+
+  it("a recusa do banco volta como erro da ferramenta, em português", async () => {
+    const { ctx } = contextoFalso({ data: null, error: erro("22023", "Algo feito depois depende desta operação") });
+    const { result } = await chamar(ctx, {
+      method: "tools/call",
+      params: { name: "desfazer_operacao", arguments: { historico_id: 42, motivo: "Você pediu: desfazer" } },
+    });
+    expect(result?.isError).toBe(true);
+    expect(result?.content).toEqual([{ type: "text", text: "Algo feito depois depende desta operação." }]);
+  });
+});
+
+describe("destino do acesso na tela de autorização", () => {
+  it("mostra o domínio do endereço de retorno", () => {
+    expect(destinoDoAcesso("https://claude.ai/api/mcp/auth_callback")).toBe("claude.ai");
+    expect(destinoDoAcesso("http://127.0.0.1:6274/oauth/callback")).toBe("127.0.0.1:6274");
+  });
+
+  it("endereço estranho aparece inteiro, para não esconder nada", () => {
+    expect(destinoDoAcesso("cursor://anysphere.cursor-mcp/oauth/callback")).toBe("cursor://anysphere.cursor-mcp/oauth/callback");
+    expect(destinoDoAcesso("nao é endereço")).toBe("nao é endereço");
+  });
+});
