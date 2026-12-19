@@ -1,7 +1,7 @@
 -- Testes do cadastro de contas e cartões (fase 3a; cartão em tabela própria). Rodam com `pnpm test:db`.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(29);
+select plan(27);
 
 create function pg_temp.entrar(sub text, aal text default 'aal2') returns void
 language plpgsql as $$
@@ -100,31 +100,19 @@ select throws_ok(
   '23503', null, 'a fatura só é paga por conta corrente');
 
 
--- Finais de cartão: do cartão de crédito ou do cartão de débito da conta --------
-insert into public.cartao_final (cartao_id, final, descricao)
-values ((select id from ids where nome = 'latam'), '1234', 'virtual');
+-- Finais do cartão: uma lista no próprio cartão, para o débito e o crédito -----
+select lives_ok(
+  format($$update public.cartao set finais = '{1234,5678}' where id = %L$$, (select id from ids where nome = 'latam')),
+  'o cartão guarda os finais dele');
 select throws_ok(
-  format($$insert into public.cartao_final (cartao_id, final) values (%L, '12345')$$,
-         (select id from ids where nome = 'latam')),
-  '22001', null, 'final com mais de 4 dígitos é recusado');
+  format($$update public.cartao set finais = '{12345}' where id = %L$$, (select id from ids where nome = 'latam')),
+  '23514', null, 'final com mais de 4 dígitos é recusado');
 select throws_ok(
-  format($$insert into public.cartao_final (cartao_id, final) values (%L, '12a4')$$,
-         (select id from ids where nome = 'latam')),
+  format($$update public.cartao set finais = '{12a4}' where id = %L$$, (select id from ids where nome = 'latam')),
   '23514', null, 'final só com dígitos');
 select throws_ok(
-  format($$insert into public.cartao_final (cartao_id, final) values (%L, '1234')$$,
-         (select id from ids where nome = 'latam')),
-  '23505', null, 'o mesmo final não se repete no cartão');
-select lives_ok(
-  format($$insert into public.cartao_final (conta_id, final, descricao) values (%L, '1234', 'débito')$$,
-         (select id from ids where nome = 'nubank_conta')),
-  'a conta guarda o final do cartão de débito dela');
-select throws_ok(
-  format($$insert into public.cartao_final (conta_id, cartao_id, final) values (%L, %L, '5678')$$,
-         (select id from ids where nome = 'nubank_conta'), (select id from ids where nome = 'latam')),
-  '23514', null, 'o final é de um cartão ou de uma conta, não dos dois');
-select throws_ok($$insert into public.cartao_final (final) values ('5678')$$,
-  '23514', null, 'o final é de um cartão ou de uma conta');
+  format($$update public.cartao set finais = '{1234,1234}' where id = %L$$, (select id from ids where nome = 'latam')),
+  '23514', null, 'o mesmo final não se repete no cartão');
 
 
 -- Histórico e o familiar -------------------------------------------------------

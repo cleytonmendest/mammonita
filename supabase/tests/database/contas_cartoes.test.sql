@@ -3,7 +3,7 @@
 -- cartão físico. Rodam com `pnpm test:db`.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(50);
+select plan(51);
 
 create or replace function public.hoje() returns date language sql stable set search_path = ''
 as $$ select '2027-01-10'::date $$;
@@ -43,8 +43,7 @@ create function pg_temp.saldo_inicial(conta uuid) returns public.movimento langu
   select * from public.movimento m where m.conta_id = conta and m.saldo_inicial
 $$;
 create function pg_temp.finais(cartao uuid) returns text language sql as $$
-  select string_agg(f.final || case when f.fisico then '*' else '' end, ' ' order by f.final)
-    from public.cartao_final f where f.cartao_id = cartao
+  select array_to_string(k.finais, ' ') from public.cartao k where k.id = cartao
 $$;
 
 select pg_temp.entrar('aaaaaaaa-0000-0000-0000-000000000001');
@@ -198,45 +197,56 @@ select throws_ok(
 -- Cartão ----------------------------------------------------------------------------
 select pg_temp.passo();
 insert into ids values ('nu_cartao',
-  public.salvar_cartao(null, ' Nubank cartão ', 25, 5, pg_temp.id('inst_nubank'), 'mastercard', 5000, pg_temp.id('nubank'), '1234'));
+  public.salvar_cartao(null, ' Nubank cartão ', 25, 5, pg_temp.id('inst_nubank'), 'mastercard', 5000, pg_temp.id('nubank'), '{1234}'));
 select pg_temp.passo();
 select is((select (nome, dia_fechamento, dia_vencimento, bandeira, limite, conta_pagadora_id)::text
              from public.cartao where id = pg_temp.id('nu_cartao')),
   ('Nubank cartão', 25, 5, 'mastercard', 5000.00, pg_temp.id('nubank'))::text,
   'o cartão grava dias, bandeira, limite e a conta que paga');
-select is(pg_temp.finais(pg_temp.id('nu_cartao')), '1234*', 'com o final do cartão físico');
+select is(pg_temp.finais(pg_temp.id('nu_cartao')), '1234', 'com os finais do cartão');
 select is((select count(*) from public.historico
             where feito_em = (select feito_em from public.historico where id = pg_temp.ultima())),
-  2::bigint, 'criar o cartão com o final é uma operação só');
+  1::bigint, 'os finais ficam no próprio cartão: um registro só no histórico');
 
 select throws_ok($$select public.salvar_cartao(null, 'X', 0, 5)$$,
   '22023', 'Informe os dias de fechamento e de vencimento, de 1 a 31', 'dia de fechamento fora do mês');
 select throws_ok($$select public.salvar_cartao(null, 'X', 1, 5, limite => 0)$$,
   '22023', 'O limite precisa ser maior que zero', 'limite zero é recusado');
-select throws_ok($$select public.salvar_cartao(null, 'X', 1, 5, final => '12a4')$$,
-  '22023', 'O final tem 4 dígitos, como aparece na notificação', 'final com letra é recusado');
+select throws_ok($$select public.salvar_cartao(null, 'X', 1, 5, finais => '{1234,12a4}')$$,
+  '22023', 'Cada final tem 4 dígitos, como aparece na notificação', 'final com letra é recusado');
 select throws_ok($$select public.salvar_cartao(null, '  ', 1, 5)$$,
   '22023', 'Dê um nome ao cartão', 'cartão sem nome');
 
 select public.salvar_cartao(pg_temp.id('nu_cartao'), 'Nubank cartão', 25, 5, pg_temp.id('inst_nubank'), 'mastercard',
-                            5000, pg_temp.id('nubank'), '5678');
-select is(pg_temp.finais(pg_temp.id('nu_cartao')), '5678*', 'trocar o final físico troca o número');
+                            5000, pg_temp.id('nubank'), '{5678}');
+select is(pg_temp.finais(pg_temp.id('nu_cartao')), '5678', 'trocar os finais troca a lista');
 
-insert into public.cartao_final (cartao_id, final, descricao) values (pg_temp.id('nu_cartao'), '9999', 'Virtual');
+select pg_temp.passo();
 select public.salvar_cartao(pg_temp.id('nu_cartao'), 'Nubank cartão', 25, 5, pg_temp.id('inst_nubank'), 'mastercard',
-                            5000, pg_temp.id('nubank'), '9999');
-select is(pg_temp.finais(pg_temp.id('nu_cartao')), '5678 9999*', 'um final extra vira o físico, e o antigo fica como extra');
+                            5000, pg_temp.id('nubank'), '{" 5678 ", 9999, "", 5678}');
+select is(pg_temp.finais(pg_temp.id('nu_cartao')), '5678 9999', 'sem espaços, vazios ou repetidos, na ordem em que vieram');
+select public.desfazer_operacao(pg_temp.ultima());
+select is(pg_temp.finais(pg_temp.id('nu_cartao')), '5678', 'desfazer a mudança volta os finais de antes');
+select pg_temp.passo();
 
 select throws_ok(
-  format($$insert into public.cartao_final (cartao_id, final, fisico) values (%L, '2222', true)$$, pg_temp.id('nu_cartao')),
-  '23505', null, 'cada cartão tem um final físico só');
-select throws_ok(
-  format($$insert into public.cartao_final (conta_id, final, fisico) values (%L, '1111', true)$$, pg_temp.id('nubank')),
-  '23514', null, 'o final da conta é do débito, nunca o físico de um cartão');
+  format($$update public.cartao set finais = '{2222,2222}' where id = %L$$, pg_temp.id('nu_cartao')),
+  '23514', null, 'o mesmo final não se repete no cartão');
 
 select public.salvar_cartao(pg_temp.id('nu_cartao'), 'Nubank cartão', 20, 30, pg_temp.id('inst_nubank'), 'mastercard',
                             5000, pg_temp.id('nubank'), null);
-select is(pg_temp.finais(pg_temp.id('nu_cartao')), '5678', 'final físico vazio apaga só o físico');
+select is(pg_temp.finais(pg_temp.id('nu_cartao')), '', 'sem finais, a lista fica vazia');
+
+-- Uma operação de antes da mudança que gravou um final na tabela que saiu.
+select pg_temp.passo();
+reset role;
+insert into public.historico (id, dono_id, tabela, registro_id, operacao, depois, autor, feito_em) overriding system value
+values (-1, 'aaaaaaaa-0000-0000-0000-000000000001', 'cartao_final', gen_random_uuid(), 'INSERT',
+        '{"final": "1111"}', 'voce', now() - interval '2 days');
+set local role authenticated;
+select is(public.bloqueio_do_desfazer(-1),
+  'Os finais agora ficam no cadastro do cartão: esta operação, de antes da mudança, não se desfaz por aqui.',
+  'a operação antiga que gravou um final avisa que não se desfaz mais');
 
 
 -- Limite do cartão ------------------------------------------------------------------

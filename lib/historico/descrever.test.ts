@@ -123,6 +123,12 @@ describe("resumoDaOperacao", () => {
     expect(resumoDaOperacao([reg("cartao", "INSERT", null, cartao)], nomes)).toBe("Cartão criado: Latam");
     expect(resumoDaOperacao([reg("cartao", "UPDATE", cartao, { ...cartao, arquivado: true })], nomes)).toBe("Cartão arquivado: Latam");
     expect(resumoDaOperacao([reg("cartao", "UPDATE", cartao, { ...cartao, dia_vencimento: 6 })], nomes)).toBe("Cartão editado: Latam");
+    const comFinais = { ...cartao, finais: ["1234"] };
+    expect(resumoDaOperacao([reg("cartao", "UPDATE", comFinais, { ...comFinais, finais: ["1234", "5678"] })], nomes)).toBe(
+      "Cartão editado: Latam",
+    );
+    expect(mudancas(comFinais, { ...comFinais, finais: ["1234", "5678"] }, nomes)).toEqual(["finais: 1234 → 1234, 5678"]);
+    expect(mudancas(comFinais, { ...comFinais, finais: [] }, nomes)).toEqual(["finais: 1234 → vazio"]);
     expect(resumoDaOperacao([reg("categoria", "INSERT", null, { id: "k1", nome: "Lazer", tipo: "gasto" })], nomes)).toBe(
       "Categoria criada: Lazer",
     );

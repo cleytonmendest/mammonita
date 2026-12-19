@@ -17,7 +17,8 @@ export type CartaoEditavel = {
   dia_fechamento: number;
   dia_vencimento: number;
   conta_pagadora_id: string | null;
-  final: string;
+  // Os finais separados por vírgula, como a pessoa digita.
+  finais: string;
 };
 
 const botaoPequeno =
@@ -57,15 +58,7 @@ export function FormularioDoCartao({
         </Selecao>
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <Campo
-          rotulo="Últimos 4 dígitos"
-          name="final"
-          defaultValue={cartao?.final}
-          inputMode="numeric"
-          pattern="[0-9]{4}"
-          maxLength={4}
-          placeholder="1234"
-        />
+        <Campo rotulo="Finais" name="finais" defaultValue={cartao?.finais} placeholder="1234, 5678" autoComplete="off" />
         <Campo
           rotulo="Limite (opcional)"
           name="limite"
@@ -75,8 +68,7 @@ export function FormularioDoCartao({
         />
       </div>
       <p className="-mt-2 text-xs text-muted-foreground">
-        Os dígitos são os do cartão físico, como aparecem na notificação. O virtual e o adicional entram como finais extras, na
-        tela do cartão.
+        Os 4 últimos dígitos que aparecem nas notificações, separados por vírgula: o do cartão físico, o virtual e o adicional.
       </p>
       <div className="grid grid-cols-2 gap-3">
         <Campo
