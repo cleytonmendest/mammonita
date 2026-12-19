@@ -14,7 +14,7 @@ begin
   perform set_config('request.jwt.claims',
     (jsonb_build_object('sub', sub, 'role', 'authenticated', 'aal', aal)
      || case when cliente is null then '{}'::jsonb
-             else jsonb_build_object('client_id', cliente) end)::text,
+             else jsonb_build_object('client_id', cliente, 'session_id', 'dddddddd-0000-0000-0000-000000000001') end)::text,
     true);
   perform set_config('app.motivo', '', true);
 end;
@@ -24,6 +24,10 @@ $$;
 insert into auth.users (id, email, raw_user_meta_data) values
   ('aaaaaaaa-0000-0000-0000-000000000001', 'dono@teste', '{"nome":"Dono"}'),
   ('bbbbbbbb-0000-0000-0000-000000000002', 'familia@teste', '{"nome":"Familiar"}');
+
+-- O Claude do dono, com a sessão já liberada pelo app (claude.test.sql).
+insert into public.conexao_ia (dono_id, cliente_id, autorizacao, sessao_id, liberada_em) values
+  ('aaaaaaaa-0000-0000-0000-000000000001', 'cccccccc-0000-0000-0000-000000000001', 'teste', 'dddddddd-0000-0000-0000-000000000001', now());
 update public.usuario set acesso_ia = true where id = 'aaaaaaaa-0000-0000-0000-000000000001';
 
 
@@ -166,7 +170,7 @@ select lives_ok($$update public.movimento set valor = 1 where id = '50000000-000
 
 
 -- Familiar pelo Claude, sem acesso_ia -------------------------------------------
-select pg_temp.entrar('bbbbbbbb-0000-0000-0000-000000000002', 'cliente-claude');
+select pg_temp.entrar('bbbbbbbb-0000-0000-0000-000000000002', 'cccccccc-0000-0000-0000-000000000001');
 
 select is((select count(*) from public.usuario), 0::bigint, 'sem acesso_ia, a IA não vê nem os dados do familiar');
 select throws_ok($$insert into public.instituicao (nome) values ('Banco do familiar')$$,
@@ -174,7 +178,7 @@ select throws_ok($$insert into public.instituicao (nome) values ('Banco do famil
 
 
 -- Dono pelo Claude, com acesso_ia ----------------------------------------------
-select pg_temp.entrar('aaaaaaaa-0000-0000-0000-000000000001', 'cliente-claude');
+select pg_temp.entrar('aaaaaaaa-0000-0000-0000-000000000001', 'cccccccc-0000-0000-0000-000000000001');
 
 select is((select count(*) from public.conta) + (select count(*) from public.cartao), 4::bigint,
   'com acesso_ia, a IA vê as contas e os cartões do dono');
@@ -186,7 +190,7 @@ select lives_ok($$update public.movimento set descricao = 'mercado' where id = '
 select is(
   (select autor || ' | ' || motivo || ' | ' || cliente_oauth || ' | ' || (depois ->> 'descricao')
      from public.historico where tabela = 'movimento' and autor = 'ia'),
-  'ia | categorizada pela auditoria | cliente-claude | mercado',
+  'ia | categorizada pela auditoria | cccccccc-0000-0000-0000-000000000001 | mercado',
   'histórico registra autor ia, motivo, cliente e o novo valor');
 
 

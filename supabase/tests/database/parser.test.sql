@@ -27,7 +27,7 @@ language plpgsql as $$
 begin
   perform set_config('request.jwt.claims',
     (jsonb_build_object('sub', sub, 'role', 'authenticated', 'aal', 'aal2')
-     || case when cliente is null then '{}'::jsonb else jsonb_build_object('client_id', cliente) end)::text,
+     || case when cliente is null then '{}'::jsonb else jsonb_build_object('client_id', cliente, 'session_id', 'dddddddd-0000-0000-0000-000000000001') end)::text,
     true);
   perform set_config('app.motivo', '', true);
 end;
@@ -95,6 +95,10 @@ $$;
 insert into auth.users (id, email, raw_user_meta_data) values
   ('aaaaaaaa-0000-0000-0000-000000000001', 'dono@teste', '{"nome":"Dono"}'),
   ('bbbbbbbb-0000-0000-0000-000000000002', 'familia@teste', '{"nome":"Familiar"}');
+
+-- O Claude do dono, com a sessão já liberada pelo app (claude.test.sql).
+insert into public.conexao_ia (dono_id, cliente_id, autorizacao, sessao_id, liberada_em) values
+  ('aaaaaaaa-0000-0000-0000-000000000001', 'cccccccc-0000-0000-0000-000000000001', 'teste', 'dddddddd-0000-0000-0000-000000000001', now());
 
 -- Cadastros de A.
 select pg_temp.entrar('aaaaaaaa-0000-0000-0000-000000000001');
@@ -529,7 +533,7 @@ select is((select count(*) from public.movimento d where d.id = pg_temp.id('desp
 -- A IA decide com motivo, e o autor vem da autenticação.
 reset role;
 update public.usuario set acesso_ia = true where id = 'aaaaaaaa-0000-0000-0000-000000000001';
-select pg_temp.entrar('aaaaaaaa-0000-0000-0000-000000000001', 'cliente-claude');
+select pg_temp.entrar('aaaaaaaa-0000-0000-0000-000000000001', 'cccccccc-0000-0000-0000-000000000001');
 set local role authenticated;
 select throws_ok($$select public.marcar_duplicata(pg_temp.id('nu_sem_forma'), pg_temp.id('nu5'))$$, 'P0001', null,
   'a IA não decide sem motivo');

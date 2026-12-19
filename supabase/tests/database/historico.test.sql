@@ -19,7 +19,8 @@ create function pg_temp.entrar(sub text, aal text default 'aal2', cliente text d
 language plpgsql as $$
 begin
   perform set_config('request.jwt.claims',
-    jsonb_strip_nulls(jsonb_build_object('sub', sub, 'role', 'authenticated', 'aal', aal, 'client_id', cliente))::text,
+    jsonb_strip_nulls(jsonb_build_object('sub', sub, 'role', 'authenticated', 'aal', aal, 'client_id', cliente,
+      'session_id', case when cliente is not null then 'dddddddd-0000-0000-0000-000000000001' end))::text,
     true);
   perform set_config('app.motivo', '', true);
 end;
@@ -50,6 +51,10 @@ $$;
 insert into auth.users (id, email, raw_user_meta_data) values
   ('aaaaaaaa-0000-0000-0000-000000000001', 'dono@teste', '{"nome":"Dono"}'),
   ('bbbbbbbb-0000-0000-0000-000000000002', 'familia@teste', '{"nome":"Familiar"}');
+
+-- O Claude do dono, com a sessão já liberada pelo app (claude.test.sql).
+insert into public.conexao_ia (dono_id, cliente_id, autorizacao, sessao_id, liberada_em) values
+  ('aaaaaaaa-0000-0000-0000-000000000001', 'cccccccc-0000-0000-0000-000000000001', 'teste', 'dddddddd-0000-0000-0000-000000000001', now());
 
 create temp table ids (nome text primary key, id uuid);
 create temp table ops (nome text primary key, id bigint);
@@ -260,7 +265,7 @@ insert into ops values ('viagem', pg_temp.ultima());
 reset role;
 update public.usuario set acesso_ia = true where id = 'aaaaaaaa-0000-0000-0000-000000000001';
 select pg_temp.passo();
-select pg_temp.entrar('aaaaaaaa-0000-0000-0000-000000000001', cliente => 'claude');
+select pg_temp.entrar('aaaaaaaa-0000-0000-0000-000000000001', cliente => 'cccccccc-0000-0000-0000-000000000001');
 set local role authenticated;
 select throws_ok(format('select public.desfazer_operacao(%s)', pg_temp.op('viagem')), 'P0001',
   'Escrita da IA sem motivo (tabela categoria)', 'a IA não desfaz sem motivo');
