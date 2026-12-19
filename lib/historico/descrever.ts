@@ -1,6 +1,7 @@
 // Texto da tela de histórico: o resumo de cada operação e o que mudou em cada
 // registro. Uma operação é tudo o que uma ação gravou junto (regra 34).
 import { tituloDaNotificacao, type Extraido } from "@/lib/caixa/notificacao";
+import { rotuloDaBandeira, type Bandeira } from "@/lib/contas/tipos";
 import { formatarValor } from "@/lib/contas/valor";
 import { dataCompleta, mesCurto } from "@/lib/datas/mes";
 import { rotuloDaForma, type Forma } from "@/lib/despesas/formas";
@@ -59,7 +60,7 @@ const ROTULOS: Record<string, string> = {
   categoria_id: "categoria",
   conta_id: "conta",
   conta_destino_id: "conta de destino",
-  conta_principal_id: "conta principal",
+  conta_principal_id: "conta padrão",
   conta_pagadora_id: "conta pagadora",
   cartao_id: "cartão",
   instituicao_id: "instituição",
@@ -81,12 +82,16 @@ const ROTULOS: Record<string, string> = {
   ativo: "ativo",
   arquivada: "arquivada",
   arquivado: "arquivado",
+  cheque_especial: "cheque especial",
+  limite: "limite",
+  bandeira: "bandeira",
+  fisico: "final do cartão físico",
   motivo: "motivo",
   revogado_em: "revogado em",
   pacote_android: "pacote",
 };
 
-const DINHEIRO = new Set(["valor", "valor_total", "valor_estimado", "valor_alvo", "orcamento_mensal"]);
+const DINHEIRO = new Set(["valor", "valor_total", "valor_estimado", "valor_alvo", "orcamento_mensal", "cheque_especial", "limite"]);
 const DATAS = new Set(["data_compra", "data", "vencimento", "data_fechamento", "prazo"]);
 const MESES = new Set(["mes_referencia", "mes_conta_fixa"]);
 const IDS = new Set([
@@ -110,7 +115,7 @@ const TIPOS: Record<string, string> = {
   ajuste: "ajuste",
   corrente: "corrente",
   cartao: "cartão",
-  beneficio: "benefício",
+  poupanca: "poupança",
   dinheiro: "dinheiro",
   gasto: "gasto",
 };
@@ -126,6 +131,7 @@ export function formatarCampo(campo: string, valor: unknown, nomes: Nomes): stri
   if (campo === "status") return SITUACOES[texto] ?? texto;
   if (campo === "forma") return rotuloDaForma(texto as Forma);
   if (campo === "tipo" || campo === "direcao") return TIPOS[texto] ?? texto;
+  if (campo === "bandeira") return rotuloDaBandeira(texto as Bandeira);
   if (campo === "revogado_em") return dataCompleta(texto.slice(0, 10));
   return texto;
 }
@@ -165,6 +171,8 @@ function valorDe(linha: Linha): number {
 // Como reconhecer o registro: a descrição, o nome ou a fatura.
 function quem(tabela: string, linha: Linha, registroId: string, nomes: Nomes): string {
   if (tabela === "fatura") return nomes.get(registroId) ?? "fatura";
+  // O saldo inicial se reconhece pela conta, não pela descrição, que é sempre a mesma.
+  if (tabela === "movimento" && linha.saldo_inicial === true) return formatarCampo("conta_id", linha.conta_id, nomes);
   if (tabela === "despesa" || tabela === "movimento") {
     const texto = linha.descricao ?? linha.estabelecimento;
     if (typeof texto === "string" && texto) return texto;
@@ -309,6 +317,11 @@ export function resumoDaOperacao(registros: Registro[], nomes: Nomes): string {
     return `Cartão ${cartaoNovo.operacao === "INSERT" ? "criado" : "excluído"}: ${String(linha(cartaoNovo).nome)}`;
   }
 
+  // A edição da conta grava junto o saldo inicial, que é um ajuste: o resumo é
+  // a conta. O arquivar fica com o resumo próprio, mais abaixo.
+  const contaEditada = de("conta").find((r) => r.operacao === "UPDATE" && !mudou(r, "arquivada"));
+  if (contaEditada) return `Conta editada: ${String(linha(contaEditada).nome)}`;
+
   for (const tabela of ["despesa", "movimento"]) {
     const r = de(tabela)[0];
     if (!r) continue;
@@ -330,8 +343,16 @@ export function resumoDaOperacao(registros: Registro[], nomes: Nomes): string {
     }
     const tipo = String(l.tipo);
     const nome =
-      tipo === "transferencia" ? "Transferência" : tipo === "ajuste" ? "Ajuste de saldo" : tipo === "entrada" ? "Entrada" : "Movimento";
-    const feminino = nome !== "Movimento" && nome !== "Ajuste de saldo";
+      tipo === "transferencia"
+        ? "Transferência"
+        : tipo === "ajuste"
+          ? l.saldo_inicial
+            ? "Saldo inicial"
+            : "Ajuste de saldo"
+          : tipo === "entrada"
+            ? "Entrada"
+            : "Movimento";
+    const feminino = nome !== "Movimento" && nome !== "Ajuste de saldo" && nome !== "Saldo inicial";
     const o = feminino ? "a" : "o";
     if (r.operacao === "INSERT") return `${nome} lançad${o}: ${alvo} · ${valor(r)}`;
     if (r.operacao === "DELETE") return `${nome} excluíd${o}: ${alvo} · ${valor(r)}`;
@@ -340,7 +361,7 @@ export function resumoDaOperacao(registros: Registro[], nomes: Nomes): string {
 
   const usuario = de("usuario").find((r) => r.operacao === "UPDATE");
   if (usuario && mudou(usuario, "conta_principal_id")) {
-    return `Conta principal trocada: ${formatarCampo("conta_principal_id", usuario.antes?.conta_principal_id, nomes)} → ${formatarCampo("conta_principal_id", usuario.depois?.conta_principal_id, nomes)}`;
+    return `Conta padrão trocada: ${formatarCampo("conta_principal_id", usuario.antes?.conta_principal_id, nomes)} → ${formatarCampo("conta_principal_id", usuario.depois?.conta_principal_id, nomes)}`;
   }
 
   const notificacoes = de("notificacao").filter((r) => r.operacao === "INSERT");

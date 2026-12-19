@@ -36,7 +36,7 @@ const cadastros: CadastrosDaContaFixa = {
     { id: "nubank", nome: "Nubank conta", tipo: "corrente" },
     { id: "itau", nome: "Itaú conta", tipo: "corrente" },
     { id: "latam", nome: "Latam", tipo: "cartao" },
-    { id: "vr", nome: "VR", tipo: "beneficio" },
+    { id: "reserva", nome: "Reserva", tipo: "poupanca" },
   ],
   gastos: [{ id: "casa", nome: "Casa" }],
   entradas: [{ id: "salario", nome: "Salário" }],
@@ -48,7 +48,7 @@ function preencher(rotulo: string, valor: string) {
 }
 
 describe("NovaContaFixa", () => {
-  it("cadastra uma saída, com a conta principal como padrão na conta corrente", async () => {
+  it("cadastra uma saída, com a conta padrão já escolhida na conta corrente", async () => {
     render(<NovaContaFixa {...cadastros} />);
     preencher("Nome", "Aluguel");
     preencher("Valor estimado", "2.000,00");
@@ -56,7 +56,7 @@ describe("NovaContaFixa", () => {
     preencher("Categoria", "casa");
     expect(screen.getByLabelText<HTMLSelectElement>("Forma de pagamento").value).toBe("boleto");
     expect(screen.getByLabelText<HTMLSelectElement>("Conta que paga").value).toBe("");
-    expect(screen.getByRole("option", { name: "Conta principal (Nubank conta)" })).toBeDefined();
+    expect(screen.getByRole("option", { name: "Conta padrão (Nubank conta)" })).toBeDefined();
     expect(screen.queryByRole("option", { name: /Sem forma/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Cadastrar conta fixa" }));
 
@@ -84,12 +84,12 @@ describe("NovaContaFixa", () => {
     preencher("Tipo", "entrada");
     expect(screen.queryByLabelText("Forma de pagamento")).toBeNull();
     expect([...screen.getByLabelText<HTMLSelectElement>("Categoria").options].map((o) => o.value)).toEqual(["", "salario"]);
-    // Recebe em qualquer conta com saldo, e vazio é a principal.
+    // Recebe em qualquer conta com saldo, poupança inclusive, e vazio é a padrão.
     expect([...screen.getByLabelText<HTMLSelectElement>("Conta que recebe").options].map((o) => o.value)).toEqual([
       "",
       "nubank",
       "itau",
-      "vr",
+      "reserva",
     ]);
   });
 });

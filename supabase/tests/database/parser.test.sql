@@ -103,7 +103,7 @@ insert into ids select 'inst_' || lower(nome), id from public.instituicao;
 insert into ids values
   ('nu_conta', public.criar_conta('Nubank conta', 'corrente', pg_temp.id('inst_nubank'))),  -- vira a principal
   ('nu_cartao', pg_temp.cartao('Nubank cartão', 25, 5, instituicao => pg_temp.id('inst_nubank'))),
-  ('ifood_alim', public.criar_conta('iFood Alimentação', 'beneficio', pg_temp.id('inst_ifood'))),
+  ('ifood_alim', public.criar_conta('iFood Alimentação', 'corrente', pg_temp.id('inst_ifood'))),  -- o saldo do benefício é uma corrente
   ('latam', pg_temp.cartao('Latam', 25, 5, instituicao => pg_temp.id('inst_latam')));
 insert into public.cartao_final (cartao_id, final) values (pg_temp.id('nu_cartao'), '1234'), (pg_temp.id('latam'), '4321');
 insert into public.cartao_final (conta_id, final) values (pg_temp.id('ifood_alim'), '5678');
@@ -153,15 +153,15 @@ select is((pg_temp.n('ruim')).despesa_id, null, 'e não lança nada');
 
 -- Filtro 2: iFood, sem final, pela instituição do app -------------------------------
 select pg_temp.ler('ifood1', 'br.com.ifood.benefits', '2027-01-10 15:00+00',
-  '{"tipo": "compra", "valor": "47.15", "estabelecimento": "FARMACIA EXEMPLO", "forma": "beneficio"}');
+  '{"tipo": "compra", "valor": "47.15", "estabelecimento": "FARMACIA EXEMPLO", "forma": "debito"}');
 select is((select (x.status, x.classificacao, x.decidido_por, x.motivo)::text from pg_temp.n('ifood1') x),
-          ('aprovada', 'transacao', 'regra', 'Compra no benefício em iFood Alimentação, a única conta possível (filtro 2).')::text,
-          'compra no benefício com uma única conta da instituição entra aprovada pela regra (não auditada)');
+          ('aprovada', 'transacao', 'regra', 'Compra no débito em iFood Alimentação, a única conta possível (filtro 2).')::text,
+          'compra no cartão do benefício com uma única conta da instituição entra aprovada pela regra (não auditada)');
 select is((select (d.dono_id, d.valor, d.data_compra, d.forma, d.conta_id, d.status, d.categoria_id, d.estabelecimento)::text
              from pg_temp.d('ifood1') d),
-          ('aaaaaaaa-0000-0000-0000-000000000001'::uuid, 47.15, '2027-01-10'::date, 'beneficio', pg_temp.id('ifood_alim'),
+          ('aaaaaaaa-0000-0000-0000-000000000001'::uuid, 47.15, '2027-01-10'::date, 'debito', pg_temp.id('ifood_alim'),
            'paga', null::uuid, 'FARMACIA EXEMPLO')::text,
-          'a despesa nasce do dono da notificação, paga, no benefício, sem categoria, na data de Brasília');
+          'a despesa nasce do dono da notificação, paga, no débito da conta do benefício, sem categoria, na data de Brasília');
 select is((select (m.tipo, m.valor, m.data, m.conta_id, m.descricao)::text
              from public.movimento m where m.despesa_id = (pg_temp.n('ifood1')).despesa_id),
           ('saida', 47.15, '2027-01-10'::date, pg_temp.id('ifood_alim'), 'FARMACIA EXEMPLO')::text,
@@ -174,7 +174,7 @@ select is((select h.autor::text from public.historico h
 
 -- Compra às 23h30 de Brasília (02h30 UTC do dia seguinte) fica no dia de Brasília.
 select pg_temp.ler('ifood_noite', 'br.com.ifood.benefits', '2027-01-11 02:30+00',
-  '{"tipo": "compra", "valor": "9.90", "forma": "beneficio"}');
+  '{"tipo": "compra", "valor": "9.90", "forma": "debito"}');
 select is((pg_temp.d('ifood_noite')).data_compra, '2027-01-10'::date, 'a data da compra é a de Brasília');
 
 -- Lida de novo, nada muda.
@@ -216,7 +216,7 @@ select is((select (x.status, x.duplicata_de, x.despesa_id)::text from pg_temp.n(
 
 select pg_temp.ler('wallet3', 'com.google.android.apps.walletnfcrel', '2027-01-10 16:30+00',
   '{"tipo": "compra", "valor": "15.00", "final": "0000", "carteira": true}');
-select is((pg_temp.n('wallet3')).motivo, 'Nenhum cartão com final 0000. Cadastre o final em Contas e cartões.',
+select is((pg_temp.n('wallet3')).motivo, 'Nenhum cartão com final 0000. Cadastre o final em Cartões, ou em Contas se for do débito.',
           'Wallet com final que não está cadastrado fica em dúvida');
 
 -- Duas compras iguais em poucos minutos: a regra não escolhe qual.
@@ -249,7 +249,7 @@ select pg_temp.ler('nu4', 'com.nu.production', '2027-01-10 19:00+00',
 select is((pg_temp.n('nu4')).motivo, 'O final 7777 está em mais de um cartão.', 'final em dois cartões fica em dúvida');
 
 select pg_temp.ler('itau1', 'com.itau', '2027-01-10 19:01+00', '{"tipo": "compra", "valor": "5.00", "forma": "debito"}');
-select is((pg_temp.n('itau1')).motivo, 'Ligue o app Itaú a uma instituição em Contas e cartões.',
+select is((pg_temp.n('itau1')).motivo, 'Ligue o app Itaú a uma instituição em Contas.',
           'sem final e com o app sem instituição, fica em dúvida');
 
 select pg_temp.ler('nu5', 'com.nu.production', '2027-01-10 19:02+00',
@@ -262,32 +262,39 @@ select is((select m.conta_id from public.movimento m where m.despesa_id = (pg_te
 select is((pg_temp.n('nu5')).extraido ->> 'cartao_id', pg_temp.id('nu_cartao')::text,
           'e o cartão continua sendo o do final');
 
+-- A poupança não paga compra: débito com o final dela fica em dúvida.
+select pg_temp.entrar('aaaaaaaa-0000-0000-0000-000000000001');
+set local role authenticated;
+insert into ids values ('nu_reserva', public.criar_conta('Nubank reserva', 'poupanca', pg_temp.id('inst_nubank')));
+insert into public.cartao_final (conta_id, final) values (pg_temp.id('nu_reserva'), '9012');
+reset role;
+select pg_temp.sem_usuario();
 select pg_temp.ler('nu6', 'com.nu.production', '2027-01-10 19:03+00',
-  '{"tipo": "compra", "valor": "30.00", "final": "1234", "forma": "beneficio"}');
-select is((pg_temp.n('nu6')).motivo, 'O final 1234 é de Nubank cartão, que não serve para compra no benefício.',
+  '{"tipo": "compra", "valor": "30.00", "final": "9012", "forma": "debito"}');
+select is((pg_temp.n('nu6')).motivo, 'O final 9012 é de Nubank reserva, que não serve para compra no débito.',
           'final de uma conta que não serve para a forma fica em dúvida');
 
 select pg_temp.ler('nu_sem_forma', 'com.nu.production', '2027-01-10 19:04+00',
   '{"tipo": "compra", "valor": "30.00", "final": "1234", "forma": "pix"}');
 select is((pg_temp.n('nu_sem_forma')).motivo, 'Não deu para saber a forma de pagamento.',
-          'forma fora de crédito, débito e benefício fica em dúvida');
+          'forma fora de crédito e débito fica em dúvida');
 
--- Duas contas de benefício na mesma instituição (regra 26).
+-- Duas correntes na mesma instituição (regra 26).
 select pg_temp.entrar('aaaaaaaa-0000-0000-0000-000000000001');
 set local role authenticated;
-insert into ids values ('ifood_ref', public.criar_conta('iFood Refeição', 'beneficio', pg_temp.id('inst_ifood')));
+insert into ids values ('ifood_ref', public.criar_conta('iFood Refeição', 'corrente', pg_temp.id('inst_ifood')));
 reset role;
 select pg_temp.sem_usuario();
 select pg_temp.ler('ifood2', 'br.com.ifood.benefits', '2027-01-10 19:05+00',
-  '{"tipo": "compra", "valor": "12.00", "forma": "beneficio"}');
+  '{"tipo": "compra", "valor": "12.00", "forma": "debito"}');
 select is((pg_temp.n('ifood2')).motivo,
-          'Mais de uma conta para compra no benefício na instituição do app iFood Benefícios: escolha qual.',
-          'com duas contas de benefício na instituição, fica em dúvida');
+          'Mais de uma conta para compra no débito na instituição do app iFood Benefícios: escolha qual.',
+          'com duas correntes na instituição, fica em dúvida');
 
 -- Conta arquivada não conta.
 update public.conta set arquivada = true where id = pg_temp.id('ifood_ref');
 select pg_temp.ler('ifood3', 'br.com.ifood.benefits', '2027-01-10 19:06+00',
-  '{"tipo": "compra", "valor": "12.00", "forma": "beneficio"}');
+  '{"tipo": "compra", "valor": "12.00", "forma": "debito"}');
 select is((pg_temp.d('ifood3')).conta_id, pg_temp.id('ifood_alim'), 'conta arquivada fica fora da escolha');
 
 -- Conta fixa prevista no mesmo cartão e mês (regra 19).
@@ -323,7 +330,7 @@ select is((select f.dono_id from public.fatura f where f.id = (pg_temp.d('b1')).
           'bbbbbbbb-0000-0000-0000-000000000002'::uuid, 'e a fatura também é dele');
 select pg_temp.ler('nu8', 'com.nu.production', '2027-01-10 19:10+00',
   '{"tipo": "compra", "valor": "8.00", "final": "8888", "forma": "credito"}');
-select is((pg_temp.n('nu8')).motivo, 'Nenhum cartão com final 8888. Cadastre o final em Contas e cartões.',
+select is((pg_temp.n('nu8')).motivo, 'Nenhum cartão com final 8888. Cadastre o final em Cartões, ou em Contas se for do débito.',
           'o final de outro dono não serve');
 
 

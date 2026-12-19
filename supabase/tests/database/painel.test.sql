@@ -38,8 +38,8 @@ set local role authenticated;
 insert into ids values
   -- O saldo inicial entra como ajuste na data real de hoje, antes de 10/01/2027.
   ('nubank', public.criar_conta('Nubank conta', 'corrente', saldo_inicial => 1000)),   -- vira a principal
-  ('itau', public.criar_conta('Itaú conta', 'corrente')),
-  ('vr', public.criar_conta('VR', 'beneficio')),
+  ('itau', public.criar_conta('Itaú conta', 'corrente', cheque_especial => 500)),
+  ('vr', public.criar_conta('VR', 'corrente')),
   ('carteira', public.criar_conta('Carteira', 'dinheiro')),
   ('latam', pg_temp.cartao('Latam', 25, 5)),
   ('antiga', public.criar_conta('Antiga', 'corrente')),
@@ -57,7 +57,7 @@ insert into ids values
   ('presente', public.salvar_despesa(null, 300, '2026-12-20', 'credito', null, pg_temp.id('latam'), pg_temp.id('mercado'))),
   -- E a de 08/01, da fatura de fevereiro.
   ('compra', public.salvar_despesa(null, 200, '2027-01-08', 'credito', null, pg_temp.id('latam'), pg_temp.id('mercado'))),
-  ('almoco', public.salvar_despesa(null, 40, '2027-01-04', 'beneficio', pg_temp.id('vr'), null, pg_temp.id('mercado'))),
+  ('almoco', public.salvar_despesa(null, 40, '2027-01-04', 'debito', pg_temp.id('vr'), null, pg_temp.id('mercado'))),
   ('conserto', public.salvar_despesa(null, 500, '2027-01-03', 'boleto', null, null, pg_temp.id('casa'))),        -- a pagar
   ('padaria', public.salvar_despesa(null, 50, '2027-01-02', 'debito', pg_temp.id('nubank'))),             -- sem categoria
   ('cinema', public.salvar_despesa(null, 80, '2026-12-28', 'debito', pg_temp.id('nubank'), null, pg_temp.id('lazer')));
@@ -96,17 +96,17 @@ select results_eq(
 -- Saldos ---------------------------------------------------------------------------------
 -- Nubank: 1000 - 100 + 30 - 50 - 80 + 5000 - 200 - 100 - 300 (fatura).
 select results_eq(
-  $$select nome, tipo::text, arquivada, saldo from public.saldos()$$,
-  $$values ('Carteira', 'dinheiro', false, 100.00),
-           ('Itaú conta', 'corrente', false, 250.00),
-           ('Nubank conta', 'corrente', false, 5200.00),
-           ('Reserva', 'corrente', true, 300.00),
-           ('VR', 'beneficio', false, 560.00)$$,
-  'o saldo soma os movimentos realizados até hoje; cartão e arquivada zerada ficam de fora');
+  $$select nome, tipo::text, arquivada, saldo, cheque_especial, disponivel from public.saldos()$$,
+  $$values ('Carteira', 'dinheiro', false, 100.00, 0.00, 100.00),
+           ('Itaú conta', 'corrente', false, 250.00, 500.00, 750.00),
+           ('Nubank conta', 'corrente', false, 5200.00, 0.00, 5200.00),
+           ('Reserva', 'corrente', true, 300.00, 0.00, 300.00),
+           ('VR', 'corrente', false, 560.00, 0.00, 560.00)$$,
+  'o saldo soma os movimentos realizados até hoje, e o disponível soma o cheque especial; cartão e arquivada zerada ficam de fora');
 
 
 -- Orçamento ------------------------------------------------------------------------------
--- Mercado: 100 - 30 (estorno) + 300 (fatura de janeiro) + 40 (benefício).
+-- Mercado: 100 - 30 (estorno) + 300 (fatura de janeiro) + 40 (débito no VR).
 select results_eq(
   $$select nome, orcamento, gasto, previsto from public.orcamento_do_mes('2027-01-01')$$,
   $$values ('Casa', 2000.00, 500.00, 2000.00),

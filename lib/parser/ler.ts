@@ -7,7 +7,7 @@
 // claramente descarte, fica em dúvida. Quem decide a conta e lança é o banco,
 // que confere de novo o que sai daqui (aplicar_leitura).
 
-export type FormaLida = "credito" | "debito" | "beneficio";
+export type FormaLida = "credito" | "debito";
 
 export type Compra = {
   tipo: "compra";
@@ -49,10 +49,11 @@ const MODELOS: Modelo[] = [
   {
     // Compra aprovada
     // Compra de R$ 12,34 aprovada em LOJA.
+    // O saldo do benefício é uma conta corrente própria: a compra é débito nela.
     nome: "ifood-compra",
     pacote: "br.com.ifood.benefits",
     padrao: new RegExp(String.raw`^Compra aprovada\nCompra de ${VALOR} aprovada em (.+?)\.?$`),
-    ler: (m) => ({ valor: paraValor(m[1]), estabelecimento: m[2], final: null, forma: "beneficio", carteira: false }),
+    ler: (m) => ({ valor: paraValor(m[1]), estabelecimento: m[2], final: null, forma: "debito", carteira: false }),
   },
   {
     // LOJA

@@ -107,7 +107,7 @@ export function CamposDoMovimento({
         name="conta"
         defaultValue={contaInicial}
         required
-        dica={contas.length === 0 ? "Nenhuma conta com saldo. Cadastre em Contas e cartões." : undefined}
+        dica={contas.length === 0 ? "Nenhuma conta com saldo. Cadastre em Contas." : undefined}
       >
         <OpcoesDeConta contas={contas} />
       </Selecao>

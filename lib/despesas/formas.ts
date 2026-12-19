@@ -1,8 +1,9 @@
 // Formas de pagamento de uma despesa (regra 2) e onde cada uma cai: no
 // crédito, num cartão; nas outras, numa conta do tipo de
 // public.tipo_conta_da_forma.
-export type Forma = "debito" | "pix" | "credito" | "boleto" | "beneficio" | "dinheiro" | "nenhuma";
-export type TipoDeConta = "corrente" | "beneficio" | "dinheiro";
+// A poupança não é forma de pagamento: nenhuma despesa cai nela.
+export type Forma = "debito" | "pix" | "credito" | "boleto" | "dinheiro" | "nenhuma";
+export type TipoDeConta = "corrente" | "poupanca" | "dinheiro";
 export type Destino = TipoDeConta | "cartao";
 
 export const FORMAS: { forma: Forma; rotulo: string }[] = [
@@ -10,9 +11,8 @@ export const FORMAS: { forma: Forma; rotulo: string }[] = [
   { forma: "pix", rotulo: "Pix" },
   { forma: "credito", rotulo: "Crédito" },
   { forma: "boleto", rotulo: "Boleto" },
-  { forma: "beneficio", rotulo: "Benefício" },
   { forma: "dinheiro", rotulo: "Dinheiro" },
-  { forma: "nenhuma", rotulo: "Sem forma (sai da conta principal)" },
+  { forma: "nenhuma", rotulo: "Sem forma (sai da conta padrão)" },
 ];
 
 export function lerForma(texto: string): Forma | null {
@@ -21,7 +21,6 @@ export function lerForma(texto: string): Forma | null {
 
 export function destinoDaForma(forma: Forma): Destino {
   if (forma === "credito") return "cartao";
-  if (forma === "beneficio") return "beneficio";
   if (forma === "dinheiro") return "dinheiro";
   return "corrente"; // débito, Pix, boleto e despesa sem forma
 }

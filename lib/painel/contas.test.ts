@@ -52,14 +52,14 @@ describe("textoDoOrcamento", () => {
 });
 
 describe("totaisDosSaldos", () => {
-  it("soma corrente e dinheiro em contas e deixa o benefício à parte", () => {
+  it("soma corrente e dinheiro em contas e deixa a poupança à parte", () => {
     expect(
       totaisDosSaldos([
         { tipo: "corrente", saldo: 5200 },
         { tipo: "dinheiro", saldo: 100.1 },
         { tipo: "corrente", saldo: 0.2 },
-        { tipo: "beneficio", saldo: 560 },
+        { tipo: "poupanca", saldo: 560 },
       ]),
-    ).toEqual({ emContas: 5300.3, beneficios: 560 });
+    ).toEqual({ emContas: 5300.3, poupanca: 560 });
   });
 });

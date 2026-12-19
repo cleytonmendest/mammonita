@@ -37,16 +37,16 @@ export function textoDoOrcamento({ gasto, previsto, orcamento }: LinhaDoOrcament
   return partes.join(" · ");
 }
 
-// "Em contas" soma corrente e dinheiro; benefício fica à parte, porque só
-// serve para o que cobre (regra 26).
+// "Em contas" soma corrente e dinheiro; a poupança fica num total à parte,
+// porque é o dinheiro guardado para não ser gasto.
 export function totaisDosSaldos(saldos: { tipo: TipoDeConta; saldo: number }[]) {
   let emContas = 0;
-  let beneficios = 0;
+  let poupanca = 0;
   for (const { tipo, saldo } of saldos) {
-    if (tipo === "beneficio") beneficios += saldo;
+    if (tipo === "poupanca") poupanca += saldo;
     else emContas += saldo;
   }
-  return { emContas: arredondar(emContas), beneficios: arredondar(beneficios) };
+  return { emContas: arredondar(emContas), poupanca: arredondar(poupanca) };
 }
 
 function arredondar(valor: number) {

@@ -7,12 +7,12 @@ describe("formas de pagamento", () => {
     expect(destinoDaForma("pix")).toBe("corrente");
     expect(destinoDaForma("boleto")).toBe("corrente");
     expect(destinoDaForma("nenhuma")).toBe("corrente");
-    expect(destinoDaForma("beneficio")).toBe("beneficio");
     expect(destinoDaForma("dinheiro")).toBe("dinheiro");
   });
 
-  it("recusa forma desconhecida", () => {
+  it("recusa forma desconhecida, e o benefício deixou de ser forma", () => {
     expect(lerForma("cheque")).toBeNull();
+    expect(lerForma("beneficio")).toBeNull();
     expect(lerForma("pix")).toBe("pix");
   });
 });

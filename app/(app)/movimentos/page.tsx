@@ -11,6 +11,7 @@ type Movimento = Omit<MovimentoEditavel, "tipo"> & {
   despesa_id: string | null;
   fatura_id: string | null;
   conta_fixa_id: string | null;
+  saldo_inicial: boolean;
   fatura: { mes_referencia: string; cartao_id: string } | null;
 };
 type Busca = Promise<{ mes?: string | string[] }>;
@@ -44,7 +45,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
     supabase
       .from("movimento")
       .select(
-        "id, tipo, valor, data, conta_id, conta_destino_id, categoria_id, descricao, motivo, status, despesa_id, fatura_id, conta_fixa_id, fatura(mes_referencia, cartao_id)",
+        "id, tipo, valor, data, conta_id, conta_destino_id, categoria_id, descricao, motivo, status, despesa_id, fatura_id, conta_fixa_id, saldo_inicial, fatura(mes_referencia, cartao_id)",
       )
       .gte("data", inicio)
       .lt("data", fim)
@@ -80,8 +81,9 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
 
   // Saída e estorno se editam pela despesa, o pagamento pela fatura. A
   // entrada prevista de conta fixa se confirma em Contas fixas; confirmada,
-  // edita-se aqui, sempre como entrada.
+  // edita-se aqui, sempre como entrada. O saldo inicial muda na tela da conta.
   function motivoSemEdicao(m: Movimento) {
+    if (m.saldo_inicial) return "Edite na tela da conta";
     if (m.despesa_id) return m.tipo === "estorno" ? "Edite o estorno em Despesas" : "Edite em Despesas";
     if (m.fatura_id) return "Edite em Faturas";
     if (m.status === "prevista") return "Confirme em Contas fixas";

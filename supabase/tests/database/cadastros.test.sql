@@ -85,13 +85,13 @@ select throws_ok(
   '23503', null, 'a fatura não pode ser paga por outro cartão');
 
 
--- Benefício e dinheiro ---------------------------------------------------------
+-- Poupança e dinheiro ----------------------------------------------------------
 insert into ids values ('alimentacao',
-  public.criar_conta('iFood Alimentação', 'beneficio', (select id from ids where nome = 'ifood'),
+  public.criar_conta('Reserva', 'poupanca', (select id from ids where nome = 'nubank'),
                      saldo_inicial => 500));
 insert into ids values ('carteira', public.criar_conta('Carteira', 'dinheiro', saldo_inicial => 50));
 select is((select count(*) from public.movimento where tipo = 'ajuste'), 3::bigint,
-  'benefício e dinheiro também recebem saldo inicial');
+  'poupança e dinheiro também recebem saldo inicial');
 select is((select conta_principal_id from public.usuario),
   (select id from ids where nome = 'nubank_conta'), 'só corrente vira principal');
 select throws_ok(
@@ -142,7 +142,7 @@ select throws_ok(
 reset role;
 
 select is(
-  has_function_privilege('anon', 'public.criar_conta(text, public.tipo_conta, uuid, numeric)', 'execute'),
+  has_function_privilege('anon', 'public.criar_conta(text, public.tipo_conta, uuid, numeric, numeric, boolean)', 'execute'),
   false, 'a chave pública não cria conta');
 select is(has_table_privilege('anon', 'public.cartao', 'select'), false, 'a chave pública não lê cartão');
 

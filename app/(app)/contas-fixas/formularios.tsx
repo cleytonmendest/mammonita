@@ -153,11 +153,15 @@ function CamposDaContaFixa({
         defaultValue={contaInicial}
         required={!aceitaPrincipal}
         dica={
-          !aceitaPrincipal && opcoes.length === 0 ? "Nenhuma conta desse tipo. Cadastre em Contas e cartões." : undefined
+          !aceitaPrincipal && opcoes.length === 0
+            ? tipo === "cartao"
+              ? "Nenhum cartão. Cadastre em Cartões."
+              : "Nenhuma conta desse tipo. Cadastre em Contas."
+            : undefined
         }
       >
         {aceitaPrincipal ? (
-          <option value="">{principal ? `Conta principal (${principal.nome})` : "Conta principal"}</option>
+          <option value="">{principal ? `Conta padrão (${principal.nome})` : "Conta padrão"}</option>
         ) : (
           <option value="" disabled>
             Escolha

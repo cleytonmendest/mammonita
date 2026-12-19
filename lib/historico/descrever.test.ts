@@ -27,6 +27,7 @@ function reg(tabela: string, operacao: Registro["operacao"], antes: Linha | null
   return { id: proximo++, tabela, registro_id: String(linha.id ?? `r${proximo}`), operacao, antes, depois, desfaz };
 }
 
+const cartao0 = { id: "k0", nome: "Latam", dia_fechamento: 25, dia_vencimento: 5, arquivado: false };
 const feira = { id: "d1", valor: 100, data_compra: "2027-01-05", forma: "debito", conta_id: "nubank", categoria_id: "mercado", descricao: "Feira", status: "paga", estorno_de: null };
 const movFeira = { id: "m1", tipo: "saida", valor: 100, data: "2027-01-05", conta_id: "nubank", despesa_id: "d1", status: "realizada" };
 
@@ -86,6 +87,22 @@ describe("resumoDaOperacao", () => {
       resumoDaOperacao([reg("conta", "INSERT", null, conta), reg("movimento", "INSERT", null, { id: "a1", tipo: "ajuste", valor: 50, conta_id: "c9", descricao: "Saldo inicial" })], nomes),
     ).toBe("Conta criada: Inter");
     expect(resumoDaOperacao([reg("conta", "UPDATE", conta, { ...conta, arquivada: true })], nomes)).toBe("Conta arquivada: Inter");
+    // A edição da conta pode mudar junto o saldo inicial: o resumo é a conta.
+    const inicial = { id: "a1", tipo: "ajuste", valor: 50, conta_id: "c9", descricao: "Saldo inicial", saldo_inicial: true };
+    expect(
+      resumoDaOperacao(
+        [reg("conta", "UPDATE", conta, { ...conta, nome: "Inter PJ" }), reg("movimento", "UPDATE", inicial, { ...inicial, valor: 80 })],
+        nomes,
+      ),
+    ).toBe("Conta editada: Inter PJ");
+    const comInter: Nomes = new Map([...nomes, ["c9", "Inter PJ"]]);
+    expect(resumoDaOperacao([reg("movimento", "UPDATE", inicial, { ...inicial, valor: 80 })], comInter)).toBe(
+      "Saldo inicial editado: Inter PJ",
+    );
+    expect(
+      mudancas({ ...conta, cheque_especial: 0 }, { ...conta, tipo: "poupanca", cheque_especial: 500 }, nomes).map((m) => m.replace(/\s/g, " ")),
+    ).toEqual(["tipo: corrente → poupança", "cheque especial: R$ 0,00 → R$ 500,00"]);
+    expect(mudancas({ ...cartao0, bandeira: null }, { ...cartao0, bandeira: "amex" }, nomes)).toEqual(["bandeira: vazio → American Express"]);
     const cartao = { id: "k9", nome: "Latam", dia_fechamento: 25, dia_vencimento: 5, arquivado: false };
     expect(resumoDaOperacao([reg("cartao", "INSERT", null, cartao)], nomes)).toBe("Cartão criado: Latam");
     expect(resumoDaOperacao([reg("cartao", "UPDATE", cartao, { ...cartao, arquivado: true })], nomes)).toBe("Cartão arquivado: Latam");
@@ -95,7 +112,7 @@ describe("resumoDaOperacao", () => {
     );
     const perfil = { id: "u1", nome: "Dono", conta_principal_id: "nubank" };
     expect(resumoDaOperacao([reg("usuario", "UPDATE", perfil, { ...perfil, conta_principal_id: "itau" })], nomes)).toBe(
-      "Conta principal trocada: Nubank conta → Itaú conta",
+      "Conta padrão trocada: Nubank conta → Itaú conta",
     );
   });
 

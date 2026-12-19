@@ -52,7 +52,7 @@ describe("NovaDespesa", () => {
 
     fireEvent.change(screen.getByLabelText("Forma de pagamento"), { target: { value: "nenhuma" } });
     expect(screen.queryByLabelText("Conta")).toBeNull();
-    expect(screen.getByText("Sai da conta principal: Nubank conta.")).toBeDefined();
+    expect(screen.getByText("Sai da conta padrão: Nubank conta.")).toBeDefined();
   });
 
   it("boleto só pede a conta quando já foi pago", () => {

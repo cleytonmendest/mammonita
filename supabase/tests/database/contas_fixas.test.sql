@@ -10,7 +10,7 @@ language sql as $$
   insert into public.cartao (nome, dia_fechamento, dia_vencimento, conta_pagadora_id, instituicao_id)
   values (nome, fecha, vence, pagadora, instituicao) returning id
 $$;
-select plan(68);
+select plan(69);
 
 -- O dia de hoje fica fixo em 10/01/2027 (só nesta transação).
 create or replace function public.hoje() returns date language sql stable set search_path = ''
@@ -52,7 +52,7 @@ set local role authenticated;
 insert into ids values
   ('nubank', public.criar_conta('Nubank conta', 'corrente')),   -- vira a principal
   ('itau', public.criar_conta('Itaú conta', 'corrente')),
-  ('vr', public.criar_conta('VR', 'beneficio')),
+  ('vr', public.criar_conta('Reserva', 'poupanca')),
   ('latam', pg_temp.cartao('Latam', 25, 5));
 insert into public.categoria (nome, tipo) values ('Casa', 'gasto'), ('Salário', 'entrada');
 insert into ids select 'casa', id from public.categoria where nome = 'Casa';
@@ -105,8 +105,10 @@ select throws_ok($$select public.salvar_conta_fixa(null, 'X', 'saida', 10, 1, pg
                  '22023', 'Escolha a forma de pagamento', 'saída sem forma');
 select throws_ok($$select public.salvar_conta_fixa(null, 'X', 'saida', 10, 1, pg_temp.id('casa'), 'credito')$$,
                  '22023', 'Escolha o cartão', 'crédito sem cartão');
-select throws_ok($$select public.salvar_conta_fixa(null, 'X', 'saida', 10, 1, pg_temp.id('casa'), 'beneficio')$$,
-                 '22023', 'Escolha a conta', 'benefício sem a conta');
+select throws_ok($$select public.salvar_conta_fixa(null, 'X', 'saida', 10, 1, pg_temp.id('casa'), 'dinheiro')$$,
+                 '22023', 'Escolha a conta', 'dinheiro sem a conta');
+select throws_ok($$select public.salvar_conta_fixa(null, 'X', 'saida', 10, 1, pg_temp.id('casa'), 'debito', pg_temp.id('vr'))$$,
+                 '22023', 'A conta não combina com a forma de pagamento', 'a poupança não paga conta fixa');
 select throws_ok($$select public.salvar_conta_fixa(null, 'X', 'saida', 10, 1, pg_temp.id('casa'), 'pix', null, pg_temp.id('latam'))$$,
                  '22023', 'Só compra no crédito vai num cartão', 'Pix pelo cartão');
 select throws_ok($$select public.salvar_conta_fixa(null, 'X', 'saida', 10, 1, pg_temp.id('casa'), 'credito', pg_temp.id('nubank'), pg_temp.id('latam'))$$,
@@ -162,7 +164,7 @@ select throws_ok(format($$select public.excluir_movimento(%L)$$, (pg_temp.entrad
                  '22023', 'Entrada prevista de conta fixa não se exclui por aqui: dispense em Contas fixas',
                  'a entrada prevista se dispensa em Contas fixas');
 select is((select (m.conta_id, f.forma)::text from pg_temp.entrada('bico', '2027-01-01') m, public.conta_fixa f where f.id = pg_temp.id('bico')),
-          (pg_temp.id('vr'), 'beneficio')::text, 'a entrada na conta benefício fica na conta benefício');
+          (pg_temp.id('vr'), 'pix')::text, 'a entrada fixa pode cair na poupança');
 reset role;
 select is((select count(*) from public.despesa d where d.conta_fixa_id is not null and d.status = 'prevista'
              and d.dono_id in (select id from auth.users where email like '%@teste')), 0::bigint,
@@ -272,7 +274,7 @@ select pg_temp.entrar('bbbbbbbb-0000-0000-0000-000000000002');
 insert into public.categoria (nome, tipo) values ('Renda', 'entrada');
 insert into ids select 'renda', id from public.categoria where nome = 'Renda';
 select throws_ok($$select public.salvar_conta_fixa(null, 'Renda', 'entrada', 100, 1, pg_temp.id('renda'))$$,
-                 '22023', 'Marque uma conta principal ou escolha a conta que recebe',
+                 '22023', 'Marque uma conta padrão ou escolha a conta que recebe',
                  'entrada sem conta e sem conta principal');
 select throws_ok($$select public.salvar_conta_fixa(pg_temp.id('aluguel'), 'Aluguel', 'saida', 1, 1, pg_temp.id('casa'), 'boleto')$$,
                  'P0002', 'Conta fixa não encontrada', 'outro usuário não edita a conta fixa de outro');
