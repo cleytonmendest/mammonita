@@ -24,16 +24,18 @@ Não é produto. Não será vendido nem lançado.
 
 - **Instituição:** banco ou emissor (Itaú, Nubank, iFood Benefícios...). Cadastrável pelo usuário.
 - **App de origem:** pacote Android que gera notificações (app de um banco ou Google Wallet). Cadastrável e ligado a uma instituição, exceto o Google Wallet, que serve vários cartões.
-- **Conta:** onde o dinheiro está. Tem saldo. Tipos: corrente, benefício, dinheiro.
-- **Cartão:** cartão de crédito. Não tem saldo: tem faturas, pagas por uma conta corrente (vazio = a principal). Fica em cadastro próprio, separado das contas.
-- **Conta principal:** a conta centralizadora escolhida pelo usuário (hoje, Nubank).
+- **Conta:** onde o dinheiro está. Tem saldo. Tipos: corrente, poupança, dinheiro. A corrente pode ter cheque especial.
+- **Cartão:** cartão de crédito. Não tem saldo: tem faturas, pagas por uma conta corrente (vazio = a padrão), e pode ter limite. Fica em cadastro próprio, separado das contas.
+- **Conta padrão:** a conta corrente centralizadora escolhida pelo usuário (hoje, Nubank). No banco, `conta_principal`.
+- **Cheque especial:** valor que a conta corrente pode ficar negativa. O disponível da conta é o saldo mais o cheque especial.
+- **Saldo inicial:** o saldo da conta no dia do cadastro. É um ajuste marcado como saldo inicial, e muda na tela da conta.
 - **Despesa:** o que foi gasto ou o que se deve. Alimenta o orçamento.
 - **Movimento:** dinheiro entrando ou saindo de uma conta. Alimenta o fluxo de caixa. Tipos: saída, entrada, transferência, estorno e ajuste.
 - **Fatura:** agrupamento das despesas de crédito de um cartão. O mês de referência é o mês do vencimento.
 - **Parcelamento:** compra parcelada. Gera uma despesa por parcela.
 - **Conta fixa:** compromisso recorrente, de saída (aluguel, escola) ou de entrada (salário, benefícios).
 - **Notificação:** texto recebido do celular. Passa pela caixa de entrada antes de virar qualquer coisa.
-- **Final do cartão:** os 4 últimos dígitos de um cartão (físico, virtual ou adicional). Nunca o número completo.
+- **Final do cartão:** os 4 últimos dígitos de um cartão (físico, virtual ou adicional). Nunca o número completo. O do cartão físico fica no cadastro do cartão; os outros são finais extras.
 - **Dispositivo:** celular pareado que envia as notificações.
 - **Histórico:** registro de toda escrita no banco, com o antes, o depois, quem fez e o motivo.
 
@@ -42,14 +44,14 @@ Não é produto. Não será vendido nem lançado.
 ### Despesa, fatura e movimento
 
 1. Despesa e movimento são coisas separadas. Uma despesa no débito tem um movimento. Uma despesa no crédito não tem movimento próprio: o dinheiro só sai quando a fatura é paga.
-2. Formas de pagamento de uma despesa: débito, Pix, boleto, crédito, benefício, dinheiro ou nenhuma.
-3. Uma despesa pode ser livre (forma "nenhuma") e receber a forma de pagamento depois. A despesa livre sempre abate da conta principal, porque quase sempre é uma compra no débito que não foi lançada: nasce `paga`, com movimento saindo da conta principal do momento.
+2. Formas de pagamento de uma despesa: débito, Pix, boleto, crédito, dinheiro ou nenhuma.
+3. Uma despesa pode ser livre (forma "nenhuma") e receber a forma de pagamento depois. A despesa livre sempre abate da conta padrão, porque quase sempre é uma compra no débito que não foi lançada: nasce `paga`, com movimento saindo da conta padrão do momento.
 4. Estados de uma despesa:
    - `prevista`: gerada por conta fixa, ainda não aconteceu
    - `a_pagar`: valor conhecido, ainda não paga
    - `na_fatura`: feita no crédito, a fatura ainda não foi paga
    - `paga`
-5. Débito, Pix, benefício e dinheiro: a despesa já nasce `paga`, com o movimento correspondente. No dinheiro, o movimento sai da conta do tipo `dinheiro`.
+5. Débito, Pix e dinheiro: a despesa já nasce `paga`, com o movimento correspondente. No dinheiro, o movimento sai da conta do tipo `dinheiro`; nas outras formas, de uma conta corrente. A poupança nunca é forma de pagamento (regra 36).
    - Boleto: nasce `a_pagar` e passa a `paga` quando é pago, com o movimento da conta que pagou. Se a notificação já disser que o boleto foi pago, nasce `paga`.
    - Saque no caixa eletrônico é transferência da corrente para a conta do tipo `dinheiro` (regra 23).
 6. Crédito: a despesa entra na fatura do cartão conforme a data de fechamento e fica `na_fatura`. Quando a fatura é paga, todas as despesas dela passam para `paga`.
@@ -58,12 +60,12 @@ Não é produto. Não será vendido nem lançado.
 7. O pagamento da fatura é um movimento, nunca uma despesa nova. Isso evita contar a mesma compra duas vezes.
 8. Estados da fatura: `aberta`, `fechada`, `paga`. Não existe pagamento parcial. Fatura paga pode ser editada, para corrigir lançamento errado, e o pagamento dela acompanha o novo total.
 
-### Conta principal
+### Conta padrão
 
-9. O usuário marca uma conta como principal.
-10. Por padrão, faturas e contas fixas são pagas pela conta principal.
-11. Cada cartão e cada conta fixa pode apontar para outra conta pagadora. O padrão continua sendo a principal.
-12. Se a conta principal mudar, tudo que segue o padrão passa a usar a nova.
+9. O usuário marca uma conta corrente como padrão. Ela não se desmarca: para trocar, marca-se outra.
+10. Por padrão, faturas e contas fixas são pagas pela conta padrão.
+11. Cada cartão e cada conta fixa pode apontar para outra conta pagadora. O padrão continua sendo a conta padrão.
+12. Se a conta padrão mudar, tudo que segue o padrão passa a usar a nova.
 
 ### Duas visões do mesmo dinheiro
 
@@ -114,8 +116,8 @@ Não é produto. Não será vendido nem lançado.
 ### Benefícios (iFood Benefícios)
 
 25. Benefícios são tratados como dinheiro real: limitado, mas dinheiro.
-26. Cada saldo de benefício (alimentação, auxílio home office etc.) é uma conta própria do tipo `beneficio`, porque o dinheiro de um não serve para o outro.
-   - A notificação do iFood não diz de qual saldo saiu a compra, e o cartão tem o mesmo final para todos. Se a instituição tem mais de uma conta de benefício, a compra vai para dúvida, já com valor e estabelecimento lidos, e a auditoria escolhe o saldo. Com uma conta só, a compra entra direto nela.
+26. Cada saldo de benefício (alimentação, auxílio home office etc.) é uma conta corrente própria, porque o dinheiro de um não serve para o outro. Não existe tipo de conta nem forma de pagamento "benefício": a compra com o benefício é débito na conta dele.
+   - A notificação do iFood não diz de qual saldo saiu a compra, e o cartão tem o mesmo final para todos. Se a instituição tem mais de uma conta corrente, a compra vai para dúvida, já com valor e estabelecimento lidos, e a auditoria escolhe o saldo. Com uma conta só, a compra entra direto nela.
 27. O usuário sempre usa o benefício antes do dinheiro da conta. O planejamento deve considerar isso: um gasto compatível sai primeiro do saldo do benefício.
 
 ### Cadastros
@@ -125,13 +127,16 @@ Não é produto. Não será vendido nem lançado.
 ### Saldo e ajuste
 
 29. O saldo de uma conta é a soma dos movimentos realizados. Não é guardado à parte.
-   - No painel, o saldo é o de hoje. O total "Em contas" soma corrente e dinheiro, e os benefícios ficam num total à parte (regra 26). Conta arquivada só aparece se ainda tiver saldo.
-30. O saldo inicial é informado no cadastro da conta e entra como movimento do tipo `ajuste`.
+   - No painel, o saldo é o de hoje. O total "Em contas" soma corrente e dinheiro, e a poupança fica num total à parte, para não parecer dinheiro de gastar. Conta arquivada só aparece se ainda tiver saldo.
+   - Conta com saldo negativo vira aviso no painel, que diz se ela ainda está dentro do cheque especial (regra 37).
+30. O saldo inicial é informado no cadastro da conta e entra como movimento do tipo `ajuste`, marcado como saldo inicial (um por conta).
+   - Muda na tela da conta, nunca em Movimentos. O ajuste que já existe guarda a data; o novo leva a data do cadastro da conta. Zero apaga o ajuste.
+   - Toda mudança fica no histórico e pode ser desfeita.
 31. Ajuste de saldo é um movimento do tipo `ajuste`, com motivo obrigatório. Corrige o saldo sem contar como gasto nem como entrada.
 
 ### Finais de cartão
 
-32. Cada cartão guarda seus finais (4 dígitos, nunca o número completo): físico, virtual e adicional. Todos caem no mesmo cartão. Os finais servem para reconhecer o cartão na notificação e para cruzar duplicatas com o app de origem.
+32. Cada cartão guarda seus finais (4 dígitos, nunca o número completo): físico, virtual e adicional. Todos caem no mesmo cartão. O do cartão físico é um só e fica no cadastro do cartão; virtual e adicional são finais extras, com descrição. Os finais servem para reconhecer o cartão na notificação e para cruzar duplicatas com o app de origem.
 33. O que separa débito de crédito é a forma de pagamento. Compra no débito com o final de um cartão sai da conta corrente do mesmo banco.
 
 ### Histórico
@@ -143,6 +148,20 @@ Não é produto. Não será vendido nem lançado.
    - Exceção: o sinal de vida do celular não entra no histórico quando só muda a hora do último contato.
 35. O autor vem da autenticação, nunca de um parâmetro. Escrita da IA sem motivo é recusada.
 
+### Contas e cartões
+
+36. Tipos de conta: corrente, poupança e dinheiro.
+   - Poupança não tem cheque especial e nunca é forma de pagamento: não recebe compra, não é a conta padrão, não paga fatura nem conta fixa de saída. O dinheiro só sai dela por transferência. Recebe entradas, entradas fixas e transferências.
+   - Dinheiro não tem instituição.
+37. Cheque especial: só na conta corrente, nunca negativo. O disponível da conta é o saldo mais o cheque especial.
+38. Limite do cartão: opcional. O disponível é o limite menos o que está em fatura sem pagar, parcelas futuras incluídas. A bandeira também é opcional.
+39. Os dias de fechamento e de vencimento do cartão decidem em que fatura cai cada compra. Mudar os dias vale para as faturas que ainda vão abrir; as que já existem guardam as próprias datas.
+40. O tipo da conta pode mudar, exceto quando ela tem compras lançadas ou contas fixas, quando é a conta padrão ou quando paga a fatura de algum cartão (nesses dois casos, só pode continuar corrente).
+   - Ao deixar de ser corrente, o cheque especial vai a zero. Ao virar dinheiro, a conta perde a instituição.
+41. Conta e cartão se arquivam em vez de serem apagados. Arquivado sai das listas de escolha, mas o que já foi lançado continua aparecendo.
+   - A conta padrão e a conta que paga a fatura de um cartão ativo não podem ser arquivadas.
+   - Cartão arquivado continua em Faturas enquanto tiver fatura sem pagar.
+
 ## Pipeline de notificações
 
 O problema principal que o projeto resolve: apps de finanças que leem notificações e lançam como gasto coisas que não são gasto (ex.: oferta de empréstimo de R$ 30.000 vira gasto de R$ 30.000).
@@ -151,7 +170,7 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
 2. **Filtro 1, regras fixas, na hora.** São descartadas automaticamente: oferta ou empréstimo pré-aprovado, aviso de limite, fatura fechada ou disponível, compra recusada ou bloqueada, agendamento futuro, propaganda. Também a notificação sem nenhum valor em R$ (aviso de horário de agência, texto vazio ou só com o título), como informativa. O descarte registra o motivo e pode ser desfeito.
    - Só vira compra o texto que bate com um modelo conhecido do app de origem. Um valor em R$ num texto que não bate com nenhum modelo (ex.: oferta de celular "em até 21x") nunca vira gasto: vai para o filtro 1 ou para a dúvida.
 3. **Filtro 2, casos claros.** Ex.: compra aprovada num cartão cadastrado. Entra nas somas com marcação "não auditada".
-   - Por ora, só compras com cartão (crédito, débito e benefício) com uma única conta possível. Pix, boleto, transferência, entrada e estorno vão para a dúvida com o que foi lido, e a auditoria decide.
+   - Por ora, só compras com cartão (crédito e débito, o saldo de benefício incluído) com uma única conta possível. Pix, boleto, transferência, entrada e estorno vão para a dúvida com o que foi lido, e a auditoria decide.
 4. **Filtro 3, dúvida.** Qualquer coisa que não seja claramente transação nem claramente descarte fica fora das somas até ser decidida.
 5. **Débito ou crédito.** Deve ser identificado pela notificação do banco sempre que possível. Se não der, vai para dúvida.
 6. **Duplicatas.** O Google Wallet e o app do banco notificam a mesma compra. As duas notificações ficam ligadas à mesma despesa: a do banco prevalece, porque costuma dizer se foi débito ou crédito, e a outra fica marcada como duplicata (não é apagada). O critério é mesmo valor, mesmo cartão e até 30 minutos de diferença, em qualquer ordem de chegada (numa compra real, o Google Wallet chegou 11 minutos depois do banco). Duas compras reais iguais em poucos minutos não são decididas pela regra: vão para auditoria.
@@ -162,7 +181,7 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
 8. **Quando a auditoria acontece.** Não é em tempo real, porque não há API. Acontece sob demanda, quando o usuário pede numa conversa, ou numa tarefa agendada no Claude (ex.: toda noite).
 9. **Bancos do usuário hoje** (dados iniciais, cadastráveis):
    - Itaú, com o cartão Latam Pass
-   - Nubank, conta principal e cartão Nubank
+   - Nubank, conta padrão e cartão Nubank
    - Santander, onde cai o salário, sem cartão de crédito
    - Inter, conta e cartão Inter
    - iFood Benefícios: auxílio home office, auxílio alimentação etc.
@@ -200,6 +219,7 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
   - O que a regra decidiu pode ser desfeito ali: a notificação volta para a dúvida, e a despesa que a regra criou é apagada. O que você decidiu se desfaz pelo histórico.
   - Em Despesas, a compra lançada pela regra aparece marcada como "Não auditada" até ser conferida.
 - Lançar e editar despesas, entradas, contas fixas e parcelamentos.
+- Contas e Cartões têm telas próprias, cada uma com a lista, o cadastro e a edição. Na conta: saldo de hoje, disponível, saldo inicial, cheque especial, finais do débito e arquivar. No cartão: limite disponível, finais extras e arquivar.
 - Instalável no Android. Sem internet, mostra o último estado salvo, só para leitura.
   - Cada tela aberta com internet fica salva no aparelho como estava da última vez (cada mês e cada página do histórico contam), até as 60 mais recentes. A cópia se atualiza ao abrir a tela, ao trocar de tela e quando o app vai para segundo plano. Tela nunca aberta mostra que não foi salva.
   - Sem internet, uma faixa mostra a hora da cópia, e lançar, editar, pagar e desfazer ficam desligados. Com a internet de volta, a faixa oferece "Atualizar".
@@ -223,18 +243,18 @@ Todas as tabelas têm dono (usuário) e permissões por usuário. O schema compl
 
 | Entidade | Campos principais |
 |---|---|
-| usuario | nome, conta_principal, acesso_ia |
+| usuario | nome, conta_principal (a conta padrão), acesso_ia |
 | instituicao | nome |
 | app_origem | pacote_android, nome, instituicao (opcional), ativo |
-| conta | instituicao, nome, tipo (corrente, beneficio, dinheiro), arquivada |
-| cartao | instituicao, nome, dia_fechamento, dia_vencimento, conta_pagadora (corrente; vazio = principal), arquivado |
-| cartao_final | cartão de crédito ou conta (o débito), final (4 dígitos), descricao |
+| conta | instituicao (não no dinheiro), nome, tipo (corrente, poupanca, dinheiro), cheque_especial (só corrente), arquivada |
+| cartao | instituicao, nome, bandeira, limite, dia_fechamento, dia_vencimento, conta_pagadora (corrente; vazio = a padrão), arquivado |
+| cartao_final | cartão de crédito ou conta (o débito), final (4 dígitos), descricao, fisico (um por cartão) |
 | categoria | nome, tipo (gasto, entrada), orcamento_mensal |
 | despesa | valor, data_compra, categoria, descricao, estabelecimento, forma, conta (fora do crédito) ou cartao (no crédito), status, fatura, parcelamento, numero_parcela, conta_fixa, mes_conta_fixa, estorno_de |
 | fatura | cartao, mes_referencia (mês do vencimento), data_fechamento, vencimento, status |
-| movimento | conta, valor, data, tipo (saida, entrada, transferencia, estorno, ajuste), conta_destino, categoria (para entradas), fatura (se for pagamento de fatura), despesa (despesa fora do crédito, ou o estorno dela), conta_fixa, mes_conta_fixa, status (prevista, realizada), motivo (obrigatório no ajuste) |
+| movimento | conta, valor, data, tipo (saida, entrada, transferencia, estorno, ajuste), conta_destino, categoria (para entradas), fatura (se for pagamento de fatura), despesa (despesa fora do crédito, ou o estorno dela), conta_fixa, mes_conta_fixa, status (prevista, realizada), motivo (obrigatório no ajuste), saldo_inicial (um por conta, só no ajuste) |
 | parcelamento | valor_total, num_parcelas, data_compra, cartao, descricao, estabelecimento |
-| conta_fixa | nome, valor_estimado, dia_vencimento, direcao (saida, entrada), categoria, forma, conta (vazio = principal) ou cartao (no crédito), ativa |
+| conta_fixa | nome, valor_estimado, dia_vencimento, direcao (saida, entrada), categoria, forma, conta (vazio = a padrão) ou cartao (no crédito), ativa |
 | notificacao | dispositivo, app_origem, pacote_android, texto_original, dados_brutos, recebida_em, chave_idempotencia, extraido, classificacao (transacao, informativo, duvida), status (nova, aprovada, descartada, duplicata), decidido_por (regra, ia, voce), motivo, decidido_em, despesa ou movimento gerado, duplicata_de |
 | meta | nome, valor_alvo, prazo, descricao |
 | dispositivo | nome, token_hash, ultimo_contato_em, revogado_em |
