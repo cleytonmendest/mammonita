@@ -1,3 +1,4 @@
+import { corDoNome, type Cor } from "@/lib/cores";
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
 import {
@@ -108,20 +109,34 @@ export function Valor({
   return <span className={cn("tabular-nums", cor, className)}>{formatarValor(valor)}</span>;
 }
 
-const TONS = [
-  "bg-sky-500/15 text-sky-700 dark:text-sky-300",
-  "bg-violet-500/15 text-violet-700 dark:text-violet-300",
-  "bg-orange-500/15 text-orange-700 dark:text-orange-300",
-  "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
-  "bg-pink-500/15 text-pink-700 dark:text-pink-300",
-  "bg-amber-500/15 text-amber-700 dark:text-amber-300",
-] as const;
+// Fundo na cor a 15% e o ícone no tom da cor para o tema (globals.css).
+export const TOM_DA_COR: Record<Cor, string> = {
+  sky: "bg-marcador-sky/15 text-marcador-sky-icone",
+  violet: "bg-marcador-violet/15 text-marcador-violet-icone",
+  orange: "bg-marcador-orange/15 text-marcador-orange-icone",
+  emerald: "bg-marcador-emerald/15 text-marcador-emerald-icone",
+  pink: "bg-marcador-pink/15 text-marcador-pink-icone",
+  amber: "bg-marcador-amber/15 text-marcador-amber-icone",
+  teal: "bg-marcador-teal/15 text-marcador-teal-icone",
+  indigo: "bg-marcador-indigo/15 text-marcador-indigo-icone",
+};
 
-// A mesma conta ganha sempre a mesma cor, pelo nome.
+// O ponto da categoria no orçamento: a cor cheia.
+export const PONTO_DA_COR: Record<Cor, string> = {
+  sky: "bg-marcador-sky",
+  violet: "bg-marcador-violet",
+  orange: "bg-marcador-orange",
+  emerald: "bg-marcador-emerald",
+  pink: "bg-marcador-pink",
+  amber: "bg-marcador-amber",
+  teal: "bg-marcador-teal",
+  indigo: "bg-marcador-indigo",
+};
+
+// A cor pelo nome, para o que não tem lista (como os apps da caixa de entrada).
+// Categorias, contas e cartões usam coresDoDono, que não repete cor na lista.
 export function tomDoNome(nome: string) {
-  let soma = 0;
-  for (const letra of nome) soma = (soma * 31 + letra.charCodeAt(0)) >>> 0;
-  return TONS[soma % TONS.length];
+  return TOM_DA_COR[corDoNome(nome)];
 }
 
 export const TOM_NEUTRO = "bg-muted text-muted-foreground";

@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { CreditCard, Plus } from "lucide-react";
 import { Suspense } from "react";
-import { Falha, Item, Marcador, Pagina, Secao, Vazio, Valor, tomDoNome } from "@/app/_componentes/blocos";
+import { Falha, Item, Marcador, Pagina, Secao, Vazio, Valor, TOM_DA_COR } from "@/app/_componentes/blocos";
+import { coresDoDono } from "@/lib/cores-do-dono";
 import { buttonVariants } from "@/components/ui/button";
 import { exigirLoginCompleto } from "@/lib/acesso/sessao";
 import { rotuloDaBandeira, type Bandeira } from "@/lib/contas/tipos";
@@ -42,6 +43,7 @@ export default function PaginaCartoes() {
 
 async function Lista() {
   const { supabase } = await exigirLoginCompleto();
+  const cores = await coresDoDono(supabase);
   const [cartoes, limites, instituicoes, contas] = await Promise.all([
     supabase
       .from("cartao")
@@ -79,7 +81,7 @@ async function Lista() {
     return (
       <Link href={`/cartoes/${cartao.id}`} className="-mx-2 block rounded-2xl px-2 transition-colors hover:bg-muted">
         <Item
-          marcador={<Marcador icone={CreditCard} tom={tomDoNome(cartao.nome)} />}
+          marcador={<Marcador icone={CreditCard} tom={TOM_DA_COR[cores.cartao(cartao.nome)]} />}
           titulo={cartao.nome}
           detalhe={detalhe}
           valor={<Valor valor={temLimite ? Number(limite?.disponivel) : emAberto} tom={temLimite ? "saldo" : "neutro"} />}
