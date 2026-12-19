@@ -26,7 +26,7 @@ type Despesa = {
   categoria_id: string | null;
   descricao: string | null;
   estabelecimento: string | null;
-  status: "prevista" | "a_pagar" | "na_fatura" | "paga";
+  status: "prevista" | "a_pagar" | "na_fatura" | "realizada"; // realizada é paga
   conta_fixa_id: string;
 };
 type Movimento = {
@@ -73,25 +73,29 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
         .order("nome")
         .returns<ContaFixa[]>(),
       supabase
-        .from("despesa")
-        .select("id, valor, data_compra, forma, conta_id, cartao_id, categoria_id, descricao, estabelecimento, status, conta_fixa_id")
+        .from("movimento")
+        .select("id, valor, data_compra:data, forma, conta_id, cartao_id, categoria_id, descricao, estabelecimento, status, conta_fixa_id")
+        .eq("tipo", "saida")
         .eq("mes_conta_fixa", primeiroDia)
         .returns<Despesa[]>(),
       supabase
         .from("movimento")
         .select("id, valor, data, conta_id, categoria_id, descricao, status, conta_fixa_id")
+        .eq("tipo", "entrada")
         .eq("mes_conta_fixa", primeiroDia)
         .returns<Movimento[]>(),
       // O alerta da regra 20: prevista que passou do vencimento, de qualquer mês.
       supabase
-        .from("despesa")
-        .select("conta_fixa_id, mes_conta_fixa, vencimento:data_compra")
+        .from("movimento")
+        .select("conta_fixa_id, mes_conta_fixa, vencimento:data")
+        .eq("tipo", "saida")
         .eq("status", "prevista")
-        .lt("data_compra", hoje)
+        .lt("data", hoje)
         .returns<Atrasada[]>(),
       supabase
         .from("movimento")
         .select("conta_fixa_id, mes_conta_fixa, vencimento:data")
+        .eq("tipo", "entrada")
         .eq("status", "prevista")
         .lt("data", hoje)
         .returns<Atrasada[]>(),

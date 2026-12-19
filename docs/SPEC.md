@@ -29,10 +29,10 @@ Não é produto. Não será vendido nem lançado.
 - **Conta padrão:** a conta corrente centralizadora escolhida pelo usuário (hoje, Nubank). No banco, `conta_principal`.
 - **Cheque especial:** valor que a conta corrente pode ficar negativa. O disponível da conta é o saldo mais o cheque especial.
 - **Saldo inicial:** o saldo da conta no dia do cadastro. É um ajuste marcado como saldo inicial, e muda na tela da conta.
-- **Despesa:** o que foi gasto ou o que se deve. Alimenta o orçamento.
-- **Movimento:** dinheiro entrando ou saindo de uma conta. Alimenta o fluxo de caixa. Tipos: saída, entrada, transferência, estorno e ajuste.
+- **Despesa:** o que foi gasto ou o que se deve. É um movimento de saída. Alimenta o orçamento.
+- **Movimento:** todo lançamento de dinheiro, numa tabela só. Tipos: saída (a despesa), entrada, transferência, pagamento de fatura, estorno e ajuste. O que entra ou sai de uma conta alimenta o fluxo de caixa.
 - **Fatura:** agrupamento das despesas de crédito de um cartão. O mês de referência é o mês do vencimento.
-- **Parcelamento:** compra parcelada. Gera uma despesa por parcela.
+- **Parcelamento:** compra parcelada. Gera uma despesa por parcela, e as parcelas da mesma compra ficam ligadas entre si.
 - **Conta fixa:** compromisso recorrente, de saída (aluguel, escola) ou de entrada (salário, benefícios).
 - **Notificação:** texto recebido do celular. Passa pela caixa de entrada antes de virar qualquer coisa.
 - **Final do cartão:** os 4 últimos dígitos de um cartão (físico, virtual ou adicional). Nunca o número completo. Todos ficam numa lista no cadastro do cartão.
@@ -43,21 +43,21 @@ Não é produto. Não será vendido nem lançado.
 
 ### Despesa, fatura e movimento
 
-1. Despesa e movimento são coisas separadas. Uma despesa no débito tem um movimento. Uma despesa no crédito não tem movimento próprio: o dinheiro só sai quando a fatura é paga.
+1. Despesa, estorno, pagamento de fatura, entrada, transferência e ajuste são movimentos, numa tabela só, e o tipo diz o que cada um é. A despesa é o movimento de saída: no débito, Pix, dinheiro ou boleto pago, ela mesma tira o dinheiro da conta. No crédito, ela fica na fatura e não mexe em conta: o dinheiro só sai quando a fatura é paga.
 2. Formas de pagamento de uma despesa: débito, Pix, boleto, crédito, dinheiro ou nenhuma.
-3. Uma despesa pode ser livre (forma "nenhuma") e receber a forma de pagamento depois. A despesa livre sempre abate da conta padrão, porque quase sempre é uma compra no débito que não foi lançada: nasce `paga`, com movimento saindo da conta padrão do momento.
+3. Uma despesa pode ser livre (forma "nenhuma") e receber a forma de pagamento depois. A despesa livre sempre abate da conta padrão, porque quase sempre é uma compra no débito que não foi lançada: nasce `paga` e sai da conta padrão do momento.
 4. Estados de uma despesa:
    - `prevista`: gerada por conta fixa, ainda não aconteceu
    - `a_pagar`: valor conhecido, ainda não paga
    - `na_fatura`: feita no crédito, a fatura ainda não foi paga
-   - `paga`
-5. Débito, Pix e dinheiro: a despesa já nasce `paga`, com o movimento correspondente. No dinheiro, o movimento sai da conta do tipo `dinheiro`; nas outras formas, de uma conta corrente. A poupança nunca é forma de pagamento (regra 36).
-   - Boleto: nasce `a_pagar` e passa a `paga` quando é pago, com o movimento da conta que pagou. Se a notificação já disser que o boleto foi pago, nasce `paga`.
+   - `paga` (no banco, `realizada`, o mesmo estado da entrada recebida e da transferência feita)
+5. Débito, Pix e dinheiro: a despesa já nasce `paga` e tira o valor da conta. No dinheiro, sai da conta do tipo `dinheiro`; nas outras formas, de uma conta corrente. A poupança nunca é forma de pagamento (regra 36).
+   - Boleto: nasce `a_pagar` e passa a `paga` quando é pago, saindo da conta que pagou na data do pagamento. A data da compra continua guardada. Se a notificação já disser que o boleto foi pago, nasce `paga`.
    - Saque no caixa eletrônico é transferência da corrente para a conta do tipo `dinheiro` (regra 23).
 6. Crédito: a despesa entra na fatura do cartão conforme a data de fechamento e fica `na_fatura`. Quando a fatura é paga, todas as despesas dela passam para `paga`.
    - Compra feita antes da data de fechamento entra na fatura que fecha nessa data. A partir dela, inclusive no próprio dia, vai para a próxima. Vale para compra à vista e para a parcela 1.
    - Vale a data real de cada fatura, porque o banco muda o fechamento em feriado e fim de semana. Se o banco fizer diferente, a despesa pode ser movida de fatura, e a mudança fica registrada.
-7. O pagamento da fatura é um movimento, nunca uma despesa nova. Isso evita contar a mesma compra duas vezes.
+7. O pagamento da fatura é um movimento do tipo pagamento de fatura, nunca uma despesa nova: a compra conta no orçamento, e o pagamento, no saldo e no fluxo de caixa. Isso evita contar a mesma compra duas vezes.
 8. Estados da fatura: `aberta`, `fechada`, `paga`. Não existe pagamento parcial. Fatura paga pode ser editada, para corrigir lançamento errado, e o pagamento dela acompanha o novo total.
 
 ### Conta padrão
@@ -74,13 +74,13 @@ Não é produto. Não será vendido nem lançado.
    - O mês da fatura é o do vencimento previsto pelo dia do cartão. Se o banco adiar o vencimento para o mês seguinte, a fatura continua no mês original.
    - Contam a despesa paga, a pagar e na fatura. O estorno desconta no mês em que ele cai, pela mesma regra (no crédito, a fatura em que entrou), e não no mês da compra original.
    - A prevista de conta fixa aparece à parte, como previsto, fora do gasto.
-14. **Fluxo de caixa**: usa a data do movimento, ou seja, quando o dinheiro sai ou entra de fato.
+14. **Fluxo de caixa**: usa a data em que o dinheiro sai ou entra de fato: a do movimento, ou a do pagamento no boleto pago. A compra no crédito fica de fora, e entra o pagamento da fatura.
    - Entradas, saídas (com o pagamento de fatura) e estornos aparecem à parte, e o resultado do mês é entradas mais estornos menos saídas. Transferência e ajuste ficam de fora.
 
 ### Parcelado
 
 15. Cada parcela é uma despesa na fatura em que cai e conta no orçamento do mês de vencimento dessa fatura (regra 13). Todas as parcelas são criadas na hora da compra, já nas faturas dos meses seguintes, para a projeção enxergar o que vem.
-16. O valor total fica guardado no parcelamento, para análises (ex.: "quanto decidi gastar em compras parceladas este ano").
+16. As parcelas da mesma compra ficam ligadas por um identificador comum e guardam o número de parcelas. O valor total é a soma delas, para análises (ex.: "quanto decidi gastar em compras parceladas este ano"). Editar muda a compra inteira ou uma parcela só.
 
 ### Contas fixas
 
@@ -113,9 +113,9 @@ Não é produto. Não será vendido nem lançado.
 ### Estorno
 
 22. Estorno abate a despesa original e, se ela foi no crédito, a fatura. Estorno não conta como entrada.
-   - O estorno é uma despesa própria, negativa e ligada à original. Isso permite estorno parcial e preserva o histórico.
+   - O estorno é um movimento próprio, do tipo estorno, com valor positivo e ligado à compra original. Isso permite estorno parcial e preserva o histórico.
    - No crédito, o estorno segue o banco: entra na fatura aberta na data do estorno, mesmo que a fatura da compra já tenha sido paga. No orçamento, conta pelo mês de vencimento dessa fatura.
-   - No débito ou Pix, o dinheiro volta para a conta num movimento do tipo `estorno`, que entra no fluxo de caixa mas não conta como entrada.
+   - No débito ou Pix, o próprio estorno devolve o dinheiro à conta: entra no fluxo de caixa, mas não conta como entrada.
 
 ### Transferências
 
@@ -152,7 +152,8 @@ Não é produto. Não será vendido nem lançado.
 
 34. Toda escrita no banco, de qualquer autor (`regra`, `ia` ou `voce`), fica no histórico com o antes, o depois, o motivo e quando. Desfazer reaplica o "antes" e também fica registrado.
    - Uma operação é tudo o que uma ação gravou junto, e se desfaz junto: cada registro volta ao "antes", na ordem inversa. Desfazer um desfazer refaz.
-   - Só desfaz se for seguro: nada do que a operação gravou mudou depois; nada feito depois se apoia nela (um estorno sobre a compra, uma compra ou um pagamento na fatura que ela criou); e a fatura, a compra parcelada ou a compra original para onde algo voltaria não mudou depois. Se não for seguro, a tela diz o que bloqueou.
+   - Só desfaz se for seguro: nada do que a operação gravou mudou depois; nada feito depois se apoia nela (um estorno sobre a compra, uma compra ou um pagamento na fatura que ela criou); e a fatura ou a compra original para onde algo voltaria não mudou depois, nem outra parcela da mesma compra. Se não for seguro, a tela diz o que bloqueou.
+   - As operações de antes da tabela única de movimentos, quando despesa, parcelamento e movimento eram tabelas separadas, continuam no histórico, mas não se desfazem por ele.
    - Não se desfaz pelo histórico o que a rotina automática gravou (a prevista se apaga em Contas fixas) nem o pareamento ou a revogação do celular.
    - Exceção: o sinal de vida do celular não entra no histórico quando só muda a hora do último contato.
 35. O autor vem da autenticação, nunca de um parâmetro. Escrita da IA sem motivo é recusada.
@@ -260,12 +261,10 @@ Todas as tabelas têm dono (usuário) e permissões por usuário. O schema compl
 | conta | instituicao (não no dinheiro), nome, tipo (corrente, poupanca, dinheiro), cheque_especial (só corrente), arquivada |
 | cartao | instituicao, nome, bandeira, limite, dia_fechamento, dia_vencimento, conta_pagadora (corrente; vazio = a padrão), finais (lista de 4 dígitos), arquivado |
 | categoria | nome, tipo (gasto, entrada), orcamento_mensal |
-| despesa | valor, data_compra, categoria, descricao, estabelecimento, forma, conta (fora do crédito) ou cartao (no crédito), status, fatura, parcelamento, numero_parcela, conta_fixa, mes_conta_fixa, estorno_de |
 | fatura | cartao, mes_referencia (mês do vencimento), data_fechamento, vencimento, status |
-| movimento | conta, valor, data, tipo (saida, entrada, transferencia, estorno, ajuste), conta_destino, categoria (para entradas), fatura (se for pagamento de fatura), despesa (despesa fora do crédito, ou o estorno dela), conta_fixa, mes_conta_fixa, status (prevista, realizada), motivo (obrigatório no ajuste), saldo_inicial (um por conta, só no ajuste) |
-| parcelamento | valor_total, num_parcelas, data_compra, cartao, descricao, estabelecimento |
+| movimento | tipo (saida, entrada, transferencia, pagamento_fatura, estorno, ajuste), status (prevista, a_pagar, na_fatura, realizada), valor, data (da compra, na saída), data_pagamento (só no boleto pago), forma (só na saída e no estorno), conta (fora do crédito) ou cartao (no crédito; no pagamento, o cartão da fatura), conta_destino (na transferência), fatura, categoria (de gasto na saída e no estorno, de entrada na entrada), descricao, estabelecimento, parcelamento (identificador comum das parcelas, sem tabela própria), numero_parcela, num_parcelas, conta_fixa, mes_conta_fixa, estorno_de, motivo (obrigatório no ajuste), saldo_inicial (um por conta, só no ajuste) |
 | conta_fixa | nome, valor_estimado, dia_vencimento, direcao (saida, entrada), categoria, forma, conta (vazio = a padrão) ou cartao (no crédito), ativa, termina_em (último mês, vazio = sem fim), gerada_ate |
-| notificacao | dispositivo, app_origem, pacote_android, texto_original, dados_brutos, recebida_em, chave_idempotencia, extraido, classificacao (transacao, informativo, duvida), status (nova, aprovada, descartada, duplicata), decidido_por (regra, ia, voce), motivo, decidido_em, despesa ou movimento gerado, duplicata_de |
+| notificacao | dispositivo, app_origem, pacote_android, texto_original, dados_brutos, recebida_em, chave_idempotencia, extraido, classificacao (transacao, informativo, duvida), status (nova, aprovada, descartada, duplicata), decidido_por (regra, ia, voce), motivo, decidido_em, movimento gerado, duplicata_de |
 | meta | nome, valor_alvo, prazo, descricao |
 | dispositivo | nome, token_hash, ultimo_contato_em, revogado_em |
 | historico | tabela, registro, operacao, antes, depois, autor (regra, ia, voce), motivo, cliente_oauth, desfaz |

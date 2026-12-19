@@ -106,14 +106,14 @@ select public.salvar_movimento(pg_temp.id('salario'), 'transferencia', 5100, '20
 select is((select (tipo, conta_destino_id, categoria_id)::text from public.movimento where id = pg_temp.id('salario')),
           ('transferencia', pg_temp.id('nubank'), null::uuid)::text, 'virar transferência tira a categoria');
 
--- A saída de uma despesa se edita pela despesa.
+-- A saída de uma despesa se edita pela despesa. A compra no Pix é ela mesma
+-- o movimento de saída.
 insert into ids values ('pix', public.salvar_despesa(null, 30, '2026-12-08', 'pix', pg_temp.id('nubank')));
-insert into ids select 'saida_pix', id from public.movimento where despesa_id = pg_temp.id('pix');
 select throws_ok(format($$select public.salvar_movimento(%L, 'entrada', 30, '2026-12-08', %L)$$,
-                        pg_temp.id('saida_pix'), pg_temp.id('nubank')),
+                        pg_temp.id('pix'), pg_temp.id('nubank')),
                  '22023', 'Este movimento é de uma despesa ou de um estorno: edite por lá',
                  'a saída de uma despesa não se edita como movimento');
-select throws_ok(format($$select public.excluir_movimento(%L)$$, pg_temp.id('saida_pix')),
+select throws_ok(format($$select public.excluir_movimento(%L)$$, pg_temp.id('pix')),
                  '22023', 'Este movimento é de uma despesa ou de um estorno: exclua por lá',
                  'nem se exclui como movimento');
 

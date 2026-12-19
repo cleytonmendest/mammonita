@@ -111,21 +111,23 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
       supabase.rpc("faturas_a_pagar"),
       // Os previstos do mês: as contas fixas ainda pendentes.
       supabase
-        .from("despesa")
-        .select("id, valor, data:data_compra, conta_fixa_id")
+        .from("movimento")
+        .select("id, valor, data, conta_fixa_id")
+        .eq("tipo", "saida")
         .eq("status", "prevista")
         .eq("mes_conta_fixa", primeiroDia)
         .returns<Prevista[]>(),
       supabase
         .from("movimento")
         .select("id, valor, data, conta_fixa_id")
+        .eq("tipo", "entrada")
         .eq("status", "prevista")
         .eq("mes_conta_fixa", primeiroDia)
         .returns<Prevista[]>(),
       supabase.from("conta_fixa").select("id, nome"),
       // O alerta da regra 20, de qualquer mês.
-      supabase.from("despesa").select("id", { count: "exact", head: true }).eq("status", "prevista").lt("data_compra", hoje),
-      supabase.from("movimento").select("id", { count: "exact", head: true }).eq("status", "prevista").lt("data", hoje),
+      supabase.from("movimento").select("id", { count: "exact", head: true }).eq("tipo", "saida").eq("status", "prevista").lt("data", hoje),
+      supabase.from("movimento").select("id", { count: "exact", head: true }).eq("tipo", "entrada").eq("status", "prevista").lt("data", hoje),
       // A caixa de entrada: o que espera você decidir e o que a regra lançou.
       supabase.from("notificacao").select("id", { count: "exact", head: true }).eq("status", "nova").not("lida_em", "is", null),
       supabase.from("notificacao").select("id", { count: "exact", head: true }).eq("status", "aprovada").eq("decidido_por", "regra"),

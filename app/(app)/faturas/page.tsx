@@ -14,6 +14,8 @@ type Fatura = {
   vencimento: string;
   status: "aberta" | "fechada" | "paga";
 };
+// A compra e o estorno da fatura. O estorno tem valor positivo: o tipo diz
+// que ele devolve.
 type Despesa = {
   id: string;
   fatura_id: string;
@@ -25,7 +27,7 @@ type Despesa = {
   estorno_de: string | null;
   parcelamento_id: string | null;
   numero_parcela: number | null;
-  parcelamento: { num_parcelas: number } | null;
+  num_parcelas: number | null;
 };
 type Pagamento = { fatura_id: string; conta_id: string; data: string; valor: number };
 type Busca = Promise<{ mes?: string | string[] }>;
@@ -71,21 +73,27 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
   const ids = faturas.data.map((f) => f.id);
   const [despesas, pagamentos] = await Promise.all([
     supabase
-      .from("despesa")
+      .from("movimento")
       .select(
-        "id, fatura_id, valor, data_compra, descricao, estabelecimento, categoria_id, estorno_de, parcelamento_id, numero_parcela, parcelamento(num_parcelas)",
+        "id, fatura_id, valor, data_compra:data, descricao, estabelecimento, categoria_id, estorno_de, parcelamento_id, numero_parcela, num_parcelas",
       )
+      .in("tipo", ["saida", "estorno"])
       .in("fatura_id", ids)
-      .order("data_compra")
+      .order("data")
       .order("criado_em")
       .returns<Despesa[]>(),
-    supabase.from("movimento").select("fatura_id, conta_id, data, valor").in("fatura_id", ids).returns<Pagamento[]>(),
+    supabase
+      .from("movimento")
+      .select("fatura_id, conta_id, data, valor")
+      .eq("tipo", "pagamento_fatura")
+      .in("fatura_id", ids)
+      .returns<Pagamento[]>(),
   ]);
   if (despesas.error || pagamentos.error) return ERRO;
 
   // O estorno pode estar numa fatura e a compra dele em outra.
   const idsDasOriginais = [...new Set(despesas.data.flatMap((d) => (d.estorno_de ? [d.estorno_de] : [])))];
-  const originais = await supabase.from("despesa").select("id, descricao, estabelecimento").in("id", idsDasOriginais);
+  const originais = await supabase.from("movimento").select("id, descricao, estabelecimento").in("id", idsDasOriginais);
   if (originais.error) return ERRO;
 
   const conta = new Map(contas.data.map((c) => [c.id, c]));
@@ -104,8 +112,10 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
   function titulo(d: Despesa) {
     if (d.estorno_de) return `Estorno de ${nomeDaOriginal.get(d.estorno_de) ?? "despesa"}${d.descricao ? ` (${d.descricao})` : ""}`;
     const nome = d.estabelecimento ?? d.descricao ?? "Sem descrição";
-    return d.numero_parcela ? `${nome} (parcela ${d.numero_parcela} de ${d.parcelamento?.num_parcelas ?? "?"})` : nome;
+    return d.numero_parcela ? `${nome} (parcela ${d.numero_parcela} de ${d.num_parcelas ?? "?"})` : nome;
   }
+
+  const valorNaFatura = (d: Despesa) => (d.estorno_de ? -Number(d.valor) : Number(d.valor));
 
   return (
     <>
@@ -129,7 +139,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
         ordenadas.map((f) => {
           const cartao = cartaoPorId.get(f.cartao_id);
           const itens = despesas.data.filter((d) => d.fatura_id === f.id);
-          const total = Math.round(itens.reduce((soma, d) => soma + Number(d.valor), 0) * 100) / 100;
+          const total = Math.round(itens.reduce((soma, d) => soma + valorNaFatura(d), 0) * 100) / 100;
           const pagamento = pagamentoDa.get(f.id);
           const fechou = hoje >= f.data_fechamento;
           const padrao = cartao?.conta_pagadora_id ?? principalId;
@@ -172,12 +182,12 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
                             ].join(" · ")}
                           </p>
                         </div>
-                        <p className="shrink-0 tabular-nums">{formatarValor(Number(d.valor))}</p>
+                        <p className="shrink-0 tabular-nums">{formatarValor(valorNaFatura(d))}</p>
                       </div>
                       <MoverDespesa
                         despesaId={d.id}
                         titulo={titulo(d)}
-                        comAsSeguintes={d.numero_parcela !== null && d.numero_parcela < (d.parcelamento?.num_parcelas ?? 0)}
+                        comAsSeguintes={d.numero_parcela !== null && d.numero_parcela < (d.num_parcelas ?? 0)}
                       />
                     </li>
                   ))}

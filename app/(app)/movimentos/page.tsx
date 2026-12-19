@@ -6,14 +6,24 @@ import { diaEMes, hojeEmSaoPaulo, lerMes, limitesDoMes, mesCurto } from "@/lib/d
 import { EditarMovimento, type MovimentoEditavel } from "./formularios";
 
 type Movimento = Omit<MovimentoEditavel, "tipo"> & {
-  tipo: MovimentoEditavel["tipo"] | "saida" | "estorno";
-  status: "prevista" | "realizada";
-  despesa_id: string | null;
-  fatura_id: string | null;
+  tipo: MovimentoEditavel["tipo"] | "saida" | "estorno" | "pagamento_fatura";
+  status: "prevista" | "a_pagar" | "na_fatura" | "realizada";
+  data_pagamento: string | null;
+  estabelecimento: string | null;
+  estorno_de: string | null;
   conta_fixa_id: string | null;
   saldo_inicial: boolean;
+  criado_em: string;
   fatura: { mes_referencia: string; cartao_id: string } | null;
 };
+
+// Aqui fica só o que mexe no dinheiro de uma conta: a compra paga fora do
+// crédito, o estorno que voltou para a conta, o pagamento de fatura, a entrada
+// (prevista ou não), a transferência e o ajuste. A compra no crédito, a
+// prevista de saída e o boleto a pagar ficam em Despesas.
+const NA_CONTA = "tipo.in.(entrada,transferencia,ajuste,pagamento_fatura),and(tipo.in.(saida,estorno),status.eq.realizada,conta_id.not.is.null)";
+const COLUNAS =
+  "id, tipo, valor, data, data_pagamento, conta_id, conta_destino_id, categoria_id, descricao, estabelecimento, motivo, status, estorno_de, conta_fixa_id, saldo_inicial, criado_em, fatura(mes_referencia, cartao_id)";
 type Busca = Promise<{ mes?: string | string[] }>;
 
 export default function PaginaMovimentos({ searchParams }: { searchParams: Busca }) {
@@ -32,6 +42,7 @@ const ROTULO_DO_TIPO: Record<Movimento["tipo"], string> = {
   transferencia: "Transferência",
   estorno: "Estorno",
   ajuste: "Ajuste",
+  pagamento_fatura: "Saída",
 };
 
 async function Conteudo({ searchParams }: { searchParams: Busca }) {
@@ -44,12 +55,11 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
   const [movimentos, contas, cartoes, categorias, perfil] = await Promise.all([
     supabase
       .from("movimento")
-      .select(
-        "id, tipo, valor, data, conta_id, conta_destino_id, categoria_id, descricao, motivo, status, despesa_id, fatura_id, conta_fixa_id, saldo_inicial, fatura(mes_referencia, cartao_id)",
-      )
+      .select(COLUNAS)
+      .or(NA_CONTA)
+      .is("data_pagamento", null)
       .gte("data", inicio)
       .lt("data", fim)
-      .order("data", { ascending: false })
       .order("criado_em", { ascending: false })
       .returns<Movimento[]>(),
     // Também as arquivadas, para dar nome aos movimentos antigos delas.
@@ -59,13 +69,39 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
     supabase.from("usuario").select("conta_principal_id").eq("id", id).maybeSingle(),
   ]);
 
-  if (movimentos.error || contas.error || cartoes.error || categorias.error || perfil.error) {
+  // O boleto pago tira o dinheiro da conta no dia do pagamento, que pode ser
+  // outro mês; e o estorno aparece com o nome da compra que ele devolve.
+  const [boletos, originais] = movimentos.error
+    ? [null, null]
+    : await Promise.all([
+        supabase
+          .from("movimento")
+          .select(COLUNAS)
+          .gte("data_pagamento", inicio)
+          .lt("data_pagamento", fim)
+          .order("criado_em", { ascending: false })
+          .returns<Movimento[]>(),
+        supabase
+          .from("movimento")
+          .select("id, descricao, estabelecimento")
+          .in("id", [...new Set(movimentos.data.flatMap((m) => (m.estorno_de ? [m.estorno_de] : [])))]),
+      ]);
+
+  if (
+    movimentos.error || !boletos || boletos.error || !originais || originais.error ||
+    contas.error || cartoes.error || categorias.error || perfil.error
+  ) {
     return (
       <p role="alert" className="text-sm text-destructive">
         Não deu para carregar os movimentos. Atualize a página.
       </p>
     );
   }
+  // Do mais recente para o mais antigo, pelo dia em que o dinheiro se moveu.
+  const lista = [...movimentos.data, ...boletos.data]
+    .map((m) => ({ ...m, data: m.data_pagamento ?? m.data }))
+    .sort((a, b) => b.data.localeCompare(a.data) || b.criado_em.localeCompare(a.criado_em));
+  const nomeDaOriginal = new Map(originais.data.map((o) => [o.id, o.estabelecimento ?? o.descricao]));
 
   const nomeDaConta = new Map(contas.data.map((c) => [c.id, c.nome]));
   const nomeDoCartao = new Map(cartoes.data.map((c) => [c.id, c.nome]));
@@ -84,15 +120,16 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
   // edita-se aqui, sempre como entrada. O saldo inicial muda na tela da conta.
   function motivoSemEdicao(m: Movimento) {
     if (m.saldo_inicial) return "Edite na tela da conta";
-    if (m.despesa_id) return m.tipo === "estorno" ? "Edite o estorno em Despesas" : "Edite em Despesas";
-    if (m.fatura_id) return "Edite em Faturas";
+    if (m.tipo === "saida") return "Edite em Despesas";
+    if (m.tipo === "estorno") return "Edite o estorno em Despesas";
+    if (m.tipo === "pagamento_fatura") return "Edite em Faturas";
     if (m.status === "prevista") return "Confirme em Contas fixas";
     return null;
   }
 
   function valorComSinal(m: Movimento) {
     const valor = Number(m.valor);
-    if (m.tipo === "saida") return `− ${formatarValor(valor)}`;
+    if (m.tipo === "saida" || m.tipo === "pagamento_fatura") return `− ${formatarValor(valor)}`;
     if (m.tipo === "entrada" || m.tipo === "estorno") return `+ ${formatarValor(valor)}`;
     if (m.tipo === "ajuste") return `${valor < 0 ? "−" : "+"} ${formatarValor(Math.abs(valor))}`;
     return formatarValor(valor);
@@ -103,21 +140,25 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
       return `${nomeDaConta.get(m.conta_id) ?? "conta"} → ${m.conta_destino_id ? (nomeDaConta.get(m.conta_destino_id) ?? "conta") : "conta"}`;
     }
     if (m.tipo === "ajuste") return m.motivo ?? "Ajuste";
-    if (m.fatura) return `Fatura ${nomeDoCartao.get(m.fatura.cartao_id) ?? "do cartão"} de ${mesCurto(m.fatura.mes_referencia)}`;
+    if (m.tipo === "pagamento_fatura" && m.fatura) {
+      return `Fatura ${nomeDoCartao.get(m.fatura.cartao_id) ?? "do cartão"} de ${mesCurto(m.fatura.mes_referencia)}`;
+    }
+    if (m.tipo === "saida") return m.estabelecimento ?? m.descricao ?? "Sem descrição";
+    if (m.tipo === "estorno") return m.estabelecimento ?? (m.estorno_de ? nomeDaOriginal.get(m.estorno_de) : null) ?? "Sem descrição";
     return m.descricao ?? (m.categoria_id ? (nomeDaCategoria.get(m.categoria_id) ?? "Entrada") : "Sem descrição");
   }
 
-  const realizados = movimentos.data.filter((m) => m.status === "realizada");
-  const soma = (tipo: Movimento["tipo"]) =>
-    realizados.filter((m) => m.tipo === tipo).reduce((total, m) => total + Number(m.valor), 0);
+  const realizados = lista.filter((m) => m.status === "realizada");
+  const soma = (...tipos: Movimento["tipo"][]) =>
+    realizados.filter((m) => tipos.includes(m.tipo)).reduce((total, m) => total + Number(m.valor), 0);
   const resumo = [
     `Entradas ${formatarValor(soma("entrada"))}`,
-    `saídas ${formatarValor(soma("saida"))}`,
+    `saídas ${formatarValor(soma("saida", "pagamento_fatura"))}`,
     soma("estorno") > 0 ? `estornos ${formatarValor(soma("estorno"))}` : null,
   ]
     .filter(Boolean)
     .join(", ");
-  const dias = [...new Set(movimentos.data.map((m) => m.data))];
+  const dias = [...new Set(lista.map((m) => m.data))];
 
   return (
     <Secao
@@ -129,7 +170,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
           : undefined
       }
     >
-      {movimentos.data.length === 0 ? (
+      {lista.length === 0 ? (
         <p className="text-sm text-muted-foreground">Nenhum movimento neste mês.</p>
       ) : (
         <div className="flex flex-col gap-5">
@@ -137,7 +178,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
             <div key={dia}>
               <h3 className="text-sm font-medium text-muted-foreground">{diaEMes(dia)}</h3>
               <ul className="mt-1 flex flex-col divide-y divide-border">
-                {movimentos.data
+                {lista
                   .filter((m) => m.data === dia)
                   .map((m) => {
                     const linha = (
@@ -165,7 +206,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
                     const bloqueio = motivoSemEdicao(m);
                     return (
                       <li key={m.id} className="py-3">
-                        {bloqueio || m.tipo === "saida" || m.tipo === "estorno" ? (
+                        {bloqueio || m.tipo === "saida" || m.tipo === "estorno" || m.tipo === "pagamento_fatura" ? (
                           <div className="flex items-start justify-between gap-3">
                             {linha}
                             <span className="shrink-0 text-xs text-muted-foreground">{bloqueio}</span>

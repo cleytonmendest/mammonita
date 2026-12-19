@@ -10,7 +10,7 @@ language sql as $$
   insert into public.cartao (nome, dia_fechamento, dia_vencimento, conta_pagadora_id, instituicao_id)
   values (nome, fecha, vence, pagadora, instituicao) returning id
 $$;
-select plan(28);
+select plan(31);
 
 create or replace function public.hoje() returns date language sql stable set search_path = ''
 as $$ select '2027-01-10'::date $$;
@@ -94,10 +94,11 @@ insert into ids values
 select pg_temp.passo();
 insert into ops values ('lancar', pg_temp.ultima());
 select set_eq(
-  $$select r ->> 'tabela' as tabela, r ->> 'operacao' as operacao
+  $$select r ->> 'tabela' as tabela, r ->> 'operacao' as operacao, (r ->> 'registro_id')::uuid as registro_id,
+           (r -> 'depois' ->> 'conta_id')::uuid as conta_id
       from public.operacoes_do_historico(null, 1), jsonb_array_elements(registros) r$$,
-  $$values ('despesa', 'INSERT'), ('movimento', 'INSERT')$$,
-  'lançar no débito é uma operação só, com a despesa e o movimento');
+  format($$values ('movimento', 'INSERT', %L::uuid, %L::uuid)$$, pg_temp.id('feira'), pg_temp.id('nubank')),
+  'lançar no débito é uma operação só, com uma linha só: a compra, saindo da conta');
 select results_eq(
   $$select autor::text, bloqueio from public.operacoes_do_historico(null, 1)$$,
   $$values ('voce', null::text)$$,
@@ -119,20 +120,21 @@ select throws_ok(
 select public.desfazer_operacao(pg_temp.op('editar'));
 select pg_temp.passo();
 insert into ops values ('desfazer_edicao', pg_temp.ultima());
+-- A compra no débito é a própria saída: o saldo da conta acompanha o valor.
 select results_eq(
-  format($$select d.valor, m.valor from public.despesa d join public.movimento m on m.despesa_id = d.id
-            where d.id = %L$$, pg_temp.id('feira')),
-  $$values (100.00, 100.00)$$,
-  'desfazer a edição volta a despesa e o movimento ao valor de antes');
+  format($$select m.valor, s.saldo from public.movimento m join public.saldos() s on s.conta_id = m.conta_id
+            where m.id = %L$$, pg_temp.id('feira')),
+  $$values (100.00, 900.00)$$,
+  'desfazer a edição volta a despesa ao valor de antes, e o saldo da conta junto');
 select results_eq(
   format($$select desfaz_id, jsonb_array_length(desfeitos) from public.operacoes_do_historico(null, 1)$$),
-  format($$values (%s::bigint, 2)$$, pg_temp.op('editar')),
+  format($$values (%s::bigint, 1)$$, pg_temp.op('editar')),
   'o desfazer aponta para a operação desfeita e traz os registros dela');
 select is(
   (select count(*) from public.historico
     where desfaz in (select (r ->> 'id')::bigint from public.operacoes_do_historico(null, 100) o,
                      jsonb_array_elements(o.registros) r where o.historico_id = pg_temp.op('editar'))),
-  2::bigint, 'cada registro desfeito fica no histórico apontando para a linha que desfez');
+  1::bigint, 'cada registro desfeito fica no histórico apontando para a linha que desfez');
 select results_eq(
   format($$select desfeita_em is not null, bloqueio from public.operacoes_do_historico(null, 100)
             where historico_id = %s$$, pg_temp.op('editar')),
@@ -142,7 +144,7 @@ select results_eq(
 select public.desfazer_operacao(pg_temp.op('desfazer_edicao'));
 select pg_temp.passo();
 insert into ops values ('refazer', pg_temp.ultima());
-select is((select valor from public.despesa where id = pg_temp.id('feira')), 120.00,
+select is((select valor from public.movimento where id = pg_temp.id('feira')), 120.00,
   'desfazer o desfazer refaz a edição');
 
 
@@ -158,16 +160,16 @@ select is(pg_temp.bloqueio(pg_temp.op('refazer')),
 insert into ids values
   ('padaria', public.salvar_despesa(null, 50, '2027-01-06', 'debito', pg_temp.id('itau'), null, null, 'Padaria'));
 select pg_temp.passo();
-insert into ids select 'mov_padaria', id from public.movimento where despesa_id = pg_temp.id('padaria');
 select public.excluir_despesa(pg_temp.id('padaria'));
 select pg_temp.passo();
 select public.desfazer_operacao(pg_temp.ultima());
 select pg_temp.passo();
 select results_eq(
-  format($$select d.valor, d.descricao, m.id from public.despesa d join public.movimento m on m.despesa_id = d.id
-            where d.id = %L$$, pg_temp.id('padaria')),
-  format($$values (50.00, 'Padaria', %L::uuid)$$, pg_temp.id('mov_padaria')),
-  'desfazer a exclusão traz de volta a despesa e o movimento, com os mesmos ids');
+  format($$select m.valor, m.descricao, m.conta_id, s.saldo
+             from public.movimento m join public.saldos() s on s.conta_id = m.conta_id
+            where m.id = %L$$, pg_temp.id('padaria')),
+  format($$values (50.00, 'Padaria', %L::uuid, -50.00)$$, pg_temp.id('itau')),
+  'desfazer a exclusão traz de volta a despesa, com o mesmo id, saindo da conta de novo');
 
 
 -- O lugar para onde algo voltaria mudou depois -------------------------------------------------
@@ -176,7 +178,7 @@ insert into ids values
   ('presente', public.salvar_despesa(null, 200, '2026-12-20', 'credito', null, pg_temp.id('latam'), pg_temp.id('mercado'))),
   ('livro', public.salvar_despesa(null, 80, '2026-12-21', 'credito', null, pg_temp.id('latam'), pg_temp.id('mercado')));
 select pg_temp.passo();
-insert into ids select 'janeiro', fatura_id from public.despesa where id = pg_temp.id('presente');
+insert into ids select 'janeiro', fatura_id from public.movimento where id = pg_temp.id('presente');
 select public.mover_despesa(pg_temp.id('livro'), 'proxima');
 select pg_temp.passo();
 insert into ops values ('mover', pg_temp.ultima());
@@ -192,11 +194,27 @@ select public.desfazer_operacao(pg_temp.ultima());
 select pg_temp.passo();
 select results_eq(
   format($$select f.status::text, d.status::text,
-                  (select count(*) from public.movimento m where m.fatura_id = f.id)
-             from public.fatura f join public.despesa d on d.fatura_id = f.id where f.id = %L$$,
+                  (select count(*) from public.movimento m where m.fatura_id = f.id and m.tipo = 'pagamento_fatura')
+             from public.fatura f join public.movimento d on d.fatura_id = f.id and d.tipo = 'saida' where f.id = %L$$,
          pg_temp.id('janeiro')),
   $$values ('aberta', 'na_fatura', 0::bigint)$$,
   'desfazer o pagamento devolve a fatura e as compras ao que eram e apaga o pagamento');
+
+
+-- Compra parcelada: as parcelas andam juntas ---------------------------------------------------
+insert into ids values
+  ('fone', public.salvar_parcelamento(null, 300, 3, '2026-12-22', pg_temp.id('latam'), pg_temp.id('mercado'), null, 'Loja do fone'));
+select pg_temp.passo();
+insert into ids select 'fone_' || numero_parcela, id from public.movimento where parcelamento_id = pg_temp.id('fone');
+select public.salvar_parcela(pg_temp.id('fone_1'), 100, pg_temp.id('mercado'), 'Fone com estojo', 'Loja do fone');
+select pg_temp.passo();
+insert into ops values ('parcela_1', pg_temp.ultima());
+select is(pg_temp.bloqueio(pg_temp.op('parcela_1')), null, 'mudar uma parcela se desfaz');
+select public.salvar_parcela(pg_temp.id('fone_2'), 100, pg_temp.id('mercado'), 'Segunda parcela', 'Loja do fone');
+select pg_temp.passo();
+select is(pg_temp.bloqueio(pg_temp.op('parcela_1')),
+  'Uma parcela desta compra mudou depois. Desfaça antes o que veio depois.',
+  'mas não depois de outra parcela da mesma compra mudar');
 
 
 -- Perfil: só as colunas que mudaram ---------------------------------------------------------
@@ -253,6 +271,19 @@ select results_eq(
   $$values ('ia', 'Categoria criada por engano')$$,
   'com motivo, o desfazer da IA fica no histórico com o motivo');
 select pg_temp.entrar('aaaaaaaa-0000-0000-0000-000000000001');
+
+
+-- Operação de antes da tabela única ----------------------------------------------------------
+-- Uma compra lançada antes da mudança, gravada na tabela despesa, que saiu.
+reset role;
+insert into public.historico (id, dono_id, tabela, registro_id, operacao, depois, autor, feito_em) overriding system value
+values (-2, 'aaaaaaaa-0000-0000-0000-000000000001', 'despesa', gen_random_uuid(), 'INSERT',
+        '{"valor": 40.00, "data_compra": "2026-12-15", "forma": "debito", "status": "paga"}', 'voce',
+        now() - interval '2 days');
+set local role authenticated;
+select throws_ok('select public.desfazer_operacao(-2)', 'P0001',
+  'Não dá para desfazer: Despesas, parcelados e movimentos agora ficam numa tabela só: esta operação, de antes da mudança, não se desfaz por aqui.',
+  'a operação antiga com despesa avisa que não se desfaz mais');
 
 
 -- Leitura: ordem, páginas e quem vê ------------------------------------------------------------

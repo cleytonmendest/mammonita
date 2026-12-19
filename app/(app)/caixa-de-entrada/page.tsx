@@ -70,7 +70,8 @@ async function Conteudo() {
     supabase.from("notificacao").select(CAMPOS).eq("status", "nova").order("recebida_em", { ascending: false }).returns<Notificacao[]>(),
     supabase
       .from("notificacao")
-      .select(`${CAMPOS}, despesa(valor, data_compra, forma, conta_id, cartao_id, categoria_id, estabelecimento, descricao)`)
+      // A compra que a regra lançou: o movimento ligado à notificação.
+      .select(`${CAMPOS}, despesa:movimento(valor, data_compra:data, forma, conta_id, cartao_id, categoria_id, estabelecimento, descricao)`)
       .eq("status", "aprovada")
       .eq("decidido_por", "regra")
       .order("recebida_em", { ascending: false })
@@ -109,9 +110,10 @@ async function Conteudo() {
       : { data: [] as Notificacao[], error: null },
     previstaIds.length > 0
       ? supabase
-          .from("despesa")
+          .from("movimento")
           .select("id, conta_fixa(nome)")
           .in("id", previstaIds)
+          .eq("tipo", "saida")
           .eq("status", "prevista")
           .returns<{ id: string; conta_fixa: { nome: string } | null }[]>()
       : { data: [] as { id: string; conta_fixa: { nome: string } | null }[], error: null },
