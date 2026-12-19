@@ -229,6 +229,7 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
   - Em Despesas, a compra lançada pela regra aparece marcada como "Não auditada" até ser conferida.
 - Lançar e editar despesas, entradas, contas fixas e parcelamentos.
   - Despesa, entrada, transferência e ajuste se lançam pelo botão + no canto de toda tela, num modal, sem sair da tela em que você está.
+  - Em Contas fixas e em Categorias, o mesmo + também cadastra a conta fixa ou a categoria, no mesmo tipo de modal.
 - Contas e Cartões têm telas próprias, cada uma com a lista, o cadastro e a edição. Na conta: saldo de hoje, disponível, saldo inicial, cheque especial, finais do débito e arquivar. No cartão: limite disponível, finais extras e arquivar.
 - Instalável no Android. Sem internet, mostra o último estado salvo, só para leitura.
   - Cada tela aberta com internet fica salva no aparelho como estava da última vez (cada mês e cada página do histórico contam), até as 60 mais recentes. A cópia se atualiza ao abrir a tela, ao trocar de tela e quando o app vai para segundo plano. Tela nunca aberta mostra que não foi salva.
