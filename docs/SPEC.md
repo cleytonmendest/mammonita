@@ -86,16 +86,25 @@ Não é produto. Não será vendido nem lançado.
 
 17. Uma conta fixa de saída gera, todo mês, uma despesa `prevista`.
 18. Uma conta fixa de entrada gera, todo mês, uma entrada prevista.
-   - A prevista nasce numa rotina diária do banco, às 3h de Brasília, com o valor estimado e a data de vencimento do mês. Vencimento no dia 31 cai no último dia dos meses mais curtos.
-   - Conta fixa cadastrada no meio do mês só ganha a prevista deste mês se o vencimento ainda não passou; senão, começa no mês seguinte.
-   - "Não vai ter este mês" apaga a prevista do mês, e ela não volta.
-   - Editar a conta fixa muda a prevista pendente; o que já foi confirmado não muda. Saída ou entrada não muda depois de criada.
-   - Desativar para de gerar e apaga a prevista pendente. Excluir só vale para conta fixa que nunca teve lançamento confirmado; se teve, desative.
+   - As previstas existem do mês atual até 11 meses à frente (12 meses), com o valor estimado e a data de vencimento de cada mês. Vencimento no dia 31 cai no último dia dos meses mais curtos.
+   - Ao cadastrar, os 12 meses nascem na hora. O mês atual fica de fora se o vencimento dele já passou: a conta fixa começa no mês seguinte.
+   - Uma rotina diária do banco, às 3h de Brasília, mantém a janela: em geral, só gera o mês que entra no fim dela.
+   - A conta fixa pode ter um último mês ("Termina em"). Depois dele, não nascem previstas. Mudar o último mês apaga as previstas pendentes que passam dele ou gera as que faltam até ele.
+   - Mudar ou apagar a prevista de um mês pergunta até onde vale, como no Google Agenda: só este mês, este e os próximos, ou todos. O que já foi confirmado nunca muda nem some por aqui.
+   - Mudar só este mês muda o valor, o dia, a forma, a conta ou a categoria daquele mês. O nome é da conta fixa inteira.
+   - Mudar este e os próximos muda a conta fixa e as previstas pendentes daquele mês em diante; mudar todos, a conta fixa e todas as pendentes. Editar a conta fixa pelo cadastro é o mesmo que todos.
+   - Nos dois, e no cadastro, vale só o campo que você mudou: ele passa para todos os meses que a mudança alcança, mesmo os mudados só naquele mês. O resto de cada mês fica como está. Ex.: com março mudado para o dia 25, mudar o valor em todos muda o valor de março, e o dia 25 fica; mudar só o último mês não mexe em valor nem dia.
+   - Apagar só este mês apaga a prevista do mês, e ela não volta, nem com edições depois.
+   - Apagar este e os próximos faz a conta fixa terminar no mês anterior e apaga as previstas pendentes daquele mês em diante.
+   - Apagar todos apaga as previstas pendentes e desativa a conta fixa; se ela nunca teve lançamento confirmado, ela é excluída.
+   - Saída ou entrada não muda depois de criada.
+   - Desativar para de gerar e apaga as previstas pendentes; reativar gera de novo a partir deste mês. Excluir só vale para conta fixa que nunca teve lançamento confirmado; se teve, desative.
 19. Quando o lançamento real chega, ele é casado com o previsto: a própria prevista vira o lançamento real.
-   - Confirmar abre o lançamento preenchido com os dados da conta fixa e a data de hoje. A prevista segue a regra da forma de pagamento: débito e Pix nascem pagos, crédito vai para a fatura, boleto fica a pagar (ou pago, com a data). A entrada vira entrada realizada.
+   - Confirmar, em qualquer mês, abre o lançamento preenchido com os dados da prevista e a data de hoje. A prevista segue a regra da forma de pagamento: débito e Pix nascem pagos, crédito vai para a fatura, boleto fica a pagar (ou pago, com a data). A entrada vira entrada realizada.
    - Depois de confirmado, é um lançamento comum: edita-se ou exclui-se em Despesas ou Movimentos e continua ligado à conta fixa e ao mês. Excluí-lo não traz a prevista de volta.
 20. Se o lançamento real não chegar até a data de vencimento, isso vira alerta.
-   - A prevista vencida aparece como atrasada na tela de contas fixas e num aviso na página inicial, e também no painel, quando ele existir.
+   - A prevista vencida aparece como atrasada na tela de contas fixas e num aviso no painel. A prevista de um mês futuro não é alerta.
+   - Saldos, fluxo de caixa, total do mês em Despesas, faturas e limite do cartão contam só o realizado. A prevista no crédito só entra na fatura e no limite depois de confirmada. Em Despesas e Movimentos, ela aparece marcada como prevista e fora do total, em qualquer mês.
 
 ### Entradas
 
@@ -144,7 +153,7 @@ Não é produto. Não será vendido nem lançado.
 34. Toda escrita no banco, de qualquer autor (`regra`, `ia` ou `voce`), fica no histórico com o antes, o depois, o motivo e quando. Desfazer reaplica o "antes" e também fica registrado.
    - Uma operação é tudo o que uma ação gravou junto, e se desfaz junto: cada registro volta ao "antes", na ordem inversa. Desfazer um desfazer refaz.
    - Só desfaz se for seguro: nada do que a operação gravou mudou depois; nada feito depois se apoia nela (um estorno sobre a compra, uma compra ou um pagamento na fatura que ela criou); e a fatura, a compra parcelada ou a compra original para onde algo voltaria não mudou depois. Se não for seguro, a tela diz o que bloqueou.
-   - Não se desfaz pelo histórico o que a rotina automática gravou (para a prevista, "Não vai ter este mês") nem o pareamento ou a revogação do celular.
+   - Não se desfaz pelo histórico o que a rotina automática gravou (a prevista se apaga em Contas fixas) nem o pareamento ou a revogação do celular.
    - Exceção: o sinal de vida do celular não entra no histórico quando só muda a hora do último contato.
 35. O autor vem da autenticação, nunca de um parâmetro. Escrita da IA sem motivo é recusada.
 
@@ -231,7 +240,7 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
 
 - Next.js (PWA) na Vercel, com o servidor MCP como rota do mesmo app (`/api/mcp`).
 - Supabase: Postgres, Auth, RLS e `pg_cron`. Regiões em São Paulo (Supabase `sa-east-1`, Vercel `gru1`).
-- Tarefas agendadas (previstas do mês, fechamento de fatura, alertas) rodam no `pg_cron`, não no cron da Vercel.
+- Tarefas agendadas (previstas das contas fixas, fechamento de fatura, alertas) rodam no `pg_cron`, não no cron da Vercel.
 - Regras que mudam estado são funções no Postgres, chamadas por todas as portas de entrada (app, MCP, webhook do celular e rotinas). O parser de notificações fica em TypeScript, numa rota da Vercel que só lê o texto e não acessa o banco: o `pg_cron` manda as notificações ainda não lidas para ela pelo `pg_net`, com um segredo, e aplica a leitura com funções no Postgres.
 - O webhook do celular é autenticado por token por dispositivo, guardado só como hash e revogável. São funções no Postgres, chamadas pela API do Supabase com a chave pública do projeto; a função confere o token antes de qualquer coisa.
 - Repositório único: Next.js na raiz, `supabase/`, `android/` e `docs/`.
@@ -254,7 +263,7 @@ Todas as tabelas têm dono (usuário) e permissões por usuário. O schema compl
 | fatura | cartao, mes_referencia (mês do vencimento), data_fechamento, vencimento, status |
 | movimento | conta, valor, data, tipo (saida, entrada, transferencia, estorno, ajuste), conta_destino, categoria (para entradas), fatura (se for pagamento de fatura), despesa (despesa fora do crédito, ou o estorno dela), conta_fixa, mes_conta_fixa, status (prevista, realizada), motivo (obrigatório no ajuste), saldo_inicial (um por conta, só no ajuste) |
 | parcelamento | valor_total, num_parcelas, data_compra, cartao, descricao, estabelecimento |
-| conta_fixa | nome, valor_estimado, dia_vencimento, direcao (saida, entrada), categoria, forma, conta (vazio = a padrão) ou cartao (no crédito), ativa |
+| conta_fixa | nome, valor_estimado, dia_vencimento, direcao (saida, entrada), categoria, forma, conta (vazio = a padrão) ou cartao (no crédito), ativa, termina_em (último mês, vazio = sem fim), gerada_ate |
 | notificacao | dispositivo, app_origem, pacote_android, texto_original, dados_brutos, recebida_em, chave_idempotencia, extraido, classificacao (transacao, informativo, duvida), status (nova, aprovada, descartada, duplicata), decidido_por (regra, ia, voce), motivo, decidido_em, despesa ou movimento gerado, duplicata_de |
 | meta | nome, valor_alvo, prazo, descricao |
 | dispositivo | nome, token_hash, ultimo_contato_em, revogado_em |

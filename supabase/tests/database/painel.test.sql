@@ -64,7 +64,7 @@ insert into ids values
 -- Estorno no débito, em janeiro, e no crédito, que entra na fatura aberta em 09/01: a de fevereiro.
 select public.salvar_estorno(null, pg_temp.id('feira'), 30, '2027-01-09');
 select public.salvar_estorno(null, pg_temp.id('presente'), 20, '2027-01-09');
--- Prevista de conta fixa: saída de janeiro, e uma entrada prevista.
+-- Contas fixas: as previstas de janeiro a dezembro, de saída e de entrada.
 insert into ids values
   ('aluguel', public.salvar_conta_fixa(null, 'Aluguel', 'saida', 2000, 15, pg_temp.id('casa'), 'boleto')),
   ('emprego', public.salvar_conta_fixa(null, 'Salário', 'entrada', 5000, 20, pg_temp.id('salario')));
@@ -120,15 +120,15 @@ select results_eq(
   'qualquer dia do mês vale pelo mês');
 select results_eq(
   $$select nome, gasto, previsto from public.orcamento_do_mes('2027-02-01')$$,
-  $$values ('Casa', 0::numeric, 0::numeric), ('Lazer', 0, 0), ('Mercado', 180.00, 0)$$,
-  'fevereiro: a compra de 08/01 no crédito, já descontado o estorno que caiu nessa fatura; sem linha sem categoria');
+  $$values ('Casa', 0::numeric, 2000.00), ('Lazer', 0, 0), ('Mercado', 180.00, 0)$$,
+  'fevereiro: a compra de 08/01 no crédito, já descontado o estorno que caiu nessa fatura, e a prevista do aluguel à parte; sem linha sem categoria');
 select results_eq(
   $$select nome, gasto from public.orcamento_do_mes('2026-12-01')$$,
   $$values ('Casa', 0::numeric), ('Lazer', 80.00), ('Mercado', 0)$$,
   'dezembro: o débito pela data da compra; o crédito de 20/12 não conta aqui');
 
 -- Confirmar a prevista leva o valor do previsto para o gasto.
-select public.salvar_despesa((select id from public.despesa where conta_fixa_id = pg_temp.id('aluguel')),
+select public.salvar_despesa((select id from public.despesa where conta_fixa_id = pg_temp.id('aluguel') and mes_conta_fixa = '2027-01-01'),
                              1950, '2027-01-10', 'boleto', null, null, pg_temp.id('casa'), 'Aluguel');
 select results_eq(
   $$select gasto, previsto from public.orcamento_do_mes('2027-01-01') where nome = 'Casa'$$,

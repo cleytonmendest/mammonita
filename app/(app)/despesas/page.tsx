@@ -127,7 +127,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
     return "Paga";
   }
 
-  // A prevista se confirma ou se dispensa em Contas fixas.
+  // A prevista se confirma, se muda ou se apaga em Contas fixas.
   function motivoSemEdicao(d: Despesa) {
     if (d.status === "prevista") return "Confirme em Contas fixas";
     return null;

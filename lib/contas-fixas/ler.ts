@@ -14,14 +14,47 @@ export type ContaFixaLida = {
   conta_id: string | null; // vazio = conta principal
   cartao_id: string | null; // só no crédito, no lugar da conta
   ativa: boolean;
+  termina_em: string | null; // o último mês, no dia 1º; vazio é sem fim
 };
+
+// Até onde vale mudar ou apagar a prevista de um mês, como no Google Agenda.
+export type Alcance = "so_este" | "este_e_proximos" | "todos";
+export const ALCANCES: { alcance: Alcance; rotulo: string }[] = [
+  { alcance: "so_este", rotulo: "Só este mês" },
+  { alcance: "este_e_proximos", rotulo: "Este e os próximos" },
+  { alcance: "todos", rotulo: "Todos os meses" },
+];
+
+export function lerAlcance(dados: FormData): Alcance | null {
+  const alcance = String(dados.get("alcance") ?? "");
+  return ALCANCES.some((a) => a.alcance === alcance) ? (alcance as Alcance) : null;
+}
+
+// O campo de mês manda "2027-12"; digitado à mão, também vale "12/2027".
+// Vazio é sem fim; undefined é um mês que não dá para ler.
+export function lerUltimoMes(texto: string): string | null | undefined {
+  if (!texto) return null;
+  const iso = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(texto);
+  if (iso) return `${iso[1]}-${iso[2]}-01`;
+  const br = /^(0?[1-9]|1[0-2])\/(\d{4})$/.exec(texto);
+  if (br) return `${br[2]}-${br[1].padStart(2, "0")}-01`;
+  return undefined;
+}
+
+// A prevista do dia 31 cai no dia 30 em abril. No formulário, ela volta a ser
+// do dia da conta fixa, para "todos os meses" não trocar 31 por 30.
+export function diaDoVencimento(diaDaContaFixa: number, data: string): number {
+  const [ano, mes, dia] = data.split("-").map(Number);
+  const ultimo = new Date(Date.UTC(ano, mes, 0)).getUTCDate();
+  return dia === Math.min(diaDaContaFixa, ultimo) ? diaDaContaFixa : dia;
+}
 
 function campo(dados: FormData, nome: string) {
   return String(dados.get(nome) ?? "").trim();
 }
 
 // Lê o formulário da conta fixa. O cadastro novo nasce ativo; a edição traz o
-// seletor "ativa" (sim ou não).
+// seletor "ativa" (sim ou não). A prevista de um mês usa o mesmo formulário.
 export function lerContaFixa(dados: FormData): { contaFixa: ContaFixaLida } | { erro: string } {
   const nome = campo(dados, "nome");
   if (!nome) return { erro: "Informe o nome." };
@@ -40,6 +73,9 @@ export function lerContaFixa(dados: FormData): { contaFixa: ContaFixaLida } | { 
     if (!forma || forma === "nenhuma") return { erro: "Escolha a forma de pagamento." };
   }
 
+  const termina = lerUltimoMes(campo(dados, "termina"));
+  if (termina === undefined) return { erro: "Informe o último mês como 2027-12, ou deixe vazio." };
+
   // O mesmo campo escolhe a conta ou, no crédito, o cartão.
   const escolhida = campo(dados, "conta") || null;
   return {
@@ -53,6 +89,7 @@ export function lerContaFixa(dados: FormData): { contaFixa: ContaFixaLida } | { 
       conta_id: forma === "credito" ? null : escolhida,
       cartao_id: forma === "credito" ? escolhida : null,
       ativa: campo(dados, "ativa") !== "nao",
+      termina_em: termina,
     },
   };
 }

@@ -56,6 +56,7 @@ const ROTULOS: Record<string, string> = {
   data_fechamento: "fechamento",
   mes_referencia: "mês",
   mes_conta_fixa: "mês da conta fixa",
+  termina_em: "último mês",
   prazo: "prazo",
   categoria_id: "categoria",
   conta_id: "conta",
@@ -93,7 +94,7 @@ const ROTULOS: Record<string, string> = {
 
 const DINHEIRO = new Set(["valor", "valor_total", "valor_estimado", "valor_alvo", "orcamento_mensal", "cheque_especial", "limite"]);
 const DATAS = new Set(["data_compra", "data", "vencimento", "data_fechamento", "prazo"]);
-const MESES = new Set(["mes_referencia", "mes_conta_fixa"]);
+const MESES = new Set(["mes_referencia", "mes_conta_fixa", "termina_em"]);
 const IDS = new Set([
   "categoria_id", "conta_id", "conta_destino_id", "conta_principal_id", "conta_pagadora_id", "cartao_id",
   "instituicao_id", "fatura_id", "conta_fixa_id",
@@ -303,6 +304,11 @@ export function resumoDaOperacao(registros: Registro[], nomes: Nomes): string {
     if (contaFixa.operacao === "DELETE") return `Conta fixa excluída: ${alvo}`;
     if (contaFixa.antes?.ativa === true && contaFixa.depois?.ativa === false) return `Conta fixa desativada: ${alvo}`;
     if (contaFixa.antes?.ativa === false && contaFixa.depois?.ativa === true) return `Conta fixa reativada: ${alvo}`;
+    // Apagar uma prevista "e as próximas" só muda o último mês.
+    if (so(contaFixa, ["termina_em"])) {
+      const fim = contaFixa.depois?.termina_em;
+      return fim ? `Conta fixa vai até ${mesCurto(String(fim))}: ${alvo}` : `Conta fixa sem último mês: ${alvo}`;
+    }
     return `Conta fixa editada: ${alvo}`;
   }
 
@@ -332,7 +338,8 @@ export function resumoDaOperacao(registros: Registro[], nomes: Nomes): string {
       return `Conta fixa confirmada: ${alvo} · ${valor(r)}`;
     }
     if (prevista && r.operacao === "INSERT") return `Prevista gerada: ${alvo} · ${valor(r)}`;
-    if (prevista && r.operacao === "DELETE") return `Prevista dispensada: ${alvo}`;
+    if (prevista && r.operacao === "DELETE") return `Prevista apagada: ${alvo}`;
+    if (prevista && r.operacao === "UPDATE") return `Prevista editada: ${alvo} · ${valor(r)}`;
     if (tabela === "despesa") {
       const estorno = Boolean(l.estorno_de);
       const nome = estorno ? "Estorno" : "Despesa";

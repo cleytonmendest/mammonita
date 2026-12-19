@@ -302,7 +302,8 @@ select pg_temp.entrar('aaaaaaaa-0000-0000-0000-000000000001');
 set local role authenticated;
 insert into ids values ('streaming',
   public.salvar_conta_fixa(null, 'Streaming', 'saida', 55.90, 20, pg_temp.id('mercado'), 'credito', null, pg_temp.id('latam')));
-insert into ids select 'prevista', d.id from public.despesa d where d.conta_fixa_id = pg_temp.id('streaming');
+insert into ids select 'prevista', d.id from public.despesa d
+  where d.conta_fixa_id = pg_temp.id('streaming') and d.mes_conta_fixa = '2027-01-01';
 reset role;
 select pg_temp.sem_usuario();
 select pg_temp.ler('latam1', 'com.nu.production', '2027-01-10 19:07+00',

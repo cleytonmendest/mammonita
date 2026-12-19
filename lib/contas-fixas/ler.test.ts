@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lerContaFixa } from "./ler";
+import { diaDoVencimento, lerAlcance, lerContaFixa, lerUltimoMes } from "./ler";
 
 function formulario(campos: Record<string, string>) {
   const dados = new FormData();
@@ -22,7 +22,17 @@ describe("lerContaFixa", () => {
         conta_id: null,
         cartao_id: null,
         ativa: true,
+        termina_em: null,
       },
+    });
+  });
+
+  it("lê o último mês do campo de mês ou digitado", () => {
+    expect(lerContaFixa(formulario({ ...aluguel, termina: "2027-12" }))).toMatchObject({ contaFixa: { termina_em: "2027-12-01" } });
+    expect(lerUltimoMes("3/2028")).toBe("2028-03-01");
+    expect(lerUltimoMes("")).toBeNull();
+    expect(lerContaFixa(formulario({ ...aluguel, termina: "dezembro" }))).toEqual({
+      erro: "Informe o último mês como 2027-12, ou deixe vazio.",
     });
   });
 
@@ -51,5 +61,25 @@ describe("lerContaFixa", () => {
     expect(lerContaFixa(formulario({ ...aluguel, dia: "32" }))).toEqual({ erro: "Informe o dia do vencimento, de 1 a 31." });
     expect(lerContaFixa(formulario({ ...aluguel, categoria: "" }))).toEqual({ erro: "Escolha a categoria." });
     expect(lerContaFixa(formulario({ ...aluguel, forma: "nenhuma" }))).toEqual({ erro: "Escolha a forma de pagamento." });
+  });
+});
+
+describe("lerAlcance", () => {
+  it("aceita só os três alcances", () => {
+    expect(lerAlcance(formulario({ alcance: "este_e_proximos" }))).toBe("este_e_proximos");
+    expect(lerAlcance(formulario({ alcance: "sempre" }))).toBeNull();
+    expect(lerAlcance(formulario({}))).toBeNull();
+  });
+});
+
+describe("diaDoVencimento", () => {
+  it("a prevista do dia 31 que caiu no último dia do mês volta a ser do dia 31", () => {
+    expect(diaDoVencimento(31, "2027-04-30")).toBe(31);
+    expect(diaDoVencimento(31, "2027-02-28")).toBe(31);
+  });
+
+  it("o dia mudado só naquele mês fica como está", () => {
+    expect(diaDoVencimento(15, "2027-03-20")).toBe(20);
+    expect(diaDoVencimento(31, "2027-04-29")).toBe(29);
   });
 });
