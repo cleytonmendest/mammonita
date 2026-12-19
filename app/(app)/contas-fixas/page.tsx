@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
-import { Colunas, LINHA_COM_VALOR, Pagina, Secao, SetasDoMes, TituloDoMes } from "@/app/_componentes/blocos";
+import { LINHA_COM_VALOR, Pagina, Secao, SetasDoMes, TituloDoMes } from "@/app/_componentes/blocos";
 import { exigirLoginCompleto } from "@/lib/acesso/sessao";
 import { formatarValor } from "@/lib/contas/valor";
 import { diaDoVencimento, type Direcao } from "@/lib/contas-fixas/ler";
@@ -11,7 +11,6 @@ import {
   ConfirmarEntrada,
   ConfirmarSaida,
   EditarContaFixa,
-  NovaContaFixa,
   type AcoesDaPrevista,
   type ContaFixaEditavel,
 } from "./formularios";
@@ -350,64 +349,56 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
         </div>
       )}
 
-      <Colunas
-        lateral={
-          <Secao titulo="Nova conta fixa">
-            <NovaContaFixa {...cadastrosDaContaFixa} />
-          </Secao>
+      <Secao
+        titulo={<TituloDoMes mes={mes} />}
+        acao={<SetasDoMes mes={mes} caminho="/contas-fixas" />}
+        descricao={
+          doMes.length > 0
+            ? "Confirme cada prevista com o valor e a data reais: ela vira a despesa ou a entrada de verdade. Ao mudar ou apagar, escolha se vale só para este mês, para os próximos ou para todos."
+            : undefined
         }
       >
-        <Secao
-          titulo={<TituloDoMes mes={mes} />}
-          acao={<SetasDoMes mes={mes} caminho="/contas-fixas" />}
-          descricao={
-            doMes.length > 0
-              ? "Confirme cada prevista com o valor e a data reais: ela vira a despesa ou a entrada de verdade. Ao mudar ou apagar, escolha se vale só para este mês, para os próximos ou para todos."
-              : undefined
-          }
-        >
-          {doMes.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              {mes > ultimoMes
-                ? `As previstas de ${mesCurto(primeiroDia)} nascem no dia 1º de ${mesCurto(`${mesVizinho(mes, -11)}-01`)}, 12 meses antes.`
-                : "Nenhuma prevista ou lançamento de conta fixa neste mês."}
-            </p>
-          ) : (
-            <ul className="flex flex-col divide-y divide-border">
-              {doMes.map((l) => (
-                <li key={l.tipo === "saida" ? l.despesa.id : l.movimento.id} className="py-3">
-                  {l.tipo === "saida" ? saida(l.despesa) : entrada(l.movimento)}
-                </li>
-              ))}
-            </ul>
-          )}
-          {mes <= ultimoMes && doMes.length > 0 && semLancamento.length > 0 && (
-            <p className="mt-3 text-sm text-muted-foreground">
-              Sem prevista neste mês: {semLancamento.map((f) => f.nome).join(", ")}. Foi apagada, ou a conta fixa começou
-              depois.
-            </p>
-          )}
-        </Secao>
+        {doMes.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            {mes > ultimoMes
+              ? `As previstas de ${mesCurto(primeiroDia)} nascem no dia 1º de ${mesCurto(`${mesVizinho(mes, -11)}-01`)}, 12 meses antes.`
+              : "Nenhuma prevista ou lançamento de conta fixa neste mês."}
+          </p>
+        ) : (
+          <ul className="flex flex-col divide-y divide-border">
+            {doMes.map((l) => (
+              <li key={l.tipo === "saida" ? l.despesa.id : l.movimento.id} className="py-3">
+                {l.tipo === "saida" ? saida(l.despesa) : entrada(l.movimento)}
+              </li>
+            ))}
+          </ul>
+        )}
+        {mes <= ultimoMes && doMes.length > 0 && semLancamento.length > 0 && (
+          <p className="mt-3 text-sm text-muted-foreground">
+            Sem prevista neste mês: {semLancamento.map((f) => f.nome).join(", ")}. Foi apagada, ou a conta fixa começou
+            depois.
+          </p>
+        )}
+      </Secao>
 
-        <Secao titulo="Suas contas fixas">
-          {fixas.data.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Nenhuma conta fixa ainda.</p>
-          ) : (
-            <ul className="flex flex-col divide-y divide-border">
-              {fixas.data.map((f) => (
-                <li key={f.id} className="py-3">
-                  <EditarContaFixa
-                    contaFixa={{ ...f, valor_estimado: Number(f.valor_estimado), direcao: f.direcao as Direcao }}
-                    {...cadastrosDaContaFixa}
-                  >
-                    {resumoDaFixa(f)}
-                  </EditarContaFixa>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Secao>
-      </Colunas>
+      <Secao titulo="Suas contas fixas">
+        {fixas.data.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Nenhuma conta fixa ainda.</p>
+        ) : (
+          <ul className="flex flex-col divide-y divide-border">
+            {fixas.data.map((f) => (
+              <li key={f.id} className="py-3">
+                <EditarContaFixa
+                  contaFixa={{ ...f, valor_estimado: Number(f.valor_estimado), direcao: f.direcao as Direcao }}
+                  {...cadastrosDaContaFixa}
+                >
+                  {resumoDaFixa(f)}
+                </EditarContaFixa>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Secao>
     </>
   );
 }

@@ -1,8 +1,8 @@
 import { Suspense } from "react";
-import { Colunas, Pagina, Secao } from "@/app/_componentes/blocos";
+import { Pagina, Secao } from "@/app/_componentes/blocos";
 import { exigirLoginCompleto } from "@/lib/acesso/sessao";
 import { formatarValor } from "@/lib/contas/valor";
-import { EditarCategoria, NovaCategoria } from "./formularios";
+import { EditarCategoria } from "./formularios";
 
 type Categoria = { id: string; nome: string; tipo: "gasto" | "entrada"; orcamento_mensal: number | null };
 
@@ -38,24 +38,16 @@ async function Lista() {
 
   return (
     <>
-      <Colunas
-        lateral={
-          <Secao titulo="Nova categoria">
-            <NovaCategoria />
-          </Secao>
-        }
+      <Secao
+        titulo="Gastos"
+        descricao={gastos.some((c) => c.orcamento_mensal !== null) ? `Orçamento do mês somado: ${formatarValor(orcado)}` : undefined}
       >
-        <Secao
-          titulo="Gastos"
-          descricao={gastos.some((c) => c.orcamento_mensal !== null) ? `Orçamento do mês somado: ${formatarValor(orcado)}` : undefined}
-        >
-          <Itens categorias={gastos} vazio="Nenhuma categoria de gasto ainda." />
-        </Secao>
+        <Itens categorias={gastos} vazio="Nenhuma categoria de gasto ainda." />
+      </Secao>
 
-        <Secao titulo="Entradas">
-          <Itens categorias={entradas} vazio="Nenhuma categoria de entrada ainda." />
-        </Secao>
-      </Colunas>
+      <Secao titulo="Entradas">
+        <Itens categorias={entradas} vazio="Nenhuma categoria de entrada ainda." />
+      </Secao>
     </>
   );
 }

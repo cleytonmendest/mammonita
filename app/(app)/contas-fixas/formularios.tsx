@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Botao, Campo, Erro, Selecao } from "@/app/_componentes/campos";
 import { Button } from "@/components/ui/button";
 import { PainelDeEdicao, useFecharPainel } from "@/app/_componentes/painel-de-edicao";
@@ -208,8 +208,11 @@ function CamposDaContaFixa({
   );
 }
 
-export function NovaContaFixa(cadastros: CadastrosDaContaFixa) {
+export function NovaContaFixa({ aoCadastrar, ...cadastros }: CadastrosDaContaFixa & { aoCadastrar?: () => void }) {
   const { estado, enviar, pendente, ref } = useFormulario(salvarContaFixa.bind(null, null));
+  useEffect(() => {
+    if (estado.ok) aoCadastrar?.();
+  }, [estado, aoCadastrar]);
   return (
     <form ref={ref} onSubmit={enviar} className="flex flex-col gap-4">
       <CamposDaContaFixa prefixo="nova" modo="nova" {...cadastros} />
