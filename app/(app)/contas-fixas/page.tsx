@@ -3,8 +3,8 @@ import { Suspense, type ReactNode } from "react";
 import { Colunas, LINHA_COM_VALOR, Pagina, Secao, SetasDoMes, TituloDoMes } from "@/app/_componentes/blocos";
 import { exigirLoginCompleto } from "@/lib/acesso/sessao";
 import { formatarValor } from "@/lib/contas/valor";
-import type { Direcao } from "@/lib/contas-fixas/ler";
-import { diaEMes, hojeEmSaoPaulo, lerMes, mesCurto } from "@/lib/datas/mes";
+import { diaDoVencimento, type Direcao } from "@/lib/contas-fixas/ler";
+import { diaEMes, hojeEmSaoPaulo, lerMes, mesCurto, mesVizinho } from "@/lib/datas/mes";
 import { juntarDestinos } from "@/lib/contas/destinos";
 import { rotuloDaForma, type Forma, type TipoDeConta } from "@/lib/despesas/formas";
 import {
@@ -12,6 +12,7 @@ import {
   ConfirmarSaida,
   EditarContaFixa,
   NovaContaFixa,
+  type AcoesDaPrevista,
   type ContaFixaEditavel,
 } from "./formularios";
 
@@ -44,7 +45,7 @@ type Busca = Promise<{ mes?: string | string[] }>;
 
 export default function PaginaContasFixas({ searchParams }: { searchParams: Busca }) {
   return (
-    <Pagina titulo="Contas fixas" descricao="Compromissos que se repetem todo mês, de saída (aluguel, escola) ou de entrada (salário, benefício). Cada mês nasce uma prevista, que vira o lançamento real quando você confirma.">
+    <Pagina titulo="Contas fixas" descricao="Compromissos que se repetem todo mês, de saída (aluguel, escola) ou de entrada (salário). As previstas já existem até 12 meses à frente, e cada uma vira o lançamento real quando você confirma.">
       <Suspense fallback={<p className="text-sm text-muted-foreground">Carregando…</p>}>
         <Conteudo searchParams={searchParams} />
       </Suspense>
@@ -69,7 +70,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
     await Promise.all([
       supabase
         .from("conta_fixa")
-        .select("id, nome, direcao, valor_estimado, dia_vencimento, categoria_id, forma, conta_id, cartao_id, ativa")
+        .select("id, nome, direcao, valor_estimado, dia_vencimento, categoria_id, forma, conta_id, cartao_id, ativa, termina_em")
         .order("nome")
         .returns<ContaFixa[]>(),
       supabase
@@ -145,8 +146,32 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
     ...movimentos.data.map((m) => ({ tipo: "entrada" as const, data: m.data, movimento: m })),
   ].sort((a, b) => a.data.localeCompare(b.data));
   const comLancamento = new Set([...despesas.data, ...movimentos.data].map((l) => l.conta_fixa_id));
-  const semLancamento = fixas.data.filter((f) => f.ativa && !comLancamento.has(f.id));
+  const semLancamento = fixas.data.filter(
+    (f) => f.ativa && !comLancamento.has(f.id) && (f.termina_em === null || f.termina_em >= primeiroDia),
+  );
   const mesAtual = hoje.slice(0, 7);
+  // As previstas existem do mês atual até 11 meses à frente.
+  const ultimoMes = mesVizinho(mesAtual, 11);
+  const rotulo = mes > mesAtual ? "Editar" : "Confirmar";
+
+  // Mudar a prevista usa o formulário da conta fixa, com os dados daquele mês.
+  function acoesDaPrevista(
+    f: ContaFixa | undefined,
+    mudado: Pick<ContaFixaEditavel, "valor_estimado" | "categoria_id" | "forma" | "conta_id" | "cartao_id">,
+    data: string,
+  ): AcoesDaPrevista | undefined {
+    if (!f) return undefined;
+    return {
+      prevista: {
+        ...f,
+        ...mudado,
+        valor_estimado: Number(mudado.valor_estimado),
+        dia_vencimento: diaDoVencimento(f.dia_vencimento, data),
+        direcao: f.direcao as Direcao,
+      },
+      cadastros: cadastrosDaContaFixa,
+    };
+  }
 
   function prazo(vencimento: string) {
     return vencimento < hoje ? (
@@ -180,6 +205,18 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
           despesa={{ ...d, valor: Number(d.valor), pago_em: null }}
           contaFixaId={d.conta_fixa_id}
           mes={primeiroDia}
+          rotulo={rotulo}
+          acoes={acoesDaPrevista(
+            f,
+            {
+              valor_estimado: d.valor,
+              categoria_id: d.categoria_id ?? f?.categoria_id ?? "",
+              forma: d.forma,
+              conta_id: d.conta_id,
+              cartao_id: d.cartao_id,
+            },
+            d.data_compra,
+          )}
           {...cadastrosDaDespesa}
         >
           {linha(d.valor, nome, prazo(d.data_compra), true)}
@@ -230,6 +267,19 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
           }}
           contaFixaId={m.conta_fixa_id}
           mes={primeiroDia}
+          rotulo={rotulo}
+          acoes={acoesDaPrevista(
+            f,
+            {
+              valor_estimado: m.valor,
+              categoria_id: m.categoria_id ?? f?.categoria_id ?? "",
+              forma: f?.forma ?? "pix",
+              // Na conta padrão do momento, a prevista continua sem conta própria.
+              conta_id: f?.conta_id === null && m.conta_id === principalId ? null : m.conta_id,
+              cartao_id: null,
+            },
+            m.data,
+          )}
           {...cadastrosDoMovimento}
         >
           {linha(m.valor, nome, prazo(m.data), true)}
@@ -264,6 +314,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
               f.direcao === "saida" ? rotuloDaForma(f.forma) : null,
               conta,
               nomeDaCategoria.get(f.categoria_id),
+              f.termina_em ? `${f.termina_em < `${mesAtual}-01` ? "terminou em" : "até"} ${mesCurto(f.termina_em)}` : null,
               f.ativa ? null : "Desativada",
             ]
               .filter(Boolean)
@@ -295,7 +346,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
               </li>
             ))}
           </ul>
-          <p className="mt-2">Confirme quando chegar, ou dispense se não vai ter neste mês.</p>
+          <p className="mt-2">Confirme quando chegar, ou apague se não vai ter neste mês.</p>
         </div>
       )}
 
@@ -311,14 +362,14 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
           acao={<SetasDoMes mes={mes} caminho="/contas-fixas" />}
           descricao={
             doMes.length > 0
-              ? "Confirme cada prevista com o valor e a data reais: ela vira a despesa ou a entrada de verdade."
+              ? "Confirme cada prevista com o valor e a data reais: ela vira a despesa ou a entrada de verdade. Ao mudar ou apagar, escolha se vale só para este mês, para os próximos ou para todos."
               : undefined
           }
         >
           {doMes.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              {mes > mesAtual
-                ? `As previstas de ${mesCurto(primeiroDia)} nascem no dia 1º.`
+              {mes > ultimoMes
+                ? `As previstas de ${mesCurto(primeiroDia)} nascem no dia 1º de ${mesCurto(`${mesVizinho(mes, -11)}-01`)}, 12 meses antes.`
                 : "Nenhuma prevista ou lançamento de conta fixa neste mês."}
             </p>
           ) : (
@@ -330,10 +381,10 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
               ))}
             </ul>
           )}
-          {mes <= mesAtual && doMes.length > 0 && semLancamento.length > 0 && (
+          {mes <= ultimoMes && doMes.length > 0 && semLancamento.length > 0 && (
             <p className="mt-3 text-sm text-muted-foreground">
-              Sem prevista neste mês: {semLancamento.map((f) => f.nome).join(", ")}. Foi dispensada, ou a conta fixa
-              começou depois.
+              Sem prevista neste mês: {semLancamento.map((f) => f.nome).join(", ")}. Foi apagada, ou a conta fixa começou
+              depois.
             </p>
           )}
         </Secao>

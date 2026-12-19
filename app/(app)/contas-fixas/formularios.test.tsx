@@ -1,15 +1,17 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EstadoDoFormulario } from "@/app/_componentes/estado-do-formulario";
 import { ConfirmarEntrada, ConfirmarSaida, EditarContaFixa, NovaContaFixa, type CadastrosDaContaFixa } from "./formularios";
 
 type Acao = (id: string | null, anterior: EstadoDoFormulario, dados: FormData) => Promise<EstadoDoFormulario>;
+type AcaoDoMes = (id: string, mes: string, anterior: EstadoDoFormulario, dados: FormData) => Promise<EstadoDoFormulario>;
 
 const acoes = vi.hoisted(() => ({
   salvarContaFixa: vi.fn<Acao>(async () => ({ erro: null, ok: true })),
   excluirContaFixa: vi.fn(async (): Promise<EstadoDoFormulario> => ({ erro: null, ok: true })),
-  dispensarPrevista: vi.fn(async (): Promise<EstadoDoFormulario> => ({ erro: null, ok: true })),
+  editarPrevista: vi.fn<AcaoDoMes>(async () => ({ erro: null, ok: true })),
+  apagarPrevista: vi.fn<AcaoDoMes>(async () => ({ erro: null, ok: true })),
 }));
 const despesas = vi.hoisted(() => ({
   salvarDespesa: vi.fn<Acao>(async () => ({ erro: null, ok: true })),
@@ -71,6 +73,7 @@ describe("NovaContaFixa", () => {
       categoria: "casa",
       forma: "boleto",
       conta: "",
+      termina: "",
     });
   });
 
@@ -94,21 +97,22 @@ describe("NovaContaFixa", () => {
   });
 });
 
-describe("EditarContaFixa", () => {
-  const aluguel = {
-    id: "aluguel",
-    nome: "Aluguel",
-    direcao: "saida" as const,
-    valor_estimado: 2000,
-    dia_vencimento: 15,
-    categoria_id: "casa",
-    forma: "pix" as const,
-    conta_id: "itau",
-    cartao_id: null,
-    ativa: true,
-  };
+const aluguel = {
+  id: "aluguel",
+  nome: "Aluguel",
+  direcao: "saida" as const,
+  valor_estimado: 2000,
+  dia_vencimento: 15,
+  categoria_id: "casa",
+  forma: "pix" as const,
+  conta_id: "itau",
+  cartao_id: null,
+  ativa: true,
+  termina_em: null,
+};
 
-  it("edita sem trocar a direção, e pode desativar", async () => {
+describe("EditarContaFixa", () => {
+  it("edita sem trocar a direção, e pode desativar e marcar o último mês", async () => {
     render(
       <EditarContaFixa contaFixa={aluguel} {...cadastros}>
         <span>Aluguel</span>
@@ -117,11 +121,18 @@ describe("EditarContaFixa", () => {
     expect(screen.queryByLabelText("Tipo")).toBeNull();
     expect(screen.getByLabelText<HTMLSelectElement>("Conta que paga").value).toBe("itau");
     preencher("Situação", "nao");
+    preencher("Termina em", "2027-12");
     fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
 
     await waitFor(() => expect(acoes.salvarContaFixa).toHaveBeenCalledOnce());
     const [id, , dados] = acoes.salvarContaFixa.mock.calls[0];
-    expect([id, dados.get("direcao"), dados.get("ativa"), dados.get("valor")]).toEqual(["aluguel", "saida", "nao", "2.000,00"]);
+    expect([id, dados.get("direcao"), dados.get("ativa"), dados.get("valor"), dados.get("termina")]).toEqual([
+      "aluguel",
+      "saida",
+      "nao",
+      "2.000,00",
+      "2027-12",
+    ]);
   });
 
   it("excluir pergunta antes", async () => {
@@ -182,16 +193,65 @@ describe("Confirmar a prevista", () => {
     ]);
   });
 
-  it("dispensa o mês depois de perguntar", async () => {
-    vi.stubGlobal("confirm", vi.fn(() => true));
+  // A prevista de março, mudada só naquele mês para o dia 20.
+  const acoesDeMarco = {
+    prevista: { ...aluguel, forma: "boleto" as const, conta_id: null, dia_vencimento: 20 },
+    cadastros,
+  };
+
+  it("mudar a prevista pergunta até onde vale antes de salvar", async () => {
     render(
-      <ConfirmarSaida despesa={prevista} contaFixaId="aluguel" mes="2027-01-01" {...cadastrosDaDespesa}>
+      <ConfirmarSaida
+        despesa={{ ...prevista, data_compra: "2027-03-20" }}
+        contaFixaId="aluguel"
+        mes="2027-03-01"
+        rotulo="Editar"
+        acoes={acoesDeMarco}
+        {...cadastrosDaDespesa}
+      >
         <span>Aluguel</span>
       </ConfirmarSaida>,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Não vai ter este mês" }));
-    await waitFor(() => expect(acoes.dispensarPrevista).toHaveBeenCalledWith("aluguel", "2027-01-01"));
-    expect(window.confirm).toHaveBeenCalledWith("Dispensar a prevista deste mês? Ela não volta.");
+    expect(screen.getByText("Editar")).toBeDefined();
+    fireEvent.click(screen.getByText("Mudar a prevista"));
+    expect(screen.getByLabelText<HTMLInputElement>("Dia do vencimento").value).toBe("20");
+    expect(screen.queryByLabelText("Termina em")).toBeNull();
+    expect(screen.queryByLabelText("Situação")).toBeNull();
+    preencher("Valor estimado", "2.500,00");
+    fireEvent.click(screen.getByRole("button", { name: "Salvar a mudança" }));
+    expect(acoes.editarPrevista).not.toHaveBeenCalled();
+
+    const pergunta = screen.getByRole("group", { name: "Salvar a mudança em" });
+    fireEvent.click(within(pergunta).getByRole("button", { name: "Este e os próximos" }));
+    await waitFor(() => expect(acoes.editarPrevista).toHaveBeenCalledOnce());
+    const [id, mes, , dados] = acoes.editarPrevista.mock.calls[0];
+    expect([id, mes, dados.get("alcance"), dados.get("valor"), dados.get("dia"), dados.get("nome"), dados.get("direcao")]).toEqual([
+      "aluguel",
+      "2027-03-01",
+      "este_e_proximos",
+      "2.500,00",
+      "20",
+      "Aluguel",
+      "saida",
+    ]);
+    expect(dados.has("termina") || dados.has("ativa")).toBe(false);
+  });
+
+  it("apagar pergunta até onde vale, e cancelar não apaga", async () => {
+    render(
+      <ConfirmarSaida despesa={prevista} contaFixaId="aluguel" mes="2027-01-01" acoes={acoesDeMarco} {...cadastrosDaDespesa}>
+        <span>Aluguel</span>
+      </ConfirmarSaida>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Apagar a prevista" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Apagar a prevista de" })).getByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByRole("group", { name: "Apagar a prevista de" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Apagar a prevista" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Apagar a prevista de" })).getByRole("button", { name: "Só este mês" }));
+    await waitFor(() => expect(acoes.apagarPrevista).toHaveBeenCalledOnce());
+    const [id, mes, , dados] = acoes.apagarPrevista.mock.calls[0];
+    expect([id, mes, dados.get("alcance")]).toEqual(["aluguel", "2027-01-01", "so_este"]);
   });
 
   it("a entrada confirma sempre como entrada", async () => {

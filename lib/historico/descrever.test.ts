@@ -62,7 +62,7 @@ describe("resumoDaOperacao", () => {
     expect(resumoDaOperacao([reg("despesa", "UPDATE", compra, { ...compra, fatura_id: "fev" })], nomes)).toBe("Compra movida de fatura: Feira");
   });
 
-  it("contas fixas: criar, confirmar e dispensar a prevista", () => {
+  it("contas fixas: criar, confirmar, mudar e apagar a prevista", () => {
     const fixa = { id: "aluguel", nome: "Aluguel", valor_estimado: 2000, ativa: true, gerada_ate: null };
     const prevista = { id: "p1", valor: 2000, status: "prevista", conta_fixa_id: "aluguel", descricao: null };
     expect(resumoDaOperacao([reg("conta_fixa", "INSERT", null, fixa), reg("despesa", "INSERT", null, prevista)], nomes)).toBe(
@@ -73,7 +73,23 @@ describe("resumoDaOperacao", () => {
     );
     expect(
       resumoDaOperacao([reg("despesa", "DELETE", prevista, null), reg("conta_fixa", "UPDATE", fixa, { ...fixa, gerada_ate: "2027-01-01" })], nomes),
-    ).toBe("Prevista dispensada: Aluguel");
+    ).toBe("Prevista apagada: Aluguel");
+    expect(resumoDaOperacao([reg("despesa", "UPDATE", prevista, { ...prevista, valor: 2500 })], nomes)).toMatch(
+      /^Prevista editada: Aluguel · R\$\s2\.500,00$/,
+    );
+    // Apagar a prevista e as próximas: a conta fixa ganha o último mês.
+    expect(
+      resumoDaOperacao(
+        [
+          reg("conta_fixa", "UPDATE", fixa, { ...fixa, termina_em: "2027-09-01", gerada_ate: "2027-09-01" }),
+          reg("despesa", "DELETE", prevista, null),
+        ],
+        nomes,
+      ),
+    ).toBe("Conta fixa vai até set/2027: Aluguel");
+    expect(
+      resumoDaOperacao([reg("conta_fixa", "UPDATE", { ...fixa, termina_em: "2027-09-01" }, { ...fixa, termina_em: null })], nomes),
+    ).toBe("Conta fixa sem último mês: Aluguel");
     expect(resumoDaOperacao([reg("conta_fixa", "UPDATE", fixa, { ...fixa, ativa: false })], nomes)).toBe("Conta fixa desativada: Aluguel");
   });
 
