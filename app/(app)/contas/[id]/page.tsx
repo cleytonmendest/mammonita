@@ -47,7 +47,7 @@ async function Conteudo({ params }: { params: Parametros }) {
     supabase.from("movimento").select("valor").eq("conta_id", contaId).eq("saldo_inicial", true).maybeSingle(),
     supabase.from("usuario").select("conta_principal_id").eq("id", id).maybeSingle(),
     supabase.from("instituicao").select("id, nome").order("nome"),
-    supabase.from("despesa").select("id", { count: "exact", head: true }).eq("conta_id", contaId),
+    supabase.from("movimento").select("id", { count: "exact", head: true }).in("tipo", ["saida", "estorno"]).eq("conta_id", contaId),
     supabase.from("conta_fixa").select("id", { count: "exact", head: true }).eq("conta_id", contaId),
     supabase.from("cartao").select("nome, arquivado").eq("conta_pagadora_id", contaId).order("nome"),
   ]);

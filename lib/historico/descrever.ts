@@ -52,6 +52,7 @@ const ROTULOS: Record<string, string> = {
   orcamento_mensal: "orçamento mensal",
   data_compra: "data da compra",
   data: "data",
+  data_pagamento: "data do pagamento",
   vencimento: "vencimento",
   data_fechamento: "fechamento",
   mes_referencia: "mês",
@@ -94,7 +95,7 @@ const ROTULOS: Record<string, string> = {
 };
 
 const DINHEIRO = new Set(["valor", "valor_total", "valor_estimado", "valor_alvo", "orcamento_mensal", "cheque_especial", "limite"]);
-const DATAS = new Set(["data_compra", "data", "vencimento", "data_fechamento", "prazo"]);
+const DATAS = new Set(["data_compra", "data", "data_pagamento", "vencimento", "data_fechamento", "prazo"]);
 const MESES = new Set(["mes_referencia", "mes_conta_fixa", "termina_em"]);
 const IDS = new Set([
   "categoria_id", "conta_id", "conta_destino_id", "conta_principal_id", "conta_pagadora_id", "cartao_id",
@@ -115,6 +116,7 @@ const TIPOS: Record<string, string> = {
   transferencia: "transferência",
   estorno: "estorno",
   ajuste: "ajuste",
+  pagamento_fatura: "pagamento de fatura",
   corrente: "corrente",
   cartao: "cartão",
   poupanca: "poupança",
@@ -122,7 +124,14 @@ const TIPOS: Record<string, string> = {
   gasto: "gasto",
 };
 
-export function formatarCampo(campo: string, valor: unknown, nomes: Nomes): string {
+// A compra e o estorno são movimentos de saída e de estorno. As operações de
+// antes da tabela única gravaram a compra na tabela despesa.
+export function ehCompra(tabela: string, linha: Linha): boolean {
+  return tabela === "despesa" || (tabela === "movimento" && (linha.tipo === "saida" || linha.tipo === "estorno"));
+}
+
+// A linha diz de quem é o campo: a compra realizada aparece como paga.
+export function formatarCampo(campo: string, valor: unknown, nomes: Nomes, linha?: Linha): string {
   if (valor === null || valor === undefined || valor === "") return "vazio";
   if (typeof valor === "boolean") return valor ? "sim" : "não";
   if (Array.isArray(valor)) return valor.length > 0 ? valor.join(", ") : "vazio";
@@ -131,7 +140,10 @@ export function formatarCampo(campo: string, valor: unknown, nomes: Nomes): stri
   if (DATAS.has(campo)) return dataCompleta(texto.slice(0, 10));
   if (MESES.has(campo)) return mesCurto(texto.slice(0, 10));
   if (IDS.has(campo)) return nomes.get(texto) ?? "(excluído)";
-  if (campo === "status") return SITUACOES[texto] ?? texto;
+  if (campo === "status") {
+    if (texto === "realizada" && linha && ehCompra("movimento", linha)) return "paga";
+    return SITUACOES[texto] ?? texto;
+  }
   if (campo === "forma") return rotuloDaForma(texto as Forma);
   if (campo === "tipo" || campo === "direcao") return TIPOS[texto] ?? texto;
   if (campo === "bandeira") return rotuloDaBandeira(texto as Bandeira);
@@ -144,12 +156,16 @@ export function formatarCampo(campo: string, valor: unknown, nomes: Nomes): stri
 export function mudancas(antes: Linha, depois: Linha, nomes: Nomes): string[] {
   return Object.keys(ROTULOS)
     .filter((campo) => campo in antes && JSON.stringify(antes[campo]) !== JSON.stringify(depois[campo]))
-    .map((campo) => `${ROTULOS[campo]}: ${formatarCampo(campo, antes[campo], nomes)} → ${formatarCampo(campo, depois[campo], nomes)}`);
+    .map(
+      (campo) =>
+        `${ROTULOS[campo]}: ${formatarCampo(campo, antes[campo], nomes, antes)} → ${formatarCampo(campo, depois[campo], nomes, depois)}`,
+    );
 }
 
 // --- Registros ---------------------------------------------------------------------------
 
 const ENTIDADES: Record<string, { nome: string; feminino: boolean }> = {
+  // despesa e parcelamento: só nas operações de antes da tabela única.
   despesa: { nome: "Despesa", feminino: true },
   movimento: { nome: "Movimento", feminino: false },
   fatura: { nome: "Fatura", feminino: true },
@@ -173,6 +189,14 @@ function valorDe(linha: Linha): number {
   return Number(linha.valor ?? linha.valor_total ?? linha.valor_estimado ?? 0);
 }
 
+// O nome do movimento pelo tipo: a compra é a despesa, como na tela.
+function entidadeDo(tabela: string, linha: Linha): { nome: string; feminino: boolean } {
+  if (linha.estorno_de) return { nome: "Estorno", feminino: false };
+  if (tabela === "movimento" && linha.tipo === "saida") return { nome: "Despesa", feminino: true };
+  if (tabela === "movimento" && linha.tipo === "pagamento_fatura") return { nome: "Pagamento de fatura", feminino: false };
+  return ENTIDADES[tabela] ?? { nome: tabela, feminino: false };
+}
+
 // Como reconhecer o registro: a descrição, o nome ou a fatura.
 function quem(tabela: string, linha: Linha, registroId: string, nomes: Nomes): string {
   if (tabela === "fatura") return nomes.get(registroId) ?? "fatura";
@@ -182,7 +206,8 @@ function quem(tabela: string, linha: Linha, registroId: string, nomes: Nomes): s
     const texto = linha.descricao ?? linha.estabelecimento;
     if (typeof texto === "string" && texto) return texto;
     if (linha.conta_fixa_id) return nomes.get(String(linha.conta_fixa_id)) ?? "conta fixa";
-    if (tabela === "movimento") {
+    if (tabela === "movimento" && linha.tipo === "pagamento_fatura") return formatarCampo("fatura_id", linha.fatura_id, nomes);
+    if (!ehCompra(tabela, linha)) {
       const conta = formatarCampo("conta_id", linha.conta_id, nomes);
       return linha.tipo === "transferencia" ? `${conta} → ${formatarCampo("conta_id", linha.conta_destino_id, nomes)}` : conta;
     }
@@ -205,10 +230,10 @@ function comValor(tabela: string, linha: Linha): string {
 export type Detalhe = { titulo: string; mudancas: string[] };
 
 export function descreverRegistro(r: Registro, nomes: Nomes): Detalhe {
-  const entidade = ENTIDADES[r.tabela] ?? { nome: r.tabela, feminino: false };
-  const o = entidade.feminino ? "a" : "o";
   const linha = (r.depois ?? r.antes ?? {}) as Linha;
-  const nome = r.tabela === "despesa" && linha.estorno_de ? "Estorno" : entidade.nome;
+  const entidade = entidadeDo(r.tabela, linha);
+  const o = entidade.feminino ? "a" : "o";
+  const nome = entidade.nome;
   const verbo =
     r.operacao === "INSERT"
       ? r.tabela === "despesa" || r.tabela === "movimento" ? `lançad${o}` : `criad${o}`
@@ -235,6 +260,10 @@ export function resumoDaOperacao(registros: Registro[], nomes: Nomes): string {
   const de = (tabela: string) => registros.filter((r) => r.tabela === tabela);
   const linha = (r: Registro) => (r.depois ?? r.antes ?? {}) as Linha;
   const valor = (r: Registro) => formatarValor(Math.abs(valorDe(linha(r))));
+
+  // A compra: o movimento de saída ou de estorno, ou a despesa nas operações
+  // antigas.
+  const compras = registros.filter((r) => ehCompra(r.tabela, linha(r)));
 
   // Caixa de entrada: a leitura automática e as decisões sobre a notificação.
   // As notificações ligadas a ela só acompanham (a despesa, a duplicata). A
@@ -263,11 +292,11 @@ export function resumoDaOperacao(registros: Registro[], nomes: Nomes): string {
     const alvo = quem("notificacao", linha(decidida), decidida.registro_id, nomes);
     const antes = decidida.antes?.status;
     const depois = decidida.depois?.status;
-    const despesa = de("despesa")[0];
+    const despesa = compras[0];
     if (depois === "nova" && antes !== "nova") return `Notificação reaberta: ${alvo}`;
     if (depois === "nova") return `Notificação em dúvida: ${alvo}`;
     if (depois === "aprovada" && antes === "nova" && despesa) {
-      const compra = `${quem("despesa", linha(despesa), despesa.registro_id, nomes)} · ${valor(despesa)}`;
+      const compra = `${quem(despesa.tabela, linha(despesa), despesa.registro_id, nomes)} · ${valor(despesa)}`;
       if (despesa.operacao === "UPDATE" && despesa.antes?.status === "prevista") return `Conta fixa confirmada pela notificação: ${compra}`;
       return `Compra lançada da notificação: ${compra}`;
     }
@@ -283,7 +312,9 @@ export function resumoDaOperacao(registros: Registro[], nomes: Nomes): string {
     const antes = f.antes?.status;
     const depois = f.depois?.status;
     if (depois === "paga" && antes !== "paga") {
-      const pagamento = de("movimento").find((m) => m.operacao === "INSERT" && m.depois?.fatura_id === f.registro_id);
+      const pagamento = de("movimento").find(
+        (m) => m.operacao === "INSERT" && m.depois?.tipo === "pagamento_fatura" && m.depois?.fatura_id === f.registro_id,
+      );
       return `Fatura paga: ${fatura}${pagamento ? ` · ${valor(pagamento)}` : ""}`;
     }
     if (antes === "paga" && depois !== "paga") return `Pagamento da fatura desfeito: ${fatura}`;
@@ -291,6 +322,21 @@ export function resumoDaOperacao(registros: Registro[], nomes: Nomes): string {
     if (mudou(f, "vencimento") || mudou(f, "data_fechamento")) return `Datas da fatura corrigidas: ${fatura}`;
   }
 
+  // A compra parcelada: as parcelas são movimentos do mesmo grupo. Lançar,
+  // excluir e editar a compra inteira mexem em várias; mexer numa parcela só
+  // fica com o resumo da despesa, mais abaixo.
+  const parcelas = de("movimento").filter((r) => linha(r).parcelamento_id);
+  if (parcelas.length > 1) {
+    const primeira = [...parcelas].sort((a, b) => Number(linha(a).numero_parcela) - Number(linha(b).numero_parcela))[0];
+    const alvo = quem("movimento", linha(primeira), primeira.registro_id, nomes);
+    if (parcelas.every((r) => r.operacao === "INSERT")) {
+      const total = parcelas.reduce((soma, r) => soma + Math.abs(valorDe(linha(r))), 0);
+      return `Compra parcelada lançada: ${alvo} · ${formatarValor(total)} em ${String(linha(primeira).num_parcelas ?? parcelas.length)}x`;
+    }
+    if (parcelas.every((r) => r.operacao === "DELETE")) return `Compra parcelada excluída: ${alvo}`;
+    if (parcelas.every((r) => r.operacao === "UPDATE" && so(r, ["fatura_id", "status"]))) return `Compra movida de fatura: ${alvo}`;
+    return `Compra parcelada editada: ${alvo}`;
+  }
   const parcelamento = de("parcelamento")[0];
   if (parcelamento) {
     const l = linha(parcelamento);
@@ -344,12 +390,12 @@ export function resumoDaOperacao(registros: Registro[], nomes: Nomes): string {
     if (prevista && r.operacao === "INSERT") return `Prevista gerada: ${alvo} · ${valor(r)}`;
     if (prevista && r.operacao === "DELETE") return `Prevista apagada: ${alvo}`;
     if (prevista && r.operacao === "UPDATE") return `Prevista editada: ${alvo} · ${valor(r)}`;
-    if (tabela === "despesa") {
-      const estorno = Boolean(l.estorno_de);
+    if (ehCompra(tabela, l)) {
+      const estorno = Boolean(l.estorno_de) || l.tipo === "estorno";
       const nome = estorno ? "Estorno" : "Despesa";
       if (r.operacao === "INSERT") return `${nome} lançad${estorno ? "o" : "a"}: ${alvo} · ${valor(r)}`;
       if (r.operacao === "DELETE") return `${nome} excluíd${estorno ? "o" : "a"}: ${alvo} · ${valor(r)}`;
-      if (so(r, ["fatura_id"])) return `Compra movida de fatura: ${alvo}`;
+      if (so(r, ["fatura_id", "status"]) && mudou(r, "fatura_id")) return `Compra movida de fatura: ${alvo}`;
       return `${nome} editad${estorno ? "o" : "a"}: ${alvo}`;
     }
     const tipo = String(l.tipo);
@@ -362,8 +408,10 @@ export function resumoDaOperacao(registros: Registro[], nomes: Nomes): string {
             : "Ajuste de saldo"
           : tipo === "entrada"
             ? "Entrada"
-            : "Movimento";
-    const feminino = nome !== "Movimento" && nome !== "Ajuste de saldo" && nome !== "Saldo inicial";
+            : tipo === "pagamento_fatura"
+              ? "Pagamento de fatura"
+              : "Movimento";
+    const feminino = ["Transferência", "Entrada"].includes(nome);
     const o = feminino ? "a" : "o";
     if (r.operacao === "INSERT") return `${nome} lançad${o}: ${alvo} · ${valor(r)}`;
     if (r.operacao === "DELETE") return `${nome} excluíd${o}: ${alvo} · ${valor(r)}`;

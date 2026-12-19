@@ -11,22 +11,18 @@ import { EditarDespesa, type DespesaEditavel } from "./formularios";
 import { EditarCompraParcelada } from "./parcelados";
 import { resumoDasParcelas } from "@/lib/parcelados/parcelas";
 
-type Status = "prevista" | "a_pagar" | "na_fatura" | "paga";
+// "realizada" é a compra paga.
+type Status = "prevista" | "a_pagar" | "na_fatura" | "realizada";
+// A compra e o estorno são movimentos. O estorno tem valor positivo: o tipo
+// diz que ele devolve.
 type Despesa = Omit<DespesaEditavel, "pago_em"> & {
   status: Status;
+  data_pagamento: string | null; // só no boleto pago
   parcelamento_id: string | null;
   numero_parcela: number | null;
-  parcelamento: {
-    valor_total: number;
-    num_parcelas: number;
-    data_compra: string;
-    cartao_id: string;
-    descricao: string | null;
-    estabelecimento: string | null;
-  } | null;
+  num_parcelas: number | null;
   estorno_de: string | null;
   fatura: { mes_referencia: string } | null;
-  movimento: { data: string; tipo: string }[];
 };
 type Busca = Promise<{ mes?: string | string[] }>;
 
@@ -49,13 +45,14 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
 
   const [despesas, contas, cartoes, categorias, perfil] = await Promise.all([
     supabase
-      .from("despesa")
+      .from("movimento")
       .select(
-        "id, valor, data_compra, forma, conta_id, cartao_id, categoria_id, descricao, estabelecimento, status, parcelamento_id, numero_parcela, parcelamento(valor_total, num_parcelas, data_compra, cartao_id, descricao, estabelecimento), estorno_de, fatura(mes_referencia), movimento(data, tipo)",
+        "id, valor, data_compra:data, data_pagamento, forma, conta_id, cartao_id, categoria_id, descricao, estabelecimento, status, parcelamento_id, numero_parcela, num_parcelas, estorno_de, fatura(mes_referencia)",
       )
-      .gte("data_compra", inicio)
-      .lt("data_compra", fim)
-      .order("data_compra", { ascending: false })
+      .in("tipo", ["saida", "estorno"])
+      .gte("data", inicio)
+      .lt("data", fim)
+      .order("data", { ascending: false })
       .order("criado_em", { ascending: false })
       .returns<Despesa[]>(),
     supabase.from("conta").select("id, nome, tipo").eq("arquivada", false).order("nome").returns<{ id: string; nome: string; tipo: TipoDeConta }[]>(),
@@ -77,14 +74,14 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
   const deQuem = [...new Set(despesas.data.flatMap((d) => (d.estorno_de ? [d.estorno_de] : [])))];
   const [estornosDasOriginais, originaisDosEstornos, lancadasPelaRegra] = await Promise.all([
     originais.length > 0
-      ? supabase.from("despesa").select("estorno_de, valor").in("estorno_de", originais)
+      ? supabase.from("movimento").select("estorno_de, valor").in("estorno_de", originais)
       : { data: [], error: null },
     deQuem.length > 0
-      ? supabase.from("despesa").select("id, descricao, estabelecimento").in("id", deQuem)
+      ? supabase.from("movimento").select("id, descricao, estabelecimento").in("id", deQuem)
       : { data: [], error: null },
     // A compra que a regra lançou de uma notificação, até você conferir.
     originais.length > 0
-      ? supabase.from("notificacao").select("despesa_id").eq("status", "aprovada").eq("decidido_por", "regra").in("despesa_id", originais)
+      ? supabase.from("notificacao").select("movimento_id").eq("status", "aprovada").eq("decidido_por", "regra").in("movimento_id", originais)
       : { data: [], error: null },
   ]);
   if (estornosDasOriginais.error || originaisDosEstornos.error || lancadasPelaRegra.error) {
@@ -96,7 +93,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
   }
   const estornado = new Map<string, number>();
   for (const e of estornosDasOriginais.data as { estorno_de: string; valor: number }[]) {
-    estornado.set(e.estorno_de, (estornado.get(e.estorno_de) ?? 0) - Number(e.valor));
+    estornado.set(e.estorno_de, (estornado.get(e.estorno_de) ?? 0) + Number(e.valor));
   }
   const original = new Map(
     (originaisDosEstornos.data as { id: string; descricao: string | null; estabelecimento: string | null }[]).map((o) => [
@@ -105,7 +102,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
     ]),
   );
 
-  const naoAuditada = new Set((lancadasPelaRegra.data as { despesa_id: string }[]).map((n) => n.despesa_id));
+  const naoAuditada = new Set((lancadasPelaRegra.data as { movimento_id: string }[]).map((n) => n.movimento_id));
   const destinos = juntarDestinos(contas.data, cartoes.data);
   const nomeDaConta = new Map(destinos.map((c) => [c.id, c.nome]));
   const nomeDaCategoria = new Map(categorias.data.map((c) => [c.id, c.nome]));
@@ -116,14 +113,13 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
   function situacao(d: Despesa) {
     if (d.forma === "credito" && d.fatura) {
       const fatura = mesCurto(d.fatura.mes_referencia);
-      return d.status === "paga" ? `Na fatura paga de ${fatura}` : `Na fatura de ${fatura}`;
+      return d.status === "realizada" ? `Na fatura paga de ${fatura}` : `Na fatura de ${fatura}`;
     }
     if (d.status === "na_fatura") return "Na fatura";
     if (d.status === "a_pagar") return "A pagar";
     if (d.status === "prevista") return "Prevista";
     if (d.estorno_de) return "Devolvido à conta";
-    const saida = d.movimento.find((m) => m.tipo === "saida");
-    if (d.forma === "boleto" && saida) return `Paga em ${diaEMes(saida.data)}`;
+    if (d.forma === "boleto" && d.data_pagamento) return `Paga em ${diaEMes(d.data_pagamento)}`;
     return "Paga";
   }
 
@@ -143,10 +139,19 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
 
   function compraParcelada(parcelamentoId: string) {
     const parcelas = parcelasDa.get(parcelamentoId) ?? [];
+    // O que vale para a compra inteira fica em toda parcela; a descrição e o
+    // estabelecimento da compra são os da parcela 1. O total é a soma.
     const [primeira] = parcelas;
-    const compra = primeira.parcelamento!;
+    const compra = {
+      valor_total: parcelas.reduce((soma, p) => soma + Number(p.valor), 0),
+      num_parcelas: primeira.num_parcelas ?? parcelas.length,
+      data_compra: primeira.data_compra,
+      cartao_id: primeira.cartao_id ?? "",
+      descricao: primeira.descricao,
+      estabelecimento: primeira.estabelecimento,
+    };
     const categorias = new Set(parcelas.map((p) => p.categoria_id));
-    const pagas = parcelas.filter((p) => p.status === "paga").length;
+    const pagas = parcelas.filter((p) => p.status === "realizada").length;
     const ultima = parcelas[parcelas.length - 1];
     const meses =
       primeira.fatura && ultima.fatura
@@ -211,8 +216,10 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
     );
   }
 
-  // A prevista de conta fixa ainda não aconteceu: fica fora do total.
-  const total = despesas.data.filter((d) => d.status !== "prevista").reduce((soma, d) => soma + Number(d.valor), 0);
+  // A prevista de conta fixa ainda não aconteceu: fica fora do total. O
+  // estorno desconta.
+  const valorNaLista = (d: Despesa) => (d.estorno_de ? -Number(d.valor) : Number(d.valor));
+  const total = despesas.data.filter((d) => d.status !== "prevista").reduce((soma, d) => soma + valorNaLista(d), 0);
   const dias = [...new Set(despesas.data.map((d) => d.data_compra))];
 
   return (
@@ -281,12 +288,11 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
                                 .join(" · ")}
                             </p>
                           </div>
-                          <p className="shrink-0 tabular-nums">{formatarValor(Number(d.valor))}</p>
+                          <p className="shrink-0 tabular-nums">{formatarValor(valorNaLista(d))}</p>
                         </div>
                       </div>
                     );
                     const bloqueio = motivoSemEdicao(d);
-                    const saida = d.movimento.find((m) => m.tipo === "saida");
                     return (
                       <li key={d.id} className="py-3">
                         {bloqueio ? (
@@ -296,15 +302,15 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
                           </div>
                         ) : d.estorno_de ? (
                           <EditarEstorno
-                            estorno={{ id: d.id, valor: -Number(d.valor), data: d.data_compra, descricao: d.descricao }}
+                            estorno={{ id: d.id, valor: Number(d.valor), data: d.data_compra, descricao: d.descricao }}
                           >
                             {linha}
                           </EditarEstorno>
                         ) : (
                           <EditarDespesa
-                            despesa={{ ...d, valor: Number(d.valor), pago_em: d.forma === "boleto" && saida ? saida.data : null }}
+                            despesa={{ ...d, valor: Number(d.valor), pago_em: d.forma === "boleto" ? d.data_pagamento : null }}
                             estorno={
-                              d.status === "paga" || d.status === "na_fatura" ? (
+                              d.status === "realizada" || d.status === "na_fatura" ? (
                                 <NovoEstorno
                                   despesaId={d.id}
                                   restante={Number(d.valor) - jaEstornado}

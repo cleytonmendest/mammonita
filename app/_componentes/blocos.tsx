@@ -147,6 +147,7 @@ export const MARCA_DO_MOVIMENTO: Record<string, { icone: LucideIcon; tom: string
   transferencia: { icone: ArrowLeftRight, tom: TOM_NEUTRO },
   ajuste: { icone: SlidersHorizontal, tom: TOM_NEUTRO },
   estorno: { icone: Undo2, tom: "bg-positivo/15 text-positivo" },
+  pagamento_fatura: { icone: ArrowUpRight, tom: "bg-negativo/15 text-negativo" },
 };
 
 export function Marcador({ icone: Icone, tom = TOM_NEUTRO }: { icone: LucideIcon; tom?: string }) {
