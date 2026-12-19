@@ -15,8 +15,11 @@ function paraDigitar(valor: number | null) {
   return valor === null ? "" : valor.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-export function NovaCategoria() {
+export function NovaCategoria({ aoCadastrar }: { aoCadastrar?: () => void } = {}) {
   const { estado, enviar, pendente, ref } = useFormulario(criarCategoria);
+  useEffect(() => {
+    if (estado.ok) aoCadastrar?.();
+  }, [estado, aoCadastrar]);
   const [tipo, setTipo] = useState("gasto");
 
   return (

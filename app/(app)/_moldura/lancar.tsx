@@ -1,22 +1,33 @@
 "use client";
 
-import { Plus, X, type LucideIcon } from "lucide-react";
+import { CalendarClock, Plus, Shapes, X, type LucideIcon } from "lucide-react";
+import { usePathname } from "next/navigation";
 import { Dialog } from "radix-ui";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { MARCA_DO_MOVIMENTO } from "@/app/_componentes/blocos";
+import { MARCA_DO_MOVIMENTO, TOM_NEUTRO } from "@/app/_componentes/blocos";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { NovaCategoria } from "../categorias/formularios";
+import { NovaContaFixa } from "../contas-fixas/formularios";
 import { NovaDespesa, type Cadastros } from "../despesas/formularios";
 import { NovoMovimento, type CadastrosDoMovimento } from "../movimentos/formularios";
 
-type Lancamento = "despesa" | "entrada" | "outro";
+type Lancamento = "despesa" | "entrada" | "outro" | "conta-fixa" | "categoria";
+type Opcao = { lancamento: Lancamento; rotulo: string; icone: LucideIcon; tom: string };
 
 // Os mesmos ícones e cores das listas de Despesas e Movimentos.
-const OPCOES: { lancamento: Lancamento; rotulo: string; icone: LucideIcon; tom: string }[] = [
+const OPCOES: Opcao[] = [
   { lancamento: "despesa", rotulo: "Despesa", ...MARCA_DO_MOVIMENTO.saida },
   { lancamento: "entrada", rotulo: "Entrada", ...MARCA_DO_MOVIMENTO.entrada },
   { lancamento: "outro", rotulo: "Transferência ou ajuste", ...MARCA_DO_MOVIMENTO.transferencia },
 ];
+
+// Nas telas de cadastro, o + também cadastra o que a tela lista, com o mesmo
+// ícone do menu. Vem antes dos lançamentos, que ficam sempre no mesmo lugar.
+const DA_TELA: Record<string, Opcao> = {
+  "/contas-fixas": { lancamento: "conta-fixa", rotulo: "Conta fixa", icone: CalendarClock, tom: TOM_NEUTRO },
+  "/categorias": { lancamento: "categoria", rotulo: "Categoria", icone: Shapes, tom: TOM_NEUTRO },
+};
 
 const TITULOS: Record<Lancamento, { titulo: string; descricao: string }> = {
   despesa: {
@@ -27,6 +38,14 @@ const TITULOS: Record<Lancamento, { titulo: string; descricao: string }> = {
   outro: {
     titulo: "Transferência ou ajuste",
     descricao: "Dinheiro que passa de uma conta para outra, ou a correção do saldo de uma conta.",
+  },
+  "conta-fixa": {
+    titulo: "Nova conta fixa",
+    descricao: "Um compromisso que se repete todo mês, de saída (aluguel, escola) ou de entrada (salário).",
+  },
+  categoria: {
+    titulo: "Nova categoria",
+    descricao: "Gastos e entradas têm categorias separadas. O orçamento mensal vale só para gastos.",
   },
 };
 
@@ -39,6 +58,8 @@ export function BotaoDeLancar({ despesa, movimento }: { despesa: Cadastros; movi
   const primeira = useRef<HTMLButtonElement>(null);
   const botao = useRef<HTMLButtonElement>(null);
   const fechar = useCallback(() => setAberto(null), []);
+  const daTela = DA_TELA[usePathname()];
+  const opcoes = daTela ? [daTela, ...OPCOES] : OPCOES;
 
   useEffect(() => {
     if (!escolhendo) return;
@@ -66,7 +87,7 @@ export function BotaoDeLancar({ despesa, movimento }: { despesa: Cadastros; movi
       <div className="fixed right-4 bottom-[calc(1.25rem+env(safe-area-inset-bottom))] z-40 flex flex-col items-end gap-3 md:right-8 md:bottom-8">
         {escolhendo && (
           <ul role="menu" aria-label="O que lançar" className="flex flex-col items-end gap-2">
-            {OPCOES.map(({ lancamento, rotulo, icone: Icone, tom }, i) => (
+            {opcoes.map(({ lancamento, rotulo, icone: Icone, tom }, i) => (
               <li key={lancamento} role="none">
                 <button
                   ref={i === 0 ? primeira : undefined}
@@ -130,6 +151,16 @@ export function BotaoDeLancar({ despesa, movimento }: { despesa: Cadastros; movi
                 {aberto === "outro" && (
                   <NovoMovimento prefixo="movimento" tipos={["transferencia", "ajuste"]} aoLancar={fechar} {...movimento} />
                 )}
+                {aberto === "conta-fixa" && (
+                  <NovaContaFixa
+                    aoCadastrar={fechar}
+                    contas={despesa.contas}
+                    gastos={despesa.categorias}
+                    entradas={movimento.categorias}
+                    principal={despesa.principal}
+                  />
+                )}
+                {aberto === "categoria" && <NovaCategoria aoCadastrar={fechar} />}
               </>
             )}
           </Dialog.Content>

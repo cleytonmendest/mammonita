@@ -5,21 +5,38 @@ import type { EstadoDoFormulario } from "@/app/_componentes/estado-do-formulario
 import { BotaoDeLancar } from "./lancar";
 
 type Acao = (id: string | null, anterior: EstadoDoFormulario, dados: FormData) => Promise<EstadoDoFormulario>;
+type AcaoSemId = (anterior: EstadoDoFormulario, dados: FormData) => Promise<EstadoDoFormulario>;
 
 const acoes = vi.hoisted(() => ({
   salvarDespesa: vi.fn<Acao>(async () => ({ erro: null, ok: true })),
   salvarMovimento: vi.fn<Acao>(async () => ({ erro: null, ok: true })),
+  salvarContaFixa: vi.fn<Acao>(async () => ({ erro: null, ok: true })),
+  criarCategoria: vi.fn<AcaoSemId>(async () => ({ erro: null, ok: true })),
 }));
+const tela = vi.hoisted(() => ({ caminho: "/despesas" }));
 
 // As Server Actions rodam no servidor; aqui só importa o que o modal envia.
 vi.mock("../despesas/acoes", () => ({ salvarDespesa: acoes.salvarDespesa, excluirDespesa: vi.fn() }));
 vi.mock("../movimentos/acoes", () => ({ salvarMovimento: acoes.salvarMovimento, excluirMovimento: vi.fn() }));
+vi.mock("../contas-fixas/acoes", () => ({
+  salvarContaFixa: acoes.salvarContaFixa,
+  excluirContaFixa: vi.fn(),
+  editarPrevista: vi.fn(),
+  apagarPrevista: vi.fn(),
+}));
+vi.mock("../categorias/acoes", () => ({ criarCategoria: acoes.criarCategoria, editarCategoria: vi.fn(), excluirCategoria: vi.fn() }));
+vi.mock("next/navigation", () => ({ usePathname: () => tela.caminho }));
 
 afterEach(() => {
   cleanup();
-  acoes.salvarDespesa.mockClear();
-  acoes.salvarMovimento.mockClear();
+  tela.caminho = "/despesas";
+  Object.values(acoes).forEach((acao) => acao.mockClear());
 });
+
+const opcoesDoMenu = () =>
+  within(screen.getByRole("menu", { name: "O que lançar" }))
+    .getAllByRole("menuitem")
+    .map((o) => o.textContent);
 
 function abrir() {
   render(
@@ -57,8 +74,7 @@ describe("BotaoDeLancar", () => {
     abrir();
     expect(screen.queryByRole("menu")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Lançar" }));
-    const opcoes = within(screen.getByRole("menu", { name: "O que lançar" })).getAllByRole("menuitem");
-    expect(opcoes.map((o) => o.textContent)).toEqual(["Despesa", "Entrada", "Transferência ou ajuste"]);
+    expect(opcoesDoMenu()).toEqual(["Despesa", "Entrada", "Transferência ou ajuste"]);
 
     fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
     expect(screen.queryByRole("menu")).toBeNull();
@@ -103,5 +119,43 @@ describe("BotaoDeLancar", () => {
     const tipos = within(modal).getByLabelText<HTMLSelectElement>("Tipo");
     expect([...tipos.options].map((o) => o.value)).toEqual(["transferencia", "ajuste"]);
     expect(within(modal).getByLabelText("Vai para")).toBeDefined();
+  });
+
+  it("em Contas fixas, o + também cadastra a conta fixa, com as contas e categorias de sempre", async () => {
+    tela.caminho = "/contas-fixas";
+    abrir();
+    fireEvent.click(screen.getByRole("button", { name: "Lançar" }));
+    expect(opcoesDoMenu()).toEqual(["Conta fixa", "Despesa", "Entrada", "Transferência ou ajuste"]);
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
+
+    const modal = escolher("Conta fixa");
+    expect(within(modal).getByRole("heading", { name: "Nova conta fixa" })).toBeDefined();
+    expect(within(modal).getByRole("option", { name: "Conta padrão (Nubank conta)" })).toBeDefined();
+    expect(within(modal).getByRole("option", { name: "Mercado" })).toBeDefined();
+
+    fireEvent.change(within(modal).getByLabelText("Nome"), { target: { value: "Academia" } });
+    fireEvent.change(within(modal).getByLabelText("Valor estimado"), { target: { value: "120" } });
+    fireEvent.change(within(modal).getByLabelText("Dia do vencimento"), { target: { value: "10" } });
+    fireEvent.change(within(modal).getByLabelText("Categoria"), { target: { value: "mercado" } });
+    fireEvent.click(within(modal).getByRole("button", { name: "Cadastrar conta fixa" }));
+
+    await waitFor(() => expect(acoes.salvarContaFixa).toHaveBeenCalledOnce());
+    const [id, , dados] = acoes.salvarContaFixa.mock.calls[0];
+    expect([id, dados.get("nome"), dados.get("valor")]).toEqual([null, "Academia", "120"]);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("em Categorias, o + também cria a categoria", async () => {
+    tela.caminho = "/categorias";
+    abrir();
+    const modal = escolher("Categoria");
+    expect(within(modal).getByRole("heading", { name: "Nova categoria" })).toBeDefined();
+
+    fireEvent.change(within(modal).getByLabelText("Nome"), { target: { value: "Farmácia" } });
+    fireEvent.click(within(modal).getByRole("button", { name: "Criar categoria" }));
+
+    await waitFor(() => expect(acoes.criarCategoria).toHaveBeenCalledOnce());
+    expect(acoes.criarCategoria.mock.calls[0][1].get("nome")).toBe("Farmácia");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 });
