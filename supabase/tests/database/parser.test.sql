@@ -105,8 +105,8 @@ insert into ids values
   ('nu_cartao', pg_temp.cartao('Nubank cartão', 25, 5, instituicao => pg_temp.id('inst_nubank'))),
   ('ifood_alim', public.criar_conta('iFood Alimentação', 'corrente', pg_temp.id('inst_ifood'))),  -- o saldo do benefício é uma corrente
   ('latam', pg_temp.cartao('Latam', 25, 5, instituicao => pg_temp.id('inst_latam')));
-insert into public.cartao_final (cartao_id, final) values (pg_temp.id('nu_cartao'), '1234'), (pg_temp.id('latam'), '4321');
-insert into public.cartao_final (conta_id, final) values (pg_temp.id('ifood_alim'), '5678');
+update public.cartao set finais = '{1234}' where id = pg_temp.id('nu_cartao');
+update public.cartao set finais = '{4321}' where id = pg_temp.id('latam');
 insert into public.app_origem (pacote_android, nome, instituicao_id) values
   ('com.nu.production', 'Nubank', pg_temp.id('inst_nubank')),
   ('br.com.ifood.benefits', 'iFood Benefícios', pg_temp.id('inst_ifood')),
@@ -121,7 +121,7 @@ insert into public.instituicao (nome) values ('Nubank');
 insert into ids select 'inst_b', id from public.instituicao where dono_id = 'bbbbbbbb-0000-0000-0000-000000000002';
 insert into ids values
   ('b_cartao', pg_temp.cartao('Cartão do B', 10, 20, instituicao => pg_temp.id('inst_b')));
-insert into public.cartao_final (cartao_id, final) values (pg_temp.id('b_cartao'), '1234'), (pg_temp.id('b_cartao'), '8888');
+update public.cartao set finais = '{1234,8888}' where id = pg_temp.id('b_cartao');
 insert into public.app_origem (pacote_android, nome, instituicao_id) values ('com.nu.production', 'Nubank', pg_temp.id('inst_b'));
 
 reset role;
@@ -183,12 +183,13 @@ select is((pg_temp.n('ifood1')).status::text, 'aprovada', 'notificação já lid
 
 
 -- Google Wallet ---------------------------------------------------------------------
--- 11 minutos depois do iFood, com o final do benefício: duplicata dele.
+-- 11 minutos depois do iFood, com o final do cartão do benefício, que só tem
+-- débito: sem um cartão com esse final, o Wallet não acha a compra do banco.
 select pg_temp.ler('wallet1', 'com.google.android.apps.walletnfcrel', '2027-01-10 15:11+00',
   '{"tipo": "compra", "valor": "47.15", "estabelecimento": "FARMACIA EXEMPLO", "final": "5678", "carteira": true}');
-select is((select (x.status, x.classificacao, x.decidido_por, x.duplicata_de, x.despesa_id)::text from pg_temp.n('wallet1') x),
-          ('duplicata', 'transacao', 'regra', pg_temp.id('ifood1'), (pg_temp.n('ifood1')).despesa_id)::text,
-          'o Wallet que chega depois vira duplicata do banco, ligado à mesma despesa');
+select is((select (x.status, x.motivo, x.despesa_id)::text from pg_temp.n('wallet1') x),
+          ('nova', 'Nenhum cartão com final 5678. Cadastre o final em Cartões.', null::uuid)::text,
+          'o Wallet com o final de um cartão só de débito fica em dúvida, sem lançar');
 select is((select count(*) from public.despesa d where d.valor = 47.15), 1::bigint, 'e a compra conta uma vez só');
 
 -- Antes do banco: fica em dúvida e vira duplicata quando o Nubank chega.
@@ -216,7 +217,7 @@ select is((select (x.status, x.duplicata_de, x.despesa_id)::text from pg_temp.n(
 
 select pg_temp.ler('wallet3', 'com.google.android.apps.walletnfcrel', '2027-01-10 16:30+00',
   '{"tipo": "compra", "valor": "15.00", "final": "0000", "carteira": true}');
-select is((pg_temp.n('wallet3')).motivo, 'Nenhum cartão com final 0000. Cadastre o final em Cartões, ou em Contas se for do débito.',
+select is((pg_temp.n('wallet3')).motivo, 'Nenhum cartão com final 0000. Cadastre o final em Cartões.',
           'Wallet com final que não está cadastrado fica em dúvida');
 
 -- Duas compras iguais em poucos minutos: a regra não escolhe qual.
@@ -241,7 +242,7 @@ select is((pg_temp.n('wallet5')).status::text, 'nova', 'Wallet a mais de 30 minu
 -- Conta da compra ---------------------------------------------------------------------
 select pg_temp.entrar('aaaaaaaa-0000-0000-0000-000000000001');
 set local role authenticated;
-insert into public.cartao_final (cartao_id, final) values (pg_temp.id('nu_cartao'), '7777'), (pg_temp.id('latam'), '7777');
+update public.cartao set finais = finais || '7777'::text where id in (pg_temp.id('nu_cartao'), pg_temp.id('latam'));
 reset role;
 select pg_temp.sem_usuario();
 select pg_temp.ler('nu4', 'com.nu.production', '2027-01-10 19:00+00',
@@ -262,17 +263,18 @@ select is((select m.conta_id from public.movimento m where m.despesa_id = (pg_te
 select is((pg_temp.n('nu5')).extraido ->> 'cartao_id', pg_temp.id('nu_cartao')::text,
           'e o cartão continua sendo o do final');
 
--- A poupança não paga compra: débito com o final dela fica em dúvida.
+-- O cartão só de débito não está em Cartões: o final dele não acha cartão, e
+-- vale a instituição do app. A poupança do mesmo banco não paga compra.
 select pg_temp.entrar('aaaaaaaa-0000-0000-0000-000000000001');
 set local role authenticated;
 insert into ids values ('nu_reserva', public.criar_conta('Nubank reserva', 'poupanca', pg_temp.id('inst_nubank')));
-insert into public.cartao_final (conta_id, final) values (pg_temp.id('nu_reserva'), '9012');
 reset role;
 select pg_temp.sem_usuario();
 select pg_temp.ler('nu6', 'com.nu.production', '2027-01-10 19:03+00',
   '{"tipo": "compra", "valor": "30.00", "final": "9012", "forma": "debito"}');
-select is((pg_temp.n('nu6')).motivo, 'O final 9012 é de Nubank reserva, que não serve para compra no débito.',
-          'final de uma conta que não serve para a forma fica em dúvida');
+select is((select (d.forma, d.conta_id, d.cartao_id)::text from pg_temp.d('nu6') d),
+          ('debito', pg_temp.id('nu_conta'), null::uuid)::text,
+          'débito com um final que não está em nenhum cartão sai da corrente do banco do app');
 
 select pg_temp.ler('nu_sem_forma', 'com.nu.production', '2027-01-10 19:04+00',
   '{"tipo": "compra", "valor": "30.00", "final": "1234", "forma": "pix"}');
@@ -331,7 +333,7 @@ select is((select f.dono_id from public.fatura f where f.id = (pg_temp.d('b1')).
           'bbbbbbbb-0000-0000-0000-000000000002'::uuid, 'e a fatura também é dele');
 select pg_temp.ler('nu8', 'com.nu.production', '2027-01-10 19:10+00',
   '{"tipo": "compra", "valor": "8.00", "final": "8888", "forma": "credito"}');
-select is((pg_temp.n('nu8')).motivo, 'Nenhum cartão com final 8888. Cadastre o final em Cartões, ou em Contas se for do débito.',
+select is((pg_temp.n('nu8')).motivo, 'Nenhum cartão com final 8888. Cadastre o final em Cartões.',
           'o final de outro dono não serve');
 
 
@@ -526,10 +528,10 @@ reset role;
 update public.usuario set acesso_ia = true where id = 'aaaaaaaa-0000-0000-0000-000000000001';
 select pg_temp.entrar('aaaaaaaa-0000-0000-0000-000000000001', 'cliente-claude');
 set local role authenticated;
-select throws_ok($$select public.marcar_duplicata(pg_temp.id('nu6'), pg_temp.id('nu5'))$$, 'P0001', null,
+select throws_ok($$select public.marcar_duplicata(pg_temp.id('nu_sem_forma'), pg_temp.id('nu5'))$$, 'P0001', null,
   'a IA não decide sem motivo');
-select lives_ok($$select public.descartar_notificacao(pg_temp.id('nu6'), 'Texto repetido do débito')$$, 'a IA descarta com motivo');
-select is((pg_temp.n('nu6')).decidido_por::text, 'ia', 'e fica registrada como autora');
+select lives_ok($$select public.descartar_notificacao(pg_temp.id('nu_sem_forma'), 'Texto repetido do débito')$$, 'a IA descarta com motivo');
+select is((pg_temp.n('nu_sem_forma')).decidido_por::text, 'ia', 'e fica registrada como autora');
 
 -- Cada um só vê as suas.
 select pg_temp.entrar('bbbbbbbb-0000-0000-0000-000000000002');

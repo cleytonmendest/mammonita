@@ -75,7 +75,7 @@ select lives_ok($$insert into public.movimento (tipo, valor, data, conta_id, mot
 select lives_ok($$insert into public.movimento (tipo, valor, data, conta_id, conta_destino_id) values
   ('transferencia', 200, '2026-12-05', '20000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000004')$$,
   'saque é transferência para a carteira');
-select lives_ok($$insert into public.cartao_final (cartao_id, final, descricao) values ('20000000-0000-0000-0000-000000000002', '1234', 'físico')$$,
+select lives_ok($$update public.cartao set finais = '{1234}' where id = '20000000-0000-0000-0000-000000000002'$$,
   'cadastra final do cartão');
 select lives_ok($$insert into public.notificacao (pacote_android, texto_original, recebida_em, chave_idempotencia, classificacao) values
   ('com.nu.production', 'Compra de R$ 30,00 aprovada', '2026-12-17 10:00-03', 'k1', 'duvida')$$,
@@ -119,8 +119,8 @@ select throws_ok($$insert into public.movimento (tipo, valor, data, conta_id, fa
   ('saida', 200, '2027-01-05', '20000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000001'),
   ('saida', 100, '2027-01-05', '20000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000001')$$,
   '23505', null, 'recusa segundo pagamento da mesma fatura');
-select throws_ok($$insert into public.cartao_final (cartao_id, final) values ('20000000-0000-0000-0000-000000000002', '12345')$$,
-  '22001', null, 'recusa final com mais de 4 dígitos');
+select throws_ok($$update public.cartao set finais = '{12345}' where id = '20000000-0000-0000-0000-000000000002'$$,
+  '23514', null, 'recusa final com mais de 4 dígitos');
 select throws_ok($$insert into public.conta (nome, tipo) values ('X', 'cartao')$$,
   '22P02', null, 'recusa cartão como tipo de conta');
 select throws_ok($$update public.usuario set conta_principal_id = '20000000-0000-0000-0000-000000000002' where id = auth.uid()$$,
