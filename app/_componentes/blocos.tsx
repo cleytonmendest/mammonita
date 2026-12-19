@@ -38,7 +38,7 @@ export function Pagina({
   children: ReactNode;
 }) {
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-5 px-4 pt-2 pb-28 md:px-8 md:pt-8 md:pb-12">
+    <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-5 px-4 pt-2 pb-28 md:px-8 md:pt-8">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold tracking-tight">{titulo}</h1>

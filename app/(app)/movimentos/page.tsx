@@ -1,9 +1,9 @@
 import { Suspense } from "react";
-import { Colunas, LINHA_COM_VALOR, MARCA_DO_MOVIMENTO, Marcador, Pagina, Secao, SetasDoMes, TituloDoMes } from "@/app/_componentes/blocos";
+import { LINHA_COM_VALOR, MARCA_DO_MOVIMENTO, Marcador, Pagina, Secao, SetasDoMes, TituloDoMes } from "@/app/_componentes/blocos";
 import { exigirLoginCompleto } from "@/lib/acesso/sessao";
 import { formatarValor } from "@/lib/contas/valor";
 import { diaEMes, hojeEmSaoPaulo, lerMes, limitesDoMes, mesCurto } from "@/lib/datas/mes";
-import { EditarMovimento, NovoMovimento, type MovimentoEditavel } from "./formularios";
+import { EditarMovimento, type MovimentoEditavel } from "./formularios";
 
 type Movimento = Omit<MovimentoEditavel, "tipo"> & {
   tipo: MovimentoEditavel["tipo"] | "saida" | "estorno";
@@ -18,7 +18,7 @@ type Busca = Promise<{ mes?: string | string[] }>;
 
 export default function PaginaMovimentos({ searchParams }: { searchParams: Busca }) {
   return (
-    <Pagina titulo="Movimentos" descricao="O dinheiro entrando, saindo e mudando de conta. Entradas, transferências e ajustes se lançam aqui; a saída de uma despesa e o estorno nascem em Despesas.">
+    <Pagina titulo="Movimentos" descricao="O dinheiro entrando, saindo e mudando de conta. Entradas, transferências e ajustes se lançam pelo botão +; a saída de uma despesa e o estorno nascem em Despesas.">
       <Suspense fallback={<p className="text-sm text-muted-foreground">Carregando…</p>}>
         <Conteudo searchParams={searchParams} />
       </Suspense>
@@ -120,84 +120,73 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
   const dias = [...new Set(movimentos.data.map((m) => m.data))];
 
   return (
-    <>
-
-      <Colunas
-        lateral={
-          <Secao titulo="Novo movimento">
-            <NovoMovimento {...cadastros} />
-          </Secao>
-        }
-      >
-        <Secao
-          titulo={<TituloDoMes mes={mes} />}
-          acao={<SetasDoMes mes={mes} caminho="/movimentos" />}
-          descricao={
-            realizados.length > 0
-              ? `${resumo} neste mês. Transferências e ajustes só mudam o dinheiro de lugar ou corrigem o saldo.`
-              : undefined
-          }
-        >
-          {movimentos.data.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Nenhum movimento neste mês.</p>
-          ) : (
-            <div className="flex flex-col gap-5">
-              {dias.map((dia) => (
-                <div key={dia}>
-                  <h3 className="text-sm font-medium text-muted-foreground">{diaEMes(dia)}</h3>
-                  <ul className="mt-1 flex flex-col divide-y divide-border">
-                    {movimentos.data
-                      .filter((m) => m.data === dia)
-                      .map((m) => {
-                        const linha = (
-                          <div className="flex min-w-0 flex-1 items-start gap-3">
-                            <Marcador icone={MARCA_DO_MOVIMENTO[m.tipo].icone} tom={MARCA_DO_MOVIMENTO[m.tipo].tom} />
-                            <div className={LINHA_COM_VALOR}>
-                              <div className="min-w-0">
-                                <p className="break-words">{titulo(m)}</p>
-                                <p className="text-sm text-muted-foreground">
-                                  {[
-                                    ROTULO_DO_TIPO[m.tipo],
-                                    m.tipo === "transferencia" ? m.descricao : nomeDaConta.get(m.conta_id),
-                                    m.tipo === "entrada" && m.categoria_id ? nomeDaCategoria.get(m.categoria_id) : null,
-                                    m.tipo === "ajuste" ? m.descricao : null,
-                                    m.status === "prevista" ? "Prevista" : null,
-                                  ]
-                                    .filter(Boolean)
-                                    .join(" · ")}
-                                </p>
-                              </div>
-                              <p className="shrink-0 tabular-nums">{valorComSinal(m)}</p>
-                            </div>
+    <Secao
+      titulo={<TituloDoMes mes={mes} />}
+      acao={<SetasDoMes mes={mes} caminho="/movimentos" />}
+      descricao={
+        realizados.length > 0
+          ? `${resumo} neste mês. Transferências e ajustes só mudam o dinheiro de lugar ou corrigem o saldo.`
+          : undefined
+      }
+    >
+      {movimentos.data.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Nenhum movimento neste mês.</p>
+      ) : (
+        <div className="flex flex-col gap-5">
+          {dias.map((dia) => (
+            <div key={dia}>
+              <h3 className="text-sm font-medium text-muted-foreground">{diaEMes(dia)}</h3>
+              <ul className="mt-1 flex flex-col divide-y divide-border">
+                {movimentos.data
+                  .filter((m) => m.data === dia)
+                  .map((m) => {
+                    const linha = (
+                      <div className="flex min-w-0 flex-1 items-start gap-3">
+                        <Marcador icone={MARCA_DO_MOVIMENTO[m.tipo].icone} tom={MARCA_DO_MOVIMENTO[m.tipo].tom} />
+                        <div className={LINHA_COM_VALOR}>
+                          <div className="min-w-0">
+                            <p className="break-words">{titulo(m)}</p>
+                            <p className="text-sm text-muted-foreground">
+                              {[
+                                ROTULO_DO_TIPO[m.tipo],
+                                m.tipo === "transferencia" ? m.descricao : nomeDaConta.get(m.conta_id),
+                                m.tipo === "entrada" && m.categoria_id ? nomeDaCategoria.get(m.categoria_id) : null,
+                                m.tipo === "ajuste" ? m.descricao : null,
+                                m.status === "prevista" ? "Prevista" : null,
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </p>
                           </div>
-                        );
-                        const bloqueio = motivoSemEdicao(m);
-                        return (
-                          <li key={m.id} className="py-3">
-                            {bloqueio || m.tipo === "saida" || m.tipo === "estorno" ? (
-                              <div className="flex items-start justify-between gap-3">
-                                {linha}
-                                <span className="shrink-0 text-xs text-muted-foreground">{bloqueio}</span>
-                              </div>
-                            ) : (
-                              <EditarMovimento
-                                movimento={{ ...m, tipo: m.tipo, valor: Number(m.valor) }}
-                                soEntrada={m.conta_fixa_id !== null}
-                                {...cadastros}
-                              >
-                                {linha}
-                              </EditarMovimento>
-                            )}
-                          </li>
-                        );
-                      })}
-                  </ul>
-                </div>
-              ))}
+                          <p className="shrink-0 tabular-nums">{valorComSinal(m)}</p>
+                        </div>
+                      </div>
+                    );
+                    const bloqueio = motivoSemEdicao(m);
+                    return (
+                      <li key={m.id} className="py-3">
+                        {bloqueio || m.tipo === "saida" || m.tipo === "estorno" ? (
+                          <div className="flex items-start justify-between gap-3">
+                            {linha}
+                            <span className="shrink-0 text-xs text-muted-foreground">{bloqueio}</span>
+                          </div>
+                        ) : (
+                          <EditarMovimento
+                            movimento={{ ...m, tipo: m.tipo, valor: Number(m.valor) }}
+                            soEntrada={m.conta_fixa_id !== null}
+                            {...cadastros}
+                          >
+                            {linha}
+                          </EditarMovimento>
+                        )}
+                      </li>
+                    );
+                  })}
+              </ul>
             </div>
-          )}
-        </Secao>
-      </Colunas>
-    </>
+          ))}
+        </div>
+      )}
+    </Secao>
   );
 }

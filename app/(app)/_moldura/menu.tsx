@@ -14,7 +14,6 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
-  Plus,
   Receipt,
   Shapes,
   Smartphone,
@@ -66,8 +65,6 @@ const GRUPOS: { rotulo?: string; telas: Tela[] }[] = [
   },
 ];
 
-const LANCAR = "/despesas#nova";
-
 function aberta(caminho: string, href: string) {
   return href === "/" ? caminho === "/" : caminho === href || caminho.startsWith(`${href}/`);
 }
@@ -107,18 +104,11 @@ export function MenuDoApp() {
 
   return (
     <Sidebar>
-      <SidebarHeader className="gap-4 p-4">
+      {/* Lançar fica no botão + do canto, em toda tela. */}
+      <SidebarHeader className="p-4">
         <Link href="/" onClick={fechar} className="flex items-center gap-3 rounded-lg">
           <Image src="/icones/192.png" alt="" width={32} height={32} className="rounded-lg" />
           <span className="text-lg font-semibold tracking-tight">Mammonita</span>
-        </Link>
-        <Link
-          href={LANCAR}
-          onClick={fechar}
-          className={cn(buttonVariants({ size: "lg" }), "h-11 justify-start gap-2 rounded-2xl px-4")}
-        >
-          <Plus className="size-5" />
-          Nova despesa
         </Link>
       </SidebarHeader>
       <SidebarContent>
@@ -168,18 +158,5 @@ export function BarraDoTopo() {
         Mammonita
       </Link>
     </header>
-  );
-}
-
-// No celular, o atalho para lançar fica no canto, ao alcance do polegar.
-export function BotaoDeLancar() {
-  return (
-    <Link
-      href={LANCAR}
-      aria-label="Nova despesa"
-      className="fixed right-4 bottom-[calc(1.25rem+env(safe-area-inset-bottom))] z-30 flex size-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg shadow-black/20 transition-transform active:scale-95 md:hidden"
-    >
-      <Plus className="size-7" />
-    </Link>
   );
 }
