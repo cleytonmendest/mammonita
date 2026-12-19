@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Botao, Campo, Erro, Selecao } from "@/app/_componentes/campos";
 import type { EstadoDoFormulario } from "@/app/_componentes/estado-do-formulario";
 import { PainelDeEdicao, useFecharPainel } from "@/app/_componentes/painel-de-edicao";
@@ -189,8 +189,12 @@ export function CamposDaDespesa({
   );
 }
 
-export function NovaDespesa(cadastros: Cadastros) {
+// `aoLancar` avisa quem abriu o formulário (o modal do botão +) que deu certo.
+export function NovaDespesa({ aoLancar, ...cadastros }: Cadastros & { aoLancar?: () => void }) {
   const { estado, enviar, pendente, ref } = useFormulario(salvarDespesa.bind(null, null));
+  useEffect(() => {
+    if (estado.ok) aoLancar?.();
+  }, [estado, aoLancar]);
   return (
     <form ref={ref} onSubmit={enviar} className="flex flex-col gap-4">
       <CamposDaDespesa prefixo="nova" parcelavel {...cadastros} />

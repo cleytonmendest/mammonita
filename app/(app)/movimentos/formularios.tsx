@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Botao, Campo, Erro, Selecao } from "@/app/_componentes/campos";
 import type { EstadoDoFormulario } from "@/app/_componentes/estado-do-formulario";
 import { PainelDeEdicao, useFecharPainel } from "@/app/_componentes/painel-de-edicao";
@@ -47,6 +47,7 @@ function OpcoesDeConta({ contas }: { contas: Opcao[] }) {
 }
 
 // `soEntrada`: a entrada de conta fixa continua entrada, então o tipo não aparece.
+// `tipos`: os tipos que dá para escolher; com um só, o tipo também não aparece.
 export function CamposDoMovimento({
   prefixo,
   movimento,
@@ -55,14 +56,16 @@ export function CamposDoMovimento({
   principalId,
   hoje,
   soEntrada = false,
-}: Cadastros & { prefixo: string; movimento?: MovimentoEditavel; soEntrada?: boolean }) {
-  const [tipo, setTipo] = useState<TipoManual>(movimento?.tipo ?? "entrada");
+  tipos,
+}: Cadastros & { prefixo: string; movimento?: MovimentoEditavel; soEntrada?: boolean; tipos?: TipoManual[] }) {
+  const permitidos = TIPOS.filter((t) => (soEntrada ? t.tipo === "entrada" : !tipos || tipos.includes(t.tipo)));
+  const [tipo, setTipo] = useState<TipoManual>(movimento?.tipo ?? permitidos[0].tipo);
   const contaInicial = movimento?.conta_id ?? (contas.some((c) => c.id === principalId) ? principalId! : "");
 
   return (
     <>
-      {soEntrada ? (
-        <input type="hidden" name="tipo" value="entrada" />
+      {permitidos.length === 1 ? (
+        <input type="hidden" name="tipo" value={tipo} />
       ) : (
         <Selecao
           id={`${prefixo}-tipo`}
@@ -71,7 +74,7 @@ export function CamposDoMovimento({
           value={tipo}
           onChange={(e) => setTipo(e.target.value as TipoManual)}
         >
-          {TIPOS.map((t) => (
+          {permitidos.map((t) => (
             <option key={t.tipo} value={t.tipo}>
               {t.rotulo}
             </option>
@@ -154,13 +157,23 @@ export function CamposDoMovimento({
   );
 }
 
-export function NovoMovimento(cadastros: Cadastros) {
+// `aoLancar` avisa quem abriu o formulário (o modal do botão +) que deu certo.
+export function NovoMovimento({
+  prefixo = "novo",
+  tipos,
+  rotulo = "Lançar movimento",
+  aoLancar,
+  ...cadastros
+}: Cadastros & { prefixo?: string; tipos?: TipoManual[]; rotulo?: string; aoLancar?: () => void }) {
   const { estado, enviar, pendente, ref } = useFormulario(salvarMovimento.bind(null, null));
+  useEffect(() => {
+    if (estado.ok) aoLancar?.();
+  }, [estado, aoLancar]);
   return (
     <form ref={ref} onSubmit={enviar} className="flex flex-col gap-4">
-      <CamposDoMovimento prefixo="novo" {...cadastros} />
+      <CamposDoMovimento prefixo={prefixo} tipos={tipos} {...cadastros} />
       <Erro mensagem={estado.erro} />
-      <Botao pendente={pendente}>Lançar movimento</Botao>
+      <Botao pendente={pendente}>{rotulo}</Botao>
     </form>
   );
 }

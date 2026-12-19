@@ -1,13 +1,13 @@
 import { Undo2 } from "lucide-react";
 import { Suspense } from "react";
-import { Colunas, ICONE_DA_FORMA, LINHA_COM_VALOR, Marcador, Pagina, Secao, SetasDoMes, TituloDoMes, tomDoNome } from "@/app/_componentes/blocos";
+import { ICONE_DA_FORMA, LINHA_COM_VALOR, Marcador, Pagina, Secao, SetasDoMes, TituloDoMes, tomDoNome } from "@/app/_componentes/blocos";
 import { exigirLoginCompleto } from "@/lib/acesso/sessao";
 import { formatarValor } from "@/lib/contas/valor";
 import { juntarDestinos } from "@/lib/contas/destinos";
 import { rotuloDaForma, type TipoDeConta } from "@/lib/despesas/formas";
 import { diaEMes, hojeEmSaoPaulo, lerMes, limitesDoMes, mesCurto } from "@/lib/datas/mes";
 import { EditarEstorno, NovoEstorno } from "./estornos";
-import { EditarDespesa, NovaDespesa, type DespesaEditavel } from "./formularios";
+import { EditarDespesa, type DespesaEditavel } from "./formularios";
 import { EditarCompraParcelada } from "./parcelados";
 import { resumoDasParcelas } from "@/lib/parcelados/parcelas";
 
@@ -216,127 +216,116 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
   const dias = [...new Set(despesas.data.map((d) => d.data_compra))];
 
   return (
-    <>
-
-      <Colunas
-        lateral={
-          <Secao id="nova" titulo="Nova despesa">
-            <NovaDespesa {...cadastros} />
-          </Secao>
-        }
-      >
-        <Secao
-          titulo={<TituloDoMes mes={mes} />}
-          acao={<SetasDoMes mes={mes} caminho="/despesas" />}
-          descricao={
-            despesas.data.length > 0
-              ? `${formatarValor(total)} em despesas com data neste mês${
-                  despesas.data.some((d) => d.estorno_de) ? ", já descontados os estornos" : ""
-                }${
-                  despesas.data.some((d) => d.status === "prevista") ? ", sem as previstas de contas fixas" : ""
-                }. No orçamento, o crédito conta pelo mês da fatura.`
-              : undefined
-          }
-        >
-          {despesas.data.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Nenhuma despesa com data de compra neste mês.</p>
-          ) : (
-            <div className="flex flex-col gap-5">
-              {dias.map((dia) => (
-                <div key={dia}>
-                  <h3 className="text-sm font-medium text-muted-foreground">{diaEMes(dia)}</h3>
-                  <ul className="mt-1 flex flex-col divide-y divide-border">
-                    {despesas.data
-                      .filter((d) => d.data_compra === dia)
-                      // A compra parcelada aparece uma vez, no lugar da 1ª parcela listada.
-                      .filter(
-                        (d, i, lista) =>
-                          !d.parcelamento_id || lista.findIndex((o) => o.parcelamento_id === d.parcelamento_id) === i,
-                      )
-                      .map((d) => {
-                        if (d.parcelamento_id) {
-                          return (
-                            <li key={d.parcelamento_id} className="py-3">
-                              {compraParcelada(d.parcelamento_id)}
-                            </li>
-                          );
-                        }
-                        const jaEstornado = estornado.get(d.id) ?? 0;
-                        const titulo = d.estorno_de
-                          ? `Estorno de ${original.get(d.estorno_de) ?? "despesa"}${d.descricao ? ` (${d.descricao})` : ""}`
-                          : (d.estabelecimento ?? d.descricao ?? "Sem descrição");
-                        const linha = (
-                          <div className="flex min-w-0 flex-1 items-start gap-3">
-                            <Marcador icone={d.estorno_de ? Undo2 : ICONE_DA_FORMA[d.forma]} tom={tomDoNome((d.categoria_id ? nomeDaCategoria.get(d.categoria_id) : null) ?? "Sem categoria")} />
-                            <div className={LINHA_COM_VALOR}>
-                              <div className="min-w-0">
-                                <p className="break-words">
-                                  {titulo}
-                                  {naoAuditada.has(d.id) && (
-                                    <span className="ml-2 inline-block rounded-full bg-aviso/15 px-2 py-0.5 align-middle text-xs text-aviso">
-                                      Não auditada
-                                    </span>
-                                  )}
-                                </p>
-                                <p className="text-sm text-muted-foreground">
-                                  {[
-                                    rotuloDaForma(d.forma),
-                                    nomeDaConta.get(d.cartao_id ?? d.conta_id ?? ""),
-                                    d.categoria_id ? nomeDaCategoria.get(d.categoria_id) : "Sem categoria",
-                                    situacao(d),
-                                    jaEstornado > 0 ? `Estornado ${formatarValor(jaEstornado)}` : null,
-                                  ]
-                                    .filter(Boolean)
-                                    .join(" · ")}
-                                </p>
-                              </div>
-                              <p className="shrink-0 tabular-nums">{formatarValor(Number(d.valor))}</p>
-                            </div>
+    <Secao
+      titulo={<TituloDoMes mes={mes} />}
+      acao={<SetasDoMes mes={mes} caminho="/despesas" />}
+      descricao={
+        despesas.data.length > 0
+          ? `${formatarValor(total)} em despesas com data neste mês${
+              despesas.data.some((d) => d.estorno_de) ? ", já descontados os estornos" : ""
+            }${
+              despesas.data.some((d) => d.status === "prevista") ? ", sem as previstas de contas fixas" : ""
+            }. No orçamento, o crédito conta pelo mês da fatura.`
+          : undefined
+      }
+    >
+      {despesas.data.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Nenhuma despesa com data de compra neste mês.</p>
+      ) : (
+        <div className="flex flex-col gap-5">
+          {dias.map((dia) => (
+            <div key={dia}>
+              <h3 className="text-sm font-medium text-muted-foreground">{diaEMes(dia)}</h3>
+              <ul className="mt-1 flex flex-col divide-y divide-border">
+                {despesas.data
+                  .filter((d) => d.data_compra === dia)
+                  // A compra parcelada aparece uma vez, no lugar da 1ª parcela listada.
+                  .filter(
+                    (d, i, lista) =>
+                      !d.parcelamento_id || lista.findIndex((o) => o.parcelamento_id === d.parcelamento_id) === i,
+                  )
+                  .map((d) => {
+                    if (d.parcelamento_id) {
+                      return (
+                        <li key={d.parcelamento_id} className="py-3">
+                          {compraParcelada(d.parcelamento_id)}
+                        </li>
+                      );
+                    }
+                    const jaEstornado = estornado.get(d.id) ?? 0;
+                    const titulo = d.estorno_de
+                      ? `Estorno de ${original.get(d.estorno_de) ?? "despesa"}${d.descricao ? ` (${d.descricao})` : ""}`
+                      : (d.estabelecimento ?? d.descricao ?? "Sem descrição");
+                    const linha = (
+                      <div className="flex min-w-0 flex-1 items-start gap-3">
+                        <Marcador icone={d.estorno_de ? Undo2 : ICONE_DA_FORMA[d.forma]} tom={tomDoNome((d.categoria_id ? nomeDaCategoria.get(d.categoria_id) : null) ?? "Sem categoria")} />
+                        <div className={LINHA_COM_VALOR}>
+                          <div className="min-w-0">
+                            <p className="break-words">
+                              {titulo}
+                              {naoAuditada.has(d.id) && (
+                                <span className="ml-2 inline-block rounded-full bg-aviso/15 px-2 py-0.5 align-middle text-xs text-aviso">
+                                  Não auditada
+                                </span>
+                              )}
+                            </p>
+                            <p className="text-sm text-muted-foreground">
+                              {[
+                                rotuloDaForma(d.forma),
+                                nomeDaConta.get(d.cartao_id ?? d.conta_id ?? ""),
+                                d.categoria_id ? nomeDaCategoria.get(d.categoria_id) : "Sem categoria",
+                                situacao(d),
+                                jaEstornado > 0 ? `Estornado ${formatarValor(jaEstornado)}` : null,
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </p>
                           </div>
-                        );
-                        const bloqueio = motivoSemEdicao(d);
-                        const saida = d.movimento.find((m) => m.tipo === "saida");
-                        return (
-                          <li key={d.id} className="py-3">
-                            {bloqueio ? (
-                              <div className="flex items-start justify-between gap-3">
-                                {linha}
-                                <span className="shrink-0 text-xs text-muted-foreground">{bloqueio}</span>
-                              </div>
-                            ) : d.estorno_de ? (
-                              <EditarEstorno
-                                estorno={{ id: d.id, valor: -Number(d.valor), data: d.data_compra, descricao: d.descricao }}
-                              >
-                                {linha}
-                              </EditarEstorno>
-                            ) : (
-                              <EditarDespesa
-                                despesa={{ ...d, valor: Number(d.valor), pago_em: d.forma === "boleto" && saida ? saida.data : null }}
-                                estorno={
-                                  d.status === "paga" || d.status === "na_fatura" ? (
-                                    <NovoEstorno
-                                      despesaId={d.id}
-                                      restante={Number(d.valor) - jaEstornado}
-                                      credito={d.forma === "credito"}
-                                      hoje={hoje}
-                                    />
-                                  ) : undefined
-                                }
-                                {...cadastros}
-                              >
-                                {linha}
-                              </EditarDespesa>
-                            )}
-                          </li>
-                        );
-                      })}
-                  </ul>
-                </div>
-              ))}
+                          <p className="shrink-0 tabular-nums">{formatarValor(Number(d.valor))}</p>
+                        </div>
+                      </div>
+                    );
+                    const bloqueio = motivoSemEdicao(d);
+                    const saida = d.movimento.find((m) => m.tipo === "saida");
+                    return (
+                      <li key={d.id} className="py-3">
+                        {bloqueio ? (
+                          <div className="flex items-start justify-between gap-3">
+                            {linha}
+                            <span className="shrink-0 text-xs text-muted-foreground">{bloqueio}</span>
+                          </div>
+                        ) : d.estorno_de ? (
+                          <EditarEstorno
+                            estorno={{ id: d.id, valor: -Number(d.valor), data: d.data_compra, descricao: d.descricao }}
+                          >
+                            {linha}
+                          </EditarEstorno>
+                        ) : (
+                          <EditarDespesa
+                            despesa={{ ...d, valor: Number(d.valor), pago_em: d.forma === "boleto" && saida ? saida.data : null }}
+                            estorno={
+                              d.status === "paga" || d.status === "na_fatura" ? (
+                                <NovoEstorno
+                                  despesaId={d.id}
+                                  restante={Number(d.valor) - jaEstornado}
+                                  credito={d.forma === "credito"}
+                                  hoje={hoje}
+                                />
+                              ) : undefined
+                            }
+                            {...cadastros}
+                          >
+                            {linha}
+                          </EditarDespesa>
+                        )}
+                      </li>
+                    );
+                  })}
+              </ul>
             </div>
-          )}
-        </Secao>
-      </Colunas>
-    </>
+          ))}
+        </div>
+      )}
+    </Secao>
   );
 }
