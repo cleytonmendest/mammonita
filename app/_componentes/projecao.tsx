@@ -1,5 +1,5 @@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { formatarValor } from "@/lib/contas/valor";
+import { formatarValor, valorParaDigitar } from "@/lib/contas/valor";
 import { mesCurto, nomeDoMes } from "@/lib/datas/mes";
 import { barraDaProjecao, colunasDaProjecao, type MesDaProjecao } from "@/lib/painel/projecao";
 import { cn } from "@/lib/utils";
@@ -35,41 +35,47 @@ export function LegendaDaProjecao({ className }: { className?: string }) {
   );
 }
 
-// A barra fina do mês: a entrada dividida em faturas, contas fixas e sobra.
-function BarraDoMes({ mes }: { mes: MesDaProjecao }) {
-  const barra = barraDaProjecao(mes);
+const maiuscula = (texto: string) => texto.charAt(0).toUpperCase() + texto.slice(1);
+
+// "Jan/27": o mês curto da linha do painel.
+function mesDaLinha(mes: string) {
+  const [nome, ano] = rotuloDoMes(mes).split("/");
+  return `${maiuscula(nome)}/${ano.slice(2)}`;
+}
+
+// O cartão do painel: uma linha por mês, com o mês, a barra das entradas
+// divididas em faturas, contas fixas e sobra, e a sobra sem o "R$".
+export function MesesDaProjecao({ meses }: { meses: MesDaProjecao[] }) {
   return (
-    <div aria-hidden className="flex h-2 gap-0.5 overflow-hidden rounded-full">
-      {SERIES.map((s) =>
-        barra[s.chave] > 0 ? <div key={s.chave} className={s.cor} style={{ width: `${barra[s.chave]}%` }} /> : null,
-      )}
-      {barra.faturas + barra.contasFixas + barra.sobra === 0 && <div className="flex-1 bg-card" />}
+    <div className="flex flex-col gap-4">
+      <ul className="flex flex-col gap-3">
+        {meses.map((m) => {
+          const barra = barraDaProjecao(m);
+          return (
+            <li key={m.mes} className="grid grid-cols-[52px_minmax(0,1fr)_auto] items-center gap-3">
+              <span className="text-[13px] leading-[18px] text-muted-foreground">{mesDaLinha(m.mes)}</span>
+              <div role="img" aria-label={resumoDoMes(m)} className="flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-muted">
+                {SERIES.map((s) =>
+                  barra[s.chave] > 0 ? <div key={s.chave} className={s.cor} style={{ width: `${barra[s.chave]}%` }} /> : null,
+                )}
+              </div>
+              <span
+                className={cn(
+                  "min-w-21 text-right font-medium tabular-nums",
+                  m.sobra < 0 ? "text-negativo" : "text-positivo",
+                )}
+              >
+                {valorParaDigitar(m.sobra)}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      <LegendaDaProjecao className="text-[13px] leading-[18px]" />
     </div>
   );
 }
 
-// O cartão do painel: um bloco por mês, com a sobra e a barra.
-export function MesesDaProjecao({ meses }: { meses: MesDaProjecao[] }) {
-  return (
-    <>
-      <div className="@container">
-        <ul className="grid grid-cols-2 gap-2.5 @md:grid-cols-3 @3xl:grid-cols-6">
-          {meses.map((m) => (
-            <li key={m.mes} className="flex flex-col gap-2 rounded-2xl bg-muted p-3">
-              <p className="text-sm text-muted-foreground first-letter:uppercase">{rotuloDoMes(m.mes)}</p>
-              <Valor valor={m.sobra} tom="fluxo" className="font-semibold" />
-              <BarraDoMes mes={m} />
-              <span className="sr-only">{resumoDoMes(m)}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
-      <LegendaDaProjecao className="mt-3" />
-    </>
-  );
-}
-
-const maiuscula = (texto: string) => texto.charAt(0).toUpperCase() + texto.slice(1);
 
 // O gráfico da página de detalhes: uma coluna por mês, a sobra no alto.
 // A coluna mais alta ocupa a altura toda; as outras ficam na mesma escala. No

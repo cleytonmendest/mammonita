@@ -1,6 +1,7 @@
 import { Ban, BellRing, Copy, Inbox } from "lucide-react";
 import { Suspense } from "react";
-import { Falha, ICONE_DA_FORMA, LINHA_COM_VALOR, Marcador, Pagina, Secao, TOM_NEUTRO, Vazio, tomDoNome } from "@/app/_componentes/blocos";
+import { Falha, ICONE_DA_FORMA, LINHA_COM_VALOR, Marcador, Pagina, Secao, TOM_NEUTRO, Vazio, tomDoNome, TOM_DA_COR } from "@/app/_componentes/blocos";
+import { coresDoDono } from "@/lib/cores-do-dono";
 import { exigirLoginCompleto } from "@/lib/acesso/sessao";
 import {
   candidatasADuplicata,
@@ -64,6 +65,7 @@ function nomeDoApp(n: Notificacao) {
 
 async function Conteudo() {
   const { id, supabase } = await exigirLoginCompleto();
+  const cores = await coresDoDono(supabase);
   const hoje = hojeEmSaoPaulo();
 
   const [novas, lancadas, descartadas, contas, cartoes, categorias, perfil] = await Promise.all([
@@ -217,7 +219,7 @@ async function Conteudo() {
                     categorias={categorias.data}
                   >
                     <div className="flex min-w-0 flex-1 items-start gap-3">
-                      <Marcador icone={d ? ICONE_DA_FORMA[d.forma] : Inbox} tom={tomDoNome(categoria ?? "Sem categoria")} />
+                      <Marcador icone={d ? ICONE_DA_FORMA[d.forma] : Inbox} tom={TOM_DA_COR[cores.categoria(categoria ?? "Sem categoria")]} />
                       <div className={LINHA_COM_VALOR}>
                         <div className="min-w-0">
                           <p className="break-words">{d?.estabelecimento ?? d?.descricao ?? tituloDaNotificacao(n)}</p>

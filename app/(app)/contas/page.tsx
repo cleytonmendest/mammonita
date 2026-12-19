@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { Suspense } from "react";
-import { Falha, ICONE_DO_TIPO_DE_CONTA, Item, Marcador, Pagina, Secao, Vazio, Valor, tomDoNome } from "@/app/_componentes/blocos";
+import { Falha, ICONE_DO_TIPO_DE_CONTA, Item, Marcador, Pagina, Secao, Vazio, Valor, TOM_DA_COR } from "@/app/_componentes/blocos";
+import { coresDoDono } from "@/lib/cores-do-dono";
 import { buttonVariants } from "@/components/ui/button";
 import { exigirLoginCompleto } from "@/lib/acesso/sessao";
 import { TIPOS_DE_CONTA } from "@/lib/contas/tipos";
@@ -41,6 +42,7 @@ export default function PaginaContas() {
 
 async function Cadastros() {
   const { id, supabase } = await exigirLoginCompleto();
+  const cores = await coresDoDono(supabase);
   const [instituicoes, contas, saldos, apps, perfil] = await Promise.all([
     supabase.from("instituicao").select("id, nome").order("nome"),
     supabase
@@ -75,7 +77,7 @@ async function Cadastros() {
     return (
       <Link href={`/contas/${conta.id}`} className="-mx-2 block rounded-2xl px-2 transition-colors hover:bg-muted">
         <Item
-          marcador={<Marcador icone={ICONE_DO_TIPO_DE_CONTA[conta.tipo]} tom={tomDoNome(conta.nome)} />}
+          marcador={<Marcador icone={ICONE_DO_TIPO_DE_CONTA[conta.tipo]} tom={TOM_DA_COR[cores.conta(conta.nome)]} />}
           titulo={
             <>
               {conta.nome}

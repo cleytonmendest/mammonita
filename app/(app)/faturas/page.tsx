@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { CreditCard, Lock } from "lucide-react";
 import { Suspense } from "react";
-import { Marcador, Pagina, SeletorDeMes, tomDoNome } from "@/app/_componentes/blocos";
+import { Marcador, Pagina, SeletorDeMes, TOM_DA_COR } from "@/app/_componentes/blocos";
+import { coresDoDono } from "@/lib/cores-do-dono";
 import { exigirLoginCompleto } from "@/lib/acesso/sessao";
 import { formatarValor } from "@/lib/contas/valor";
 import { dataCompleta, diaEMes, hojeEmSaoPaulo, lerMes, nomeDoMes } from "@/lib/datas/mes";
@@ -53,6 +54,7 @@ const ERRO = (
 async function Conteudo({ searchParams }: { searchParams: Busca }) {
   const { mes: pedido } = await searchParams;
   const { id, supabase } = await exigirLoginCompleto();
+  const cores = await coresDoDono(supabase);
   const hoje = hojeEmSaoPaulo();
   const mes = lerMes(typeof pedido === "string" ? pedido : undefined, hoje);
 
@@ -150,7 +152,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
               className="flex flex-col gap-4 rounded-3xl border border-black/5 bg-card p-5 md:p-6 dark:border-transparent"
             >
               <div className="flex items-start gap-3">
-                <Marcador icone={CreditCard} tom={tomDoNome(cartao?.nome ?? "Cartão")} />
+                <Marcador icone={CreditCard} tom={TOM_DA_COR[cores.cartao(cartao?.nome ?? "Cartão")]} />
                 <div className="min-w-0 flex-1">
                   <h2 className="break-words text-lg font-medium">{cartao?.nome ?? "Cartão"}</h2>
                   <p className="text-sm text-muted-foreground">
