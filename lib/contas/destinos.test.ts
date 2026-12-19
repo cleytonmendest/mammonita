@@ -7,12 +7,12 @@ describe("contas e cartões nos formulários", () => {
       juntarDestinos(
         [
           { id: "c1", nome: "Nubank conta", tipo: "corrente" },
-          { id: "c2", nome: "Alimentação", tipo: "beneficio" },
+          { id: "c2", nome: "Alimentação", tipo: "corrente" },
         ],
         [{ id: "k1", nome: "Latam" }],
       ),
     ).toEqual([
-      { id: "c2", nome: "Alimentação", tipo: "beneficio" },
+      { id: "c2", nome: "Alimentação", tipo: "corrente" },
       { id: "k1", nome: "Latam", tipo: "cartao" },
       { id: "c1", nome: "Nubank conta", tipo: "corrente" },
     ]);

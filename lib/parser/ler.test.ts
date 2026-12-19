@@ -18,7 +18,7 @@ describe("textos reais", () => {
       valor: "47.15",
       estabelecimento: "FARMACIA EXEMPLO LTDA",
       final: null,
-      forma: "beneficio",
+      forma: "debito",
       carteira: false,
     });
   });

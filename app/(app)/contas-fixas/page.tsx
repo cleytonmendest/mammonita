@@ -123,7 +123,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
     cartoes.data.filter((c) => !c.arquivado),
   );
   const principalId = perfil.data?.conta_principal_id ?? null;
-  const principal = principalId ? { id: principalId, nome: nomeDaConta.get(principalId) ?? "conta principal" } : null;
+  const principal = principalId ? { id: principalId, nome: nomeDaConta.get(principalId) ?? "conta padrão" } : null;
   const gastos = categorias.data.filter((c) => c.tipo === "gasto").map(({ id, nome }) => ({ id, nome }));
   const entradas = categorias.data.filter((c) => c.tipo === "entrada").map(({ id, nome }) => ({ id, nome }));
   const cadastrosDaDespesa = { contas: abertas, categorias: gastos, principal, hoje };
@@ -252,7 +252,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
   }
 
   function resumoDaFixa(f: ContaFixa) {
-    const conta = f.cartao_id || f.conta_id ? nomeDaConta.get(f.cartao_id ?? f.conta_id ?? "") : "conta principal";
+    const conta = f.cartao_id || f.conta_id ? nomeDaConta.get(f.cartao_id ?? f.conta_id ?? "") : "conta padrão";
     return (
       <div className={LINHA_COM_VALOR}>
         <div className="min-w-0">

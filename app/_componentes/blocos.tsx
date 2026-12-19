@@ -10,17 +10,18 @@ import {
   ChevronRight,
   CreditCard,
   Landmark,
+  PiggyBank,
   Receipt,
   SlidersHorizontal,
-  Ticket,
   Undo2,
+  Wallet,
   Zap,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { formatarValor } from "@/lib/contas/valor";
 import { mesVizinho, nomeDoMes } from "@/lib/datas/mes";
-import type { Forma } from "@/lib/despesas/formas";
+import type { Forma, TipoDeConta } from "@/lib/despesas/formas";
 import { cn } from "@/lib/utils";
 
 // O conteúdo de uma tela logada: título, explicação e os cartões. O espaço no
@@ -130,9 +131,14 @@ export const ICONE_DA_FORMA: Record<Forma, LucideIcon> = {
   pix: Zap,
   credito: CreditCard,
   boleto: Barcode,
-  beneficio: Ticket,
   dinheiro: Banknote,
   nenhuma: Receipt,
+};
+
+export const ICONE_DO_TIPO_DE_CONTA: Record<TipoDeConta, LucideIcon> = {
+  corrente: Landmark,
+  poupanca: PiggyBank,
+  dinheiro: Wallet,
 };
 
 export const MARCA_DO_MOVIMENTO: Record<string, { icone: LucideIcon; tom: string }> = {

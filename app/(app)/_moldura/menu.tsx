@@ -18,8 +18,10 @@ import {
   Receipt,
   Shapes,
   Smartphone,
+  WalletCards,
   type LucideIcon,
 } from "lucide-react";
+import { Suspense } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import {
   Sidebar,
@@ -52,7 +54,8 @@ const GRUPOS: { rotulo?: string; telas: Tela[] }[] = [
   {
     rotulo: "Cadastros",
     telas: [
-      { href: "/contas", rotulo: "Contas e cartões", icone: Landmark },
+      { href: "/contas", rotulo: "Contas", icone: Landmark },
+      { href: "/cartoes", rotulo: "Cartões", icone: WalletCards },
       { href: "/categorias", rotulo: "Categorias", icone: Shapes },
       { href: "/celular", rotulo: "Celular", icone: Smartphone },
     ],
@@ -69,8 +72,35 @@ function aberta(caminho: string, href: string) {
   return href === "/" ? caminho === "/" : caminho === href || caminho.startsWith(`${href}/`);
 }
 
+// Em rota dinâmica (/contas/[id]) o caminho só existe na hora: a lista sai
+// pronta sem a tela marcada, e a marcação chega logo depois.
+function TelasComCaminho({ fechar }: { fechar: () => void }) {
+  return <Telas caminho={usePathname()} fechar={fechar} />;
+}
+
+function Telas({ caminho, fechar }: { caminho: string | null; fechar: () => void }) {
+  return GRUPOS.map((grupo, i) => (
+    <SidebarGroup key={grupo.rotulo ?? i}>
+      {grupo.rotulo && <SidebarGroupLabel>{grupo.rotulo}</SidebarGroupLabel>}
+      <SidebarGroupContent>
+        <SidebarMenu>
+          {grupo.telas.map(({ href, rotulo, icone: Icone }) => (
+            <SidebarMenuItem key={href}>
+              <SidebarMenuButton asChild isActive={caminho !== null && aberta(caminho, href)} size="lg" className="rounded-full px-4">
+                <Link href={href} onClick={fechar}>
+                  <Icone />
+                  <span>{rotulo}</span>
+                </Link>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          ))}
+        </SidebarMenu>
+      </SidebarGroupContent>
+    </SidebarGroup>
+  ));
+}
+
 export function MenuDoApp() {
-  const caminho = usePathname();
   const { setOpenMobile } = useSidebar();
   // No celular o menu é uma gaveta: fecha ao escolher a tela.
   const fechar = () => setOpenMobile(false);
@@ -92,25 +122,9 @@ export function MenuDoApp() {
         </Link>
       </SidebarHeader>
       <SidebarContent>
-        {GRUPOS.map((grupo, i) => (
-          <SidebarGroup key={grupo.rotulo ?? i}>
-            {grupo.rotulo && <SidebarGroupLabel>{grupo.rotulo}</SidebarGroupLabel>}
-            <SidebarGroupContent>
-              <SidebarMenu>
-                {grupo.telas.map(({ href, rotulo, icone: Icone }) => (
-                  <SidebarMenuItem key={href}>
-                    <SidebarMenuButton asChild isActive={aberta(caminho, href)} size="lg" className="rounded-full px-4">
-                      <Link href={href} onClick={fechar}>
-                        <Icone />
-                        <span>{rotulo}</span>
-                      </Link>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                ))}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        ))}
+        <Suspense fallback={<Telas caminho={null} fechar={fechar} />}>
+          <TelasComCaminho fechar={fechar} />
+        </Suspense>
       </SidebarContent>
       <SidebarFooter className="p-2 pb-4">
         <SidebarMenu>

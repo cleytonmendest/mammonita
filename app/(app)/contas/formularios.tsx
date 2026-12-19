@@ -3,15 +3,21 @@
 import { useState } from "react";
 import { Botao, Campo, Erro, Selecao } from "@/app/_componentes/campos";
 import { useFormulario } from "@/app/_componentes/usar-formulario";
-import { adicionarFinal, criarConta, criarInstituicao, ligarApp, removerFinal, tornarPrincipal } from "./acoes";
+import { TIPOS_DE_CONTA } from "@/lib/contas/tipos";
+import type { TipoDeConta } from "@/lib/despesas/formas";
+import { adicionarFinal, arquivarConta, criarConta, criarInstituicao, editarConta, ligarApp, removerFinal } from "./acoes";
 
 type Opcao = { id: string; nome: string };
 
-const EXEMPLO_DE_NOME: Record<string, string> = {
-  corrente: "Ex.: Nubank conta",
-  cartao: "Ex.: Latam Pass",
-  beneficio: "Ex.: iFood Alimentação",
-  dinheiro: "Ex.: Carteira",
+// A conta como a tela de edição recebe: valores prontos para digitar.
+export type ContaEditavel = {
+  id: string;
+  nome: string;
+  tipo: TipoDeConta;
+  instituicao_id: string | null;
+  cheque_especial: string;
+  saldo_inicial: string;
+  padrao: boolean;
 };
 
 const botaoPequeno =
@@ -28,25 +34,52 @@ export function NovaInstituicao() {
   );
 }
 
-export function NovaConta({ instituicoes, correntes }: { instituicoes: Opcao[]; correntes: Opcao[] }) {
-  const { estado, enviar, pendente, ref } = useFormulario(criarConta);
-  const [tipo, setTipo] = useState("corrente");
+// Cadastro (sem `conta`) e edição. `travaDoTipo` explica por que o tipo não
+// pode mudar; o banco confere de novo ao salvar.
+export function FormularioDaConta({
+  conta,
+  instituicoes,
+  travaDoTipo,
+}: {
+  conta?: ContaEditavel;
+  instituicoes: Opcao[];
+  travaDoTipo?: string | null;
+}) {
+  const acao = conta ? editarConta.bind(null, conta.id) : criarConta;
+  const { estado, enviar, pendente, ref } = useFormulario(acao, { limpar: false });
+  const [tipo, setTipo] = useState<TipoDeConta>(conta?.tipo ?? "corrente");
+  const exemplo = TIPOS_DE_CONTA.find((t) => t.tipo === tipo)?.exemplo;
 
   return (
     <form ref={ref} onSubmit={enviar} className="flex flex-col gap-4">
-      <Selecao rotulo="Tipo" name="tipo" value={tipo} onChange={(e) => setTipo(e.target.value)}>
-        <option value="corrente">Conta corrente</option>
-        <option value="cartao">Cartão de crédito</option>
-        <option value="beneficio">Benefício (um saldo)</option>
-        <option value="dinheiro">Dinheiro em espécie</option>
+      <Selecao
+        rotulo="Tipo"
+        name="tipo"
+        value={tipo}
+        onChange={(e) => setTipo(e.target.value as TipoDeConta)}
+        disabled={Boolean(travaDoTipo)}
+        dica={
+          travaDoTipo ??
+          (tipo === "poupanca"
+            ? "Dinheiro guardado: recebe entradas e transferências, e só sai por transferência. Não paga compra nem fatura."
+            : undefined)
+        }
+      >
+        {TIPOS_DE_CONTA.map((t) => (
+          <option key={t.tipo} value={t.tipo}>
+            {t.rotulo}
+          </option>
+        ))}
       </Selecao>
-      <Campo id="conta-nome" rotulo="Nome" name="nome" placeholder={EXEMPLO_DE_NOME[tipo]} required />
+      {/* Seletor desligado não vai no formulário. */}
+      {travaDoTipo && <input type="hidden" name="tipo" value={tipo} />}
+      <Campo id="conta-nome" rotulo="Nome" name="nome" defaultValue={conta?.nome} placeholder={exemplo} required />
       {tipo !== "dinheiro" && (
         <Selecao
           rotulo="Instituição"
           name="instituicao"
-          defaultValue=""
-          dica={instituicoes.length === 0 ? "Cadastre a instituição na seção abaixo." : "Liga a conta às notificações desse banco."}
+          defaultValue={conta?.instituicao_id ?? ""}
+          dica={instituicoes.length === 0 ? "Cadastre a instituição em Contas, no fim da página." : "Liga a conta às notificações desse banco."}
         >
           <option value="">Nenhuma</option>
           {instituicoes.map((i) => (
@@ -56,42 +89,88 @@ export function NovaConta({ instituicoes, correntes }: { instituicoes: Opcao[]; 
           ))}
         </Selecao>
       )}
-      {tipo === "cartao" ? (
+      <Campo
+        rotulo="Saldo inicial (opcional)"
+        name="saldo_inicial"
+        inputMode="decimal"
+        defaultValue={conta?.saldo_inicial}
+        placeholder="Ex.: 1.234,56"
+        dica={
+          conta
+            ? "O saldo de quando a conta entrou no app. Entra como ajuste, sem contar como gasto nem como entrada; vazio apaga."
+            : "O saldo de hoje. Entra como ajuste, sem contar como gasto nem como entrada."
+        }
+      />
+      {tipo === "corrente" && (
         <>
-          <div className="grid grid-cols-2 gap-3">
-            <Campo rotulo="Dia do fechamento" name="dia_fechamento" type="number" min={1} max={31} inputMode="numeric" required />
-            <Campo rotulo="Dia do vencimento" name="dia_vencimento" type="number" min={1} max={31} inputMode="numeric" required />
-          </div>
-          <Selecao rotulo="Conta que paga a fatura" name="conta_pagadora" defaultValue="">
-            <option value="">A conta principal do momento</option>
-            {correntes.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.nome}
-              </option>
-            ))}
-          </Selecao>
+          <Campo
+            rotulo="Cheque especial (opcional)"
+            name="cheque_especial"
+            inputMode="decimal"
+            defaultValue={conta?.cheque_especial}
+            placeholder="Ex.: 1.000,00"
+            dica="Quanto o banco deixa a conta ficar negativa. O disponível é o saldo mais o cheque especial."
+          />
+          <label className="flex items-start gap-3 rounded-2xl bg-muted p-3 text-sm">
+            <input
+              type="checkbox"
+              name="padrao"
+              defaultChecked={conta?.padrao}
+              // A padrão não se desmarca: marca-se outra.
+              disabled={conta?.padrao}
+              className="mt-0.5 size-4 accent-primary"
+            />
+            <span>
+              <span className="font-medium">Conta padrão</span>
+              <span className="block text-muted-foreground">
+                {conta?.padrao
+                  ? "Esta é a padrão. Para trocar, marque outra conta como padrão."
+                  : "Paga as faturas, as contas fixas e as despesas sem forma que não escolhem outra conta."}
+              </span>
+            </span>
+          </label>
+          {conta?.padrao && <input type="hidden" name="padrao" value="on" />}
         </>
-      ) : (
-        <Campo
-          rotulo="Saldo de hoje (opcional)"
-          name="saldo_inicial"
-          inputMode="decimal"
-          placeholder="Ex.: 1.234,56"
-          dica="Entra como ajuste de saldo, sem contar como gasto nem como entrada."
-        />
       )}
       <Erro mensagem={estado.erro} />
-      <Botao pendente={pendente}>Criar conta</Botao>
+      {estado.ok && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Salvo.
+        </p>
+      )}
+      <Botao pendente={pendente}>{conta ? "Salvar conta" : "Criar conta"}</Botao>
     </form>
   );
 }
 
-export function TornarPrincipal({ contaId }: { contaId: string }) {
-  const { estado, enviar, pendente, aguardando, ref } = useFormulario(tornarPrincipal.bind(null, contaId));
+// Arquivar e reativar. `trava` explica por que não dá para arquivar agora.
+export function ArquivarConta({
+  contaId,
+  nome,
+  arquivada,
+  trava,
+}: {
+  contaId: string;
+  nome: string;
+  arquivada: boolean;
+  trava: string | null;
+}) {
+  const { estado, enviar, pendente, aguardando, ref } = useFormulario(arquivarConta.bind(null, contaId, !arquivada));
+  if (!arquivada && trava) return <p className="text-sm text-muted-foreground">{trava}</p>;
   return (
-    <form ref={ref} onSubmit={enviar} className="flex flex-col items-end gap-1">
+    <form
+      ref={ref}
+      onSubmit={(evento) => {
+        if (!arquivada && !window.confirm(`Arquivar ${nome}? Ela sai das listas de escolha, e o que já foi lançado continua.`)) {
+          evento.preventDefault();
+          return;
+        }
+        enviar(evento);
+      }}
+      className="flex flex-col items-start gap-2"
+    >
       <button type="submit" disabled={pendente} className={botaoPequeno}>
-        {aguardando ? "Aguarde…" : "Tornar principal"}
+        {aguardando ? "Aguarde…" : arquivada ? "Reativar conta" : "Arquivar conta"}
       </button>
       <Erro mensagem={estado.erro} />
     </form>
@@ -127,7 +206,7 @@ export function NovoFinal({ onde, contaId, contaNome }: { onde: "conta" | "carta
           <input
             id={`${prefixo}-descricao`}
             name="descricao"
-            placeholder="Ex.: virtual"
+            placeholder={onde === "cartao" ? "Ex.: virtual" : "Ex.: cartão de débito"}
             className="h-9 rounded-xl border border-input bg-transparent px-2.5 text-base dark:bg-input/30"
           />
         </div>
@@ -140,13 +219,14 @@ export function NovoFinal({ onde, contaId, contaNome }: { onde: "conta" | "carta
   );
 }
 
-export function RemoverFinal({ finalId, final }: { finalId: string; final: string }) {
+export function RemoverFinal({ finalId, final, de }: { finalId: string; final: string; de: "conta" | "cartao" }) {
   const { estado, enviar, pendente, ref } = useFormulario(removerFinal.bind(null, finalId));
   return (
     <form
       ref={ref}
       onSubmit={(evento) => {
-        if (!window.confirm(`Remover o final ${final}? As notificações com ele deixam de achar esta conta.`)) {
+        const aviso = `Remover o final ${final}? As notificações com ele deixam de achar ${de === "conta" ? "esta conta" : "este cartão"}.`;
+        if (!window.confirm(aviso)) {
           evento.preventDefault();
           return;
         }
@@ -164,6 +244,39 @@ export function RemoverFinal({ finalId, final }: { finalId: string; final: strin
       </button>
       <Erro mensagem={estado.erro} />
     </form>
+  );
+}
+
+// Os finais de uma conta (do cartão de débito) ou os extras de um cartão.
+export function ListaDeFinais({
+  de,
+  id,
+  nome,
+  finais,
+}: {
+  de: "conta" | "cartao";
+  id: string;
+  nome: string;
+  finais: { id: string; final: string; descricao: string | null }[];
+}) {
+  const ordenados = [...finais].sort((a, b) => a.final.localeCompare(b.final));
+  return (
+    <div className="flex flex-col gap-3">
+      {ordenados.length > 0 && (
+        <ul className="flex flex-wrap gap-2">
+          {ordenados.map((f) => (
+            <li key={f.id} className="flex items-center gap-1 rounded-full bg-muted py-0.5 pl-3 pr-1 text-sm">
+              <span>
+                •• {f.final}
+                {f.descricao && <span className="text-muted-foreground"> {f.descricao}</span>}
+              </span>
+              <RemoverFinal finalId={f.id} final={f.final} de={de} />
+            </li>
+          ))}
+        </ul>
+      )}
+      <NovoFinal onde={de} contaId={id} contaNome={nome} />
+    </div>
   );
 }
 

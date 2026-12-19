@@ -122,7 +122,7 @@ async function Conteudo() {
   const nomeDaConta = new Map(destinos.map((c) => [c.id, c.nome]));
   const nomeDaCategoria = new Map(categorias.data.map((c) => [c.id, c.nome]));
   const principalId = perfil.data?.conta_principal_id ?? null;
-  const principal = principalId ? { id: principalId, nome: nomeDaConta.get(principalId) ?? "conta principal" } : null;
+  const principal = principalId ? { id: principalId, nome: nomeDaConta.get(principalId) ?? "conta padrão" } : null;
   const cadastros = { contas: destinos, categorias: categorias.data, principal, hoje };
   const prevista = new Map(previstas.data.map((p) => [p.id, p.conta_fixa?.nome ?? "conta fixa"]));
 

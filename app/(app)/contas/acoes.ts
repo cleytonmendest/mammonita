@@ -1,12 +1,14 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { redirect } from "next/navigation";
 import type { PostgrestError } from "@supabase/supabase-js";
 import type { EstadoDoFormulario as Estado } from "@/app/_componentes/estado-do-formulario";
 import { exigirLoginCompleto } from "@/lib/acesso/sessao";
-import { lerDia, lerValor } from "@/lib/contas/valor";
+import { lerTipoDeConta } from "@/lib/contas/tipos";
+import { lerValor } from "@/lib/contas/valor";
+import type { TipoDeConta } from "@/lib/despesas/formas";
 
-const TIPOS = ["corrente", "cartao", "beneficio", "dinheiro"] as const;
 const FALHOU = "Não deu para salvar agora. Atualize a página e tente de novo.";
 const OK: Estado = { erro: null, ok: true };
 
@@ -15,8 +17,100 @@ function campo(dados: FormData, nome: string) {
 }
 
 // Os erros que a pessoa consegue corrigir viram uma frase; o resto, a genérica.
+// As mensagens 22023 vêm das funções do banco, já em português.
 function erroDoBanco(erro: PostgrestError, frases: Partial<Record<string, string>>): Estado {
+  if (erro.code === "22023") return { erro: erro.message };
   return { erro: frases[erro.code] ?? FALHOU };
+}
+
+// Campo de valor que pode ficar vazio: null. Undefined quando não é um valor.
+function valorOpcional(texto: string): number | null | undefined {
+  if (!texto) return null;
+  return lerValor(texto) ?? undefined;
+}
+
+type DadosDaConta = {
+  nome: string;
+  tipo: TipoDeConta;
+  instituicao: string | null;
+  cheque: number;
+  saldo: number | null;
+  padrao: boolean;
+};
+
+function lerConta(dados: FormData): DadosDaConta | Estado {
+  const nome = campo(dados, "nome");
+  const tipo = lerTipoDeConta(campo(dados, "tipo"));
+  if (!nome) return { erro: "Dê um nome à conta." };
+  if (!tipo) return { erro: "Escolha o tipo da conta." };
+
+  const saldo = valorOpcional(campo(dados, "saldo_inicial"));
+  if (saldo === undefined) return { erro: "Saldo inicial inválido. Escreva como 1.234,56." };
+  // Só a corrente tem cheque especial, e o dinheiro em espécie não tem banco.
+  const cheque = tipo === "corrente" ? valorOpcional(campo(dados, "cheque_especial")) : 0;
+  if (cheque === undefined || (cheque !== null && cheque < 0)) {
+    return { erro: "Cheque especial inválido. Escreva o limite como 1.000,00, ou deixe vazio." };
+  }
+  return {
+    nome,
+    tipo,
+    instituicao: tipo === "dinheiro" ? null : campo(dados, "instituicao") || null,
+    cheque: cheque ?? 0,
+    saldo,
+    padrao: tipo === "corrente" && dados.get("padrao") === "on",
+  };
+}
+
+export async function criarConta(_anterior: Estado, dados: FormData): Promise<Estado> {
+  const conta = lerConta(dados);
+  if ("erro" in conta) return conta;
+
+  const { supabase } = await exigirLoginCompleto();
+  const { error } = await supabase.rpc("criar_conta", {
+    nome: conta.nome,
+    tipo: conta.tipo,
+    instituicao_id: conta.instituicao,
+    saldo_inicial: conta.saldo,
+    cheque_especial: conta.cheque,
+    padrao: conta.padrao,
+  });
+  if (error) return erroDoBanco(error, { "23505": "Já existe uma conta com esse nome." });
+  redirect("/contas");
+}
+
+export async function editarConta(contaId: string, _anterior: Estado, dados: FormData): Promise<Estado> {
+  const conta = lerConta(dados);
+  if ("erro" in conta) return conta;
+
+  const { supabase } = await exigirLoginCompleto();
+  const { error } = await supabase.rpc("editar_conta", {
+    conta_id: contaId,
+    nome: conta.nome,
+    tipo: conta.tipo,
+    instituicao_id: conta.instituicao,
+    cheque_especial: conta.cheque,
+    // Vazio na tela é sem saldo inicial: zero apaga o ajuste.
+    saldo_inicial: conta.saldo ?? 0,
+    padrao: conta.padrao,
+  });
+  if (error) {
+    return erroDoBanco(error, {
+      "23505": "Já existe uma conta com esse nome.",
+      P0002: "Essa conta não existe mais. Atualize a página.",
+    });
+  }
+  refresh();
+  return OK;
+}
+
+// Arquivar tira a conta das listas de escolha; o que já foi lançado continua.
+export async function arquivarConta(contaId: string, arquivar: boolean): Promise<Estado> {
+  const { supabase } = await exigirLoginCompleto();
+  const { data, error } = await supabase.from("conta").update({ arquivada: arquivar }).eq("id", contaId).select("id");
+  if (error) return erroDoBanco(error, {});
+  if (data.length === 0) return { erro: "Essa conta não existe mais. Atualize a página." };
+  refresh();
+  return OK;
 }
 
 export async function criarInstituicao(_anterior: Estado, dados: FormData): Promise<Estado> {
@@ -30,81 +124,8 @@ export async function criarInstituicao(_anterior: Estado, dados: FormData): Prom
   return OK;
 }
 
-export async function criarConta(_anterior: Estado, dados: FormData): Promise<Estado> {
-  const nome = campo(dados, "nome");
-  const tipo = TIPOS.find((t) => t === campo(dados, "tipo"));
-  if (!nome) return { erro: "Dê um nome à conta." };
-  if (!tipo) return { erro: "Escolha o tipo da conta." };
-
-  // Dinheiro em espécie não tem banco.
-  const instituicao = tipo === "dinheiro" ? null : campo(dados, "instituicao") || null;
-  let fechamento: number | null = null;
-  let vencimento: number | null = null;
-  let pagadora: string | null = null;
-  let saldo: number | null = null;
-
-  if (tipo === "cartao") {
-    fechamento = lerDia(campo(dados, "dia_fechamento"));
-    vencimento = lerDia(campo(dados, "dia_vencimento"));
-    if (fechamento === null || vencimento === null) {
-      return { erro: "Informe os dias de fechamento e de vencimento, de 1 a 31." };
-    }
-    // Vazio: a fatura é paga pela conta principal do momento (regra 12).
-    pagadora = campo(dados, "conta_pagadora") || null;
-  } else {
-    const texto = campo(dados, "saldo_inicial");
-    if (texto) {
-      saldo = lerValor(texto);
-      if (saldo === null) return { erro: "Saldo inicial inválido. Escreva como 1.234,56." };
-    }
-  }
-
-  const { supabase } = await exigirLoginCompleto();
-  // O cartão de crédito fica em tabela própria: não tem saldo, tem faturas.
-  if (tipo === "cartao") {
-    const { error } = await supabase.from("cartao").insert({
-      nome,
-      instituicao_id: instituicao,
-      dia_fechamento: fechamento,
-      dia_vencimento: vencimento,
-      conta_pagadora_id: pagadora,
-    });
-    if (error) {
-      return erroDoBanco(error, {
-        "23505": "Já existe um cartão com esse nome.",
-        "23503": "A conta que paga a fatura precisa ser uma conta corrente sua. Atualize a página e confira.",
-      });
-    }
-    refresh();
-    return OK;
-  }
-  const { error } = await supabase.rpc("criar_conta", {
-    nome,
-    tipo,
-    instituicao_id: instituicao,
-    saldo_inicial: saldo,
-  });
-  if (error) {
-    return erroDoBanco(error, {
-      "23505": "Já existe uma conta com esse nome.",
-      // Mensagens da própria função, já em português.
-      "22023": error.message,
-    });
-  }
-  refresh();
-  return OK;
-}
-
-export async function tornarPrincipal(contaId: string): Promise<Estado> {
-  const { id, supabase } = await exigirLoginCompleto();
-  // A chave estrangeira só aceita uma conta corrente do próprio usuário.
-  const { error } = await supabase.from("usuario").update({ conta_principal_id: contaId }).eq("id", id);
-  if (error) return erroDoBanco(error, { "23503": "Só uma conta corrente sua pode ser a principal." });
-  refresh();
-  return OK;
-}
-
-// O final é de um cartão de crédito ou do cartão de débito de uma conta.
+// O final é de um cartão de crédito (os extras, como o virtual) ou do cartão
+// de débito de uma conta.
 export async function adicionarFinal(
   onde: "conta" | "cartao",
   id: string,

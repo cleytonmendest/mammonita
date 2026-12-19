@@ -6,17 +6,25 @@ import {
   ChevronRight,
   CreditCard,
   Inbox,
-  Landmark,
   Lock,
   Tag,
-  Ticket,
   TriangleAlert,
   Undo2,
-  Wallet,
-  type LucideIcon,
 } from "lucide-react";
 import { Suspense } from "react";
-import { Destaque, Falha, Item, Marcador, Pagina, Secao, SeletorDeMes, Vazio, Valor, tomDoNome } from "@/app/_componentes/blocos";
+import {
+  Destaque,
+  Falha,
+  ICONE_DO_TIPO_DE_CONTA,
+  Item,
+  Marcador,
+  Pagina,
+  Secao,
+  SeletorDeMes,
+  Vazio,
+  Valor,
+  tomDoNome,
+} from "@/app/_componentes/blocos";
 import { buttonVariants } from "@/components/ui/button";
 import { exigirLoginCompleto } from "@/lib/acesso/sessao";
 import { formatarValor } from "@/lib/contas/valor";
@@ -25,7 +33,15 @@ import type { TipoDeConta } from "@/lib/despesas/formas";
 import { barraDoOrcamento, textoDoOrcamento, totaisDosSaldos } from "@/lib/painel/contas";
 import { cn } from "@/lib/utils";
 
-type Saldo = { conta_id: string; nome: string; tipo: TipoDeConta; arquivada: boolean; saldo: number };
+type Saldo = {
+  conta_id: string;
+  nome: string;
+  tipo: TipoDeConta;
+  arquivada: boolean;
+  saldo: number;
+  cheque_especial: number;
+  disponivel: number;
+};
 type Orcamento = { categoria_id: string | null; nome: string | null; orcamento: number | null; gasto: number; previsto: number };
 type Fluxo = { entradas: number; saidas: number; estornos: number; resultado: number };
 type Fatura = { fatura_id: string; cartao: string; mes_referencia: string; vencimento: string; status: string; total: number };
@@ -33,15 +49,9 @@ type Prevista = { id: string; valor: number; data: string; conta_fixa_id: string
 type Busca = Promise<{ mes?: string | string[] }>;
 
 
-const ICONE_DA_CONTA: Record<TipoDeConta, LucideIcon> = {
-  corrente: Landmark,
-  beneficio: Ticket,
-  dinheiro: Wallet,
-};
-
 const TIPO_DA_CONTA: Record<TipoDeConta, string> = {
   corrente: "Conta",
-  beneficio: "Benefício",
+  poupanca: "Poupança",
   dinheiro: "Dinheiro",
 };
 
@@ -138,7 +148,13 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
   }
 
   // O cliente não tem os tipos do banco: as funções de leitura voltam como listas.
-  const contas = (saldos.data as Saldo[]).map((s) => ({ ...s, saldo: Number(s.saldo) }));
+  const contas = (saldos.data as Saldo[]).map((s) => ({
+    ...s,
+    saldo: Number(s.saldo),
+    cheque_especial: Number(s.cheque_especial),
+    disponivel: Number(s.disponivel),
+  }));
+  const negativas = contas.filter((c) => !c.arquivada && c.saldo < 0);
   const aPagar = faturas.data as Fatura[];
   const totais = totaisDosSaldos(contas);
   const linhas = (orcamento.data as Orcamento[]).map((o) => ({
@@ -162,7 +178,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
   const emDuvida = duvidas.count ?? 0;
   const aConferir = naoAuditadas.count ?? 0;
 
-  const temBeneficio = contas.some((c) => c.tipo === "beneficio");
+  const temPoupanca = contas.some((c) => c.tipo === "poupanca");
   const totalDoMes = { gasto: gastoDoMes, previsto: previstoDoMes, orcamento: orcado > 0 ? orcado : null };
   const barraDoMes = barraDoOrcamento(totalDoMes);
 
@@ -178,6 +194,22 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
           <Marcador icone={TriangleAlert} tom="bg-aviso/20 text-aviso" />
           <span className="min-w-0 flex-1">
             {vencidas === 1 ? "Uma conta fixa venceu" : `${vencidas} contas fixas venceram`} sem lançamento. Confira.
+          </span>
+          <ChevronRight className="size-5 shrink-0 text-muted-foreground" />
+        </Link>
+      )}
+
+      {negativas.length > 0 && (
+        <Link
+          href={negativas.length === 1 ? `/contas/${negativas[0].conta_id}` : "/contas"}
+          className="flex items-center gap-3 rounded-3xl bg-aviso/10 p-4 transition-colors hover:bg-aviso/15"
+        >
+          <Marcador icone={TriangleAlert} tom="bg-aviso/20 text-aviso" />
+          <span className="min-w-0 flex-1">
+            {negativas.length === 1
+              ? `${negativas[0].nome} está com saldo negativo`
+              : `${negativas.length} contas estão com saldo negativo`}
+            {negativas.every((c) => c.disponivel >= 0) ? ", dentro do cheque especial." : "."}
           </span>
           <ChevronRight className="size-5 shrink-0 text-muted-foreground" />
         </Link>
@@ -208,7 +240,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
           <Vazio>
             Nenhuma conta ainda. Cadastre em{" "}
             <Link href="/contas" className="underline">
-              Contas e cartões
+              Contas
             </Link>
             .
           </Vazio>
@@ -219,10 +251,10 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
                 <p className="text-sm text-muted-foreground">Em contas</p>
                 <Valor valor={totais.emContas} tom="saldo" className="block text-4xl font-semibold tracking-tight" />
               </div>
-              {temBeneficio && (
+              {temPoupanca && (
                 <Destaque className="py-2">
-                  <p className="text-xs text-muted-foreground">Benefícios</p>
-                  <Valor valor={totais.beneficios} tom="saldo" className="font-medium" />
+                  <p className="text-xs text-muted-foreground">Na poupança</p>
+                  <Valor valor={totais.poupanca} tom="saldo" className="font-medium" />
                 </Destaque>
               )}
             </div>
@@ -230,10 +262,11 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
               {contas.map((c) => (
                 <li key={c.conta_id}>
                   <Item
-                    marcador={<Marcador icone={ICONE_DA_CONTA[c.tipo]} tom={tomDoNome(c.nome)} />}
+                    marcador={<Marcador icone={ICONE_DO_TIPO_DE_CONTA[c.tipo]} tom={tomDoNome(c.nome)} />}
                     titulo={c.nome}
                     detalhe={c.arquivada ? `${TIPO_DA_CONTA[c.tipo]} · arquivada` : TIPO_DA_CONTA[c.tipo]}
                     valor={<Valor valor={c.saldo} tom="saldo" />}
+                    abaixoDoValor={c.cheque_especial > 0 ? `disponível ${formatarValor(c.disponivel)}` : undefined}
                   />
                 </li>
               ))}

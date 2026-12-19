@@ -32,7 +32,7 @@ export const OPCOES_DE_PARCELAS = Array.from({ length: 99 }, (_, k) => k + 1);
 const ROTULO_DA_CONTA: Record<Destino, string> = {
   corrente: "Conta",
   cartao: "Cartão",
-  beneficio: "Benefício",
+  poupanca: "Poupança",
   dinheiro: "Dinheiro",
 };
 
@@ -144,7 +144,7 @@ export function CamposDaDespesa({
           name="conta"
           defaultValue={contaInicial}
           required
-          dica={opcoes.length === 0 ? "Nenhuma conta desse tipo. Cadastre em Contas e cartões." : undefined}
+          dica={opcoes.length === 0 ? (tipo === "cartao" ? "Nenhum cartão. Cadastre em Cartões." : "Nenhuma conta desse tipo. Cadastre em Contas.") : undefined}
         >
           <option value="" disabled>
             Escolha
@@ -159,8 +159,8 @@ export function CamposDaDespesa({
         <p className="text-sm text-muted-foreground">
           {forma === "nenhuma"
             ? principal
-              ? `Sai da conta principal: ${principal.nome}.`
-              : "Cadastre uma conta corrente antes: a despesa sem forma sai da conta principal."
+              ? `Sai da conta padrão: ${principal.nome}.`
+              : "Cadastre uma conta corrente antes: a despesa sem forma sai da conta padrão."
             : "Fica a pagar até você marcar que foi pago."}
         </p>
       )}

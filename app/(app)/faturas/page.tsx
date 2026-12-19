@@ -118,8 +118,8 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
           ) : (
             <>
               Cadastre um cartão em{" "}
-              <Link href="/contas" className="underline">
-                Contas e cartões
+              <Link href="/cartoes" className="underline">
+                Cartões
               </Link>{" "}
               para ver as faturas.
             </>
