@@ -6,7 +6,6 @@ import { exigirLoginCompleto } from "@/lib/acesso/sessao";
 import { ehUuid } from "@/lib/contas/ids";
 import type { Bandeira } from "@/lib/contas/tipos";
 import { valorParaDigitar } from "@/lib/contas/valor";
-import { ListaDeFinais } from "../../contas/formularios";
 import { ArquivarCartao, FormularioDoCartao } from "../formularios";
 
 type Cartao = {
@@ -19,7 +18,7 @@ type Cartao = {
   dia_vencimento: number;
   conta_pagadora_id: string | null;
   arquivado: boolean;
-  cartao_final: { id: string; final: string; descricao: string | null; fisico: boolean }[];
+  finais: string[];
 };
 type Limite = { cartao_id: string; limite: number | null; em_aberto: number; disponivel: number | null };
 type Parametros = Promise<{ id: string }>;
@@ -46,7 +45,7 @@ async function Conteudo({ params }: { params: Parametros }) {
     supabase
       .from("cartao")
       .select(
-        "id, nome, instituicao_id, bandeira, limite, dia_fechamento, dia_vencimento, conta_pagadora_id, arquivado, cartao_final(id, final, descricao, fisico)",
+        "id, nome, instituicao_id, bandeira, limite, dia_fechamento, dia_vencimento, conta_pagadora_id, arquivado, finais",
       )
       .eq("id", cartaoId)
       .maybeSingle<Cartao>(),
@@ -66,8 +65,6 @@ async function Conteudo({ params }: { params: Parametros }) {
   const k = cartao.data;
   const limite = (limites.data as Limite[])[0];
   const emAberto = Number(limite?.em_aberto ?? 0);
-  const fisico = k.cartao_final.find((f) => f.fisico);
-  const extras = k.cartao_final.filter((f) => !f.fisico);
   // A conta arquivada que ainda paga este cartão continua na lista, para não
   // trocar sem querer ao salvar.
   const correntes = contas.data
@@ -110,13 +107,6 @@ async function Conteudo({ params }: { params: Parametros }) {
             </Secao>
 
             <Secao
-              titulo="Finais extras"
-              descricao="Do cartão virtual, do adicional e de outros que aparecem nas notificações deste cartão."
-            >
-              <ListaDeFinais de="cartao" id={k.id} nome={k.nome} finais={extras} />
-            </Secao>
-
-            <Secao
               titulo={k.arquivado ? "Arquivado" : "Arquivar"}
               descricao={
                 k.arquivado
@@ -140,7 +130,7 @@ async function Conteudo({ params }: { params: Parametros }) {
               dia_fechamento: k.dia_fechamento,
               dia_vencimento: k.dia_vencimento,
               conta_pagadora_id: k.conta_pagadora_id,
-              final: fisico?.final ?? "",
+              finais: k.finais.join(", "),
             }}
             instituicoes={instituicoes.data}
             correntes={correntes}

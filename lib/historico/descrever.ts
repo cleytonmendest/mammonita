@@ -75,6 +75,7 @@ const ROTULOS: Record<string, string> = {
   direcao: "tipo",
   nome: "nome",
   final: "final",
+  finais: "finais",
   numero_parcela: "parcela",
   num_parcelas: "parcelas",
   dia_vencimento: "dia do vencimento",
@@ -124,6 +125,7 @@ const TIPOS: Record<string, string> = {
 export function formatarCampo(campo: string, valor: unknown, nomes: Nomes): string {
   if (valor === null || valor === undefined || valor === "") return "vazio";
   if (typeof valor === "boolean") return valor ? "sim" : "não";
+  if (Array.isArray(valor)) return valor.length > 0 ? valor.join(", ") : "vazio";
   const texto = String(valor);
   if (DINHEIRO.has(campo)) return formatarValor(Number(valor));
   if (DATAS.has(campo)) return dataCompleta(texto.slice(0, 10));
@@ -156,6 +158,8 @@ const ENTIDADES: Record<string, { nome: string; feminino: boolean }> = {
   conta: { nome: "Conta", feminino: true },
   cartao: { nome: "Cartão", feminino: false },
   categoria: { nome: "Categoria", feminino: true },
+  // Os finais viraram uma coluna do cartão: a tabela fica aqui só para as
+  // operações antigas do histórico.
   cartao_final: { nome: "Final do cartão", feminino: false },
   instituicao: { nome: "Instituição", feminino: true },
   app_origem: { nome: "App de origem", feminino: false },

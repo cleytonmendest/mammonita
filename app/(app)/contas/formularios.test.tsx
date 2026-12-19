@@ -18,10 +18,8 @@ vi.mock("./acoes", () => ({
   criarConta,
   editarConta,
   arquivarConta: vi.fn(),
-  adicionarFinal: vi.fn(),
   criarInstituicao: vi.fn(),
   ligarApp: vi.fn(),
-  removerFinal: vi.fn(),
 }));
 
 afterEach(() => {

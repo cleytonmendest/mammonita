@@ -17,7 +17,7 @@ type Cartao = {
   dia_vencimento: number;
   conta_pagadora_id: string | null;
   arquivado: boolean;
-  cartao_final: { final: string; fisico: boolean }[];
+  finais: string[];
 };
 type Limite = { cartao_id: string; limite: number | null; em_aberto: number; disponivel: number | null };
 
@@ -45,7 +45,7 @@ async function Lista() {
   const [cartoes, limites, instituicoes, contas] = await Promise.all([
     supabase
       .from("cartao")
-      .select("id, nome, instituicao_id, bandeira, dia_fechamento, dia_vencimento, conta_pagadora_id, arquivado, cartao_final(final, fisico)")
+      .select("id, nome, instituicao_id, bandeira, dia_fechamento, dia_vencimento, conta_pagadora_id, arquivado, finais")
       .order("nome")
       .returns<Cartao[]>(),
     supabase.rpc("limites_dos_cartoes"),
@@ -64,12 +64,11 @@ async function Lista() {
 
   function Linha({ cartao }: { cartao: Cartao }) {
     const limite = limiteDo.get(cartao.id);
-    const fisico = cartao.cartao_final.find((f) => f.fisico);
     const pagadora = cartao.conta_pagadora_id ? nomeDaConta.get(cartao.conta_pagadora_id) : null;
     const detalhe = [
       cartao.instituicao_id ? nomeDaInstituicao.get(cartao.instituicao_id) : null,
       cartao.bandeira ? rotuloDaBandeira(cartao.bandeira) : null,
-      fisico ? `•• ${fisico.final}` : null,
+      cartao.finais.length > 0 ? cartao.finais.map((f) => `•• ${f}`).join(" ") : null,
       `fecha dia ${cartao.dia_fechamento}, vence dia ${cartao.dia_vencimento}`,
       `paga pela ${pagadora ?? "conta padrão"}`,
     ]
