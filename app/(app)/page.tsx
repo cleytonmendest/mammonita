@@ -25,12 +25,19 @@ import {
   Valor,
   tomDoNome,
 } from "@/app/_componentes/blocos";
+import { MesesDaProjecao } from "@/app/_componentes/projecao";
 import { buttonVariants } from "@/components/ui/button";
 import { exigirLoginCompleto } from "@/lib/acesso/sessao";
 import { formatarValor } from "@/lib/contas/valor";
 import { diaEMes, hojeEmSaoPaulo, lerMes, mesCurto, nomeDoMes } from "@/lib/datas/mes";
 import type { TipoDeConta } from "@/lib/despesas/formas";
 import { barraDoOrcamento, textoDoOrcamento, totaisDosSaldos } from "@/lib/painel/contas";
+import {
+  mesesDaProjecao,
+  projetar,
+  semNadaPrevisto,
+  type PrevistaDaProjecao,
+} from "@/lib/painel/projecao";
 import { cn } from "@/lib/utils";
 
 type Saldo = {
@@ -101,9 +108,23 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
   const hoje = hojeEmSaoPaulo();
   const mes = lerMes(typeof pedido === "string" ? pedido : undefined, hoje);
   const primeiroDia = `${mes}-01`;
+  const mesesAFrente = mesesDaProjecao(hoje);
 
-  const [perfil, saldos, orcamento, fluxo, faturas, saidas, entradas, fixas, atrasadas, entradasAtrasadas, duvidas, naoAuditadas] =
-    await Promise.all([
+  const [
+    perfil,
+    saldos,
+    orcamento,
+    fluxo,
+    faturas,
+    saidas,
+    entradas,
+    fixas,
+    atrasadas,
+    entradasAtrasadas,
+    duvidas,
+    naoAuditadas,
+    previstasAFrente,
+  ] = await Promise.all([
       supabase.from("usuario").select("nome").eq("id", id).maybeSingle(),
       supabase.rpc("saldos"),
       supabase.rpc("orcamento_do_mes", { mes: primeiroDia }),
@@ -131,6 +152,15 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
       // A caixa de entrada: o que espera você decidir e o que a regra lançou.
       supabase.from("notificacao").select("id", { count: "exact", head: true }).eq("status", "nova").not("lida_em", "is", null),
       supabase.from("notificacao").select("id", { count: "exact", head: true }).eq("status", "aprovada").eq("decidido_por", "regra"),
+      // Próximos meses: as contas fixas ainda previstas, de entrada e de saída.
+      supabase
+        .from("movimento")
+        .select("tipo, valor, mes_conta_fixa")
+        .eq("status", "prevista")
+        .in("tipo", ["entrada", "saida"])
+        .gte("mes_conta_fixa", `${mesesAFrente[0]}-01`)
+        .lte("mes_conta_fixa", `${mesesAFrente[mesesAFrente.length - 1]}-01`)
+        .returns<PrevistaDaProjecao[]>(),
     ]);
   if (
     perfil.error ||
@@ -144,7 +174,8 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
     atrasadas.error ||
     entradasAtrasadas.error ||
     duvidas.error ||
-    naoAuditadas.error
+    naoAuditadas.error ||
+    previstasAFrente.error
   ) {
     return ERRO;
   }
@@ -183,6 +214,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
   const temPoupanca = contas.some((c) => c.tipo === "poupanca");
   const totalDoMes = { gasto: gastoDoMes, previsto: previstoDoMes, orcamento: orcado > 0 ? orcado : null };
   const barraDoMes = barraDoOrcamento(totalDoMes);
+  const projecao = projetar(mesesAFrente, previstasAFrente.data, aPagar);
 
   return (
     <>
@@ -274,6 +306,33 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
               ))}
             </ul>
           </>
+        )}
+      </Secao>
+
+      <Secao
+        titulo="Próximos meses"
+        descricao="Quanto sobra das entradas fixas depois das faturas e das contas fixas. Gastos do dia a dia ficam de fora."
+        acao={
+          semNadaPrevisto(projecao) ? undefined : (
+            <Link
+              href="/proximos-meses"
+              className={cn(buttonVariants({ variant: "outline", size: "sm" }), "shrink-0 rounded-full px-3")}
+            >
+              Ver detalhes
+            </Link>
+          )
+        }
+      >
+        {semNadaPrevisto(projecao) ? (
+          <Vazio>
+            Nenhuma conta fixa nem fatura nos próximos meses. Cadastre em{" "}
+            <Link href="/contas-fixas" className="underline">
+              Contas fixas
+            </Link>
+            .
+          </Vazio>
+        ) : (
+          <MesesDaProjecao meses={projecao} />
         )}
       </Secao>
 

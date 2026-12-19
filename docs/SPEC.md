@@ -233,6 +233,7 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
 ## App (PWA, web e celular)
 
 - Painel de leitura: orçamento, fluxo de caixa, faturas, previstos e caixa de entrada de notificações. Ele é a página inicial.
+  - Próximos meses, logo abaixo dos saldos e fora do seletor de mês: para cada um dos 6 meses seguintes, as entradas das contas fixas menos as faturas ainda não pagas do mês (o mês da fatura, regra 13) e as contas fixas de saída, contando só as previstas. Os gastos do dia a dia ficam de fora até haver histórico. "Ver detalhes" abre uma página com destaques, um gráfico por mês e a tabela (decidido em 2026-12-19).
 - Caixa de entrada, com três listas: dúvidas, não auditadas (aprovadas pela regra) e descartadas pela regra.
   - Na dúvida: lançar a despesa já preenchida com o que foi lido, descartar com motivo ou marcar como duplicata de outra notificação.
   - Na não auditada: conferir, escolhendo a categoria.

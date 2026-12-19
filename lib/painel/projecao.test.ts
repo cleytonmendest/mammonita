@@ -1,0 +1,138 @@
+import { describe, expect, it } from "vitest";
+import {
+  barraDaProjecao,
+  colunasDaProjecao,
+  maiorAlivio,
+  mesesDaProjecao,
+  parcelamentosQueTerminam,
+  projetar,
+  semNadaPrevisto,
+  type MesDaProjecao,
+} from "./projecao";
+
+const mes = (dados: Partial<MesDaProjecao> & { mes: string }): MesDaProjecao => ({
+  entradas: 0,
+  faturas: 0,
+  contasFixas: 0,
+  sobra: 0,
+  ...dados,
+});
+
+describe("mesesDaProjecao", () => {
+  it("começa no mês que vem e atravessa o ano", () => {
+    expect(mesesDaProjecao("2026-12-19")).toEqual(["2027-01", "2027-02", "2027-03", "2027-04", "2027-05", "2027-06"]);
+    expect(mesesDaProjecao("2026-01-31", 2)).toEqual(["2026-02", "2026-03"]);
+  });
+});
+
+describe("projetar", () => {
+  const meses = ["2027-01", "2027-02"];
+
+  it("soma por mês as entradas e as saídas previstas e as faturas, e tira as saídas da entrada", () => {
+    const resultado = projetar(
+      meses,
+      [
+        { tipo: "entrada", valor: 3000, mes_conta_fixa: "2027-01-01" },
+        { tipo: "entrada", valor: 500.1, mes_conta_fixa: "2027-01-01" },
+        { tipo: "saida", valor: 200.2, mes_conta_fixa: "2027-01-01" },
+        { tipo: "entrada", valor: 3000, mes_conta_fixa: "2027-02-01" },
+      ],
+      [
+        { mes_referencia: "2027-01-01", total: 0.1 },
+        { mes_referencia: "2027-01-01", total: 0.2 },
+        { mes_referencia: "2027-02-01", total: 1200 },
+      ],
+    );
+    expect(resultado).toEqual([
+      { mes: "2027-01", entradas: 3500.1, faturas: 0.3, contasFixas: 200.2, sobra: 3299.6 },
+      { mes: "2027-02", entradas: 3000, faturas: 1200, contasFixas: 0, sobra: 1800 },
+    ]);
+  });
+
+  it("deixa de fora o que cai fora dos meses e mostra a falta quando a saída passa da entrada", () => {
+    const resultado = projetar(
+      meses,
+      [
+        { tipo: "saida", valor: 999, mes_conta_fixa: "2026-12-01" },
+        { tipo: "saida", valor: 300, mes_conta_fixa: "2027-02-01" },
+      ],
+      [{ mes_referencia: "2027-03-01", total: 999 }],
+    );
+    expect(resultado[0]).toEqual({ mes: "2027-01", entradas: 0, faturas: 0, contasFixas: 0, sobra: 0 });
+    expect(resultado[1].sobra).toBe(-300);
+  });
+});
+
+describe("semNadaPrevisto", () => {
+  it("só é verdade quando nenhum mês tem entrada, fatura ou conta fixa", () => {
+    expect(semNadaPrevisto([mes({ mes: "2027-01" })])).toBe(true);
+    expect(semNadaPrevisto([mes({ mes: "2027-01" }), mes({ mes: "2027-02", faturas: 10 })])).toBe(false);
+  });
+});
+
+describe("barraDaProjecao", () => {
+  it("divide a entrada em faturas, contas fixas e sobra", () => {
+    expect(barraDaProjecao(mes({ mes: "2027-01", entradas: 1000, faturas: 300, contasFixas: 200 }))).toEqual({
+      faturas: 30,
+      contasFixas: 20,
+      sobra: 50,
+    });
+  });
+
+  it("quando a saída passa da entrada, a base é a saída e não sobra nada", () => {
+    expect(barraDaProjecao(mes({ mes: "2027-01", entradas: 100, faturas: 150, contasFixas: 50 }))).toEqual({
+      faturas: 75,
+      contasFixas: 25,
+      sobra: 0,
+    });
+  });
+
+  it("mês vazio e fatura negativa não quebram a barra", () => {
+    expect(barraDaProjecao(mes({ mes: "2027-01" }))).toEqual({ faturas: 0, contasFixas: 0, sobra: 0 });
+    expect(barraDaProjecao(mes({ mes: "2027-01", entradas: 100, faturas: -20 }))).toEqual({
+      faturas: 0,
+      contasFixas: 0,
+      sobra: 100,
+    });
+  });
+});
+
+describe("colunasDaProjecao", () => {
+  it("a maior coluna ocupa a altura toda e as outras ficam na mesma escala", () => {
+    const colunas = colunasDaProjecao([
+      mes({ mes: "2027-01", entradas: 1000, faturas: 500, contasFixas: 100 }),
+      mes({ mes: "2027-02", entradas: 500, faturas: 100 }),
+    ]);
+    expect(colunas[0]).toEqual({ mes: "2027-01", faturas: 50, contasFixas: 10, sobra: 40 });
+    expect(colunas[1]).toEqual({ mes: "2027-02", faturas: 10, contasFixas: 0, sobra: 40 });
+  });
+});
+
+describe("maiorAlivio", () => {
+  it("acha a maior queda das faturas de um mês para o seguinte", () => {
+    expect(
+      maiorAlivio([
+        mes({ mes: "2027-01", faturas: 2000 }),
+        mes({ mes: "2027-02", faturas: 1900.1 }),
+        mes({ mes: "2027-03", faturas: 800 }),
+        mes({ mes: "2027-04", faturas: 900 }),
+      ]),
+    ).toEqual({ mes: "2027-03", anterior: "2027-02", queda: 1100.1 });
+  });
+
+  it("sem queda, não há alívio", () => {
+    expect(maiorAlivio([mes({ mes: "2027-01", faturas: 100 }), mes({ mes: "2027-02", faturas: 100 })])).toBeNull();
+  });
+});
+
+describe("parcelamentosQueTerminam", () => {
+  it("lista uma vez cada compra cuja última parcela cai no mês", () => {
+    const parcelas = [
+      { parcelamento_id: "a", numero_parcela: 3, num_parcelas: 3, nome: "Loja A", mes: "2027-02-01" },
+      { parcelamento_id: "a", numero_parcela: 3, num_parcelas: 3, nome: "Loja A", mes: "2027-02-01" },
+      { parcelamento_id: "b", numero_parcela: 2, num_parcelas: 5, nome: "Loja B", mes: "2027-02-01" },
+      { parcelamento_id: "c", numero_parcela: 4, num_parcelas: 4, nome: "Loja C", mes: "2027-03-01" },
+    ];
+    expect(parcelamentosQueTerminam(parcelas, "2027-02")).toEqual(["Loja A"]);
+  });
+});
