@@ -55,6 +55,12 @@ describe("despesaDaNotificacao", () => {
       cartao_id: "latam",
     });
   });
+
+  it("sugere a categoria das compras anteriores no mesmo lugar", () => {
+    expect(
+      despesaDaNotificacao(notificacao("n4", "2026-12-18T15:00:00Z", { estabelecimento: "PADARIA", categoria_id: "alimentacao" })),
+    ).toMatchObject({ categoria_id: "alimentacao" });
+  });
 });
 
 describe("candidatasADuplicata", () => {

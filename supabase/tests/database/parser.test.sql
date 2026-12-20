@@ -227,13 +227,16 @@ select pg_temp.ler('wallet3', 'com.google.android.apps.walletnfcrel', '2027-01-1
 select is((pg_temp.n('wallet3')).motivo, 'Nenhum cartão ou conta com final 0000. Cadastre o final no cartão ou na conta.',
           'Wallet com final que não está cadastrado fica em dúvida');
 
--- Duas compras iguais em poucos minutos: a regra não escolhe qual.
+-- Duas compras iguais em poucos minutos: a primeira entra, a segunda espera a
+-- auditoria, que pergunta se foram duas compras.
 select pg_temp.ler('nu2', 'com.nu.production', '2027-01-10 17:00+00',
   '{"tipo": "compra", "valor": "10.00", "final": "1234", "forma": "credito"}');
 select pg_temp.ler('nu3', 'com.nu.production', '2027-01-10 17:05+00',
   '{"tipo": "compra", "valor": "10.00", "final": "1234", "forma": "credito"}');
-select is((select count(*) from public.notificacao x where x.id in (pg_temp.id('nu2'), pg_temp.id('nu3')) and x.status = 'aprovada'),
-          2::bigint, 'duas compras iguais do banco entram as duas');
+select is((select array_agg(x.status::text order by x.recebida_em) from public.notificacao x
+            where x.id in (pg_temp.id('nu2'), pg_temp.id('nu3'))),
+          array['aprovada', 'nova'],
+          'de duas compras iguais do banco, a segunda fica em dúvida');
 select pg_temp.ler('wallet4', 'com.google.android.apps.walletnfcrel', '2027-01-10 17:06+00',
   '{"tipo": "compra", "valor": "10.00", "final": "1234", "carteira": true}');
 select is((pg_temp.n('wallet4')).status::text, 'nova', 'e o Wallet da mesma hora fica em dúvida, para a auditoria');

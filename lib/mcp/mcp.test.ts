@@ -211,6 +211,66 @@ describe("servidor MCP", () => {
     expect(result?.isError).toBe(true);
     expect(result?.content).toEqual([{ type: "text", text: "Algo feito depois depende desta operação." }]);
   });
+
+  it("as instruções trazem a política da auditoria", async () => {
+    const { ctx } = contextoFalso({ data: null, error: null });
+    const { result } = await chamar(ctx, {
+      method: "initialize",
+      params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "teste", version: "1" } },
+    });
+    const instrucoes = String(result?.instructions);
+    expect(instrucoes).toContain('O motivo dessas três começa com "Auditoria automática: "');
+    expect(instrucoes).toContain("pergunte ao dono todo o resto");
+  });
+});
+
+// Conferir sem categoria_id lê a categoria da compra e a mantém.
+describe("conferir_notificacao", () => {
+  const NOTIFICACAO = "11111111-1111-4111-8111-111111111111";
+
+  function contextoComCompra(categoria: string | null) {
+    const chamadas: { funcao: string; args: unknown }[] = [];
+    const linhas: Record<string, unknown> = {
+      notificacao: { id: NOTIFICACAO, status: "aprovada", movimento_id: "22222222-2222-4222-8222-222222222222" },
+      movimento: { categoria_id: categoria },
+    };
+    const cliente = {
+      from: (tabela: string) => {
+        const consulta = { select: () => consulta, eq: () => consulta, maybeSingle: async () => ({ data: linhas[tabela], error: null }) };
+        return consulta;
+      },
+      rpc: async (funcao: string, args: unknown) => {
+        chamadas.push({ funcao, args });
+        return { data: null, error: null };
+      },
+    } as unknown as SupabaseClient;
+    const ctx: Contexto = { ler: cliente, escrever: () => cliente, hoje: "2026-12-20" };
+    return { ctx, chamadas };
+  }
+
+  const conferir = (ctx: Contexto, argumentos: object) =>
+    chamar(ctx, {
+      method: "tools/call",
+      params: { name: "conferir_notificacao", arguments: { notificacao_id: NOTIFICACAO, motivo: "Auditoria automática: nada fora do comum", ...argumentos } },
+    });
+
+  it("sem categoria_id, mantém a categoria que a regra pôs", async () => {
+    const { ctx, chamadas } = contextoComCompra("33333333-3333-4333-8333-333333333333");
+    const { result } = await conferir(ctx, {});
+    expect(result?.isError).toBeFalsy();
+    expect(chamadas).toEqual([
+      {
+        funcao: "conferir_notificacao",
+        args: { notificacao_id: NOTIFICACAO, categoria_id: "33333333-3333-4333-8333-333333333333", motivo: "Auditoria automática: nada fora do comum" },
+      },
+    ]);
+  });
+
+  it("com null, tira a categoria", async () => {
+    const { ctx, chamadas } = contextoComCompra("33333333-3333-4333-8333-333333333333");
+    await conferir(ctx, { categoria_id: null });
+    expect(chamadas[0].args).toMatchObject({ categoria_id: null });
+  });
 });
 
 describe("destino do acesso na tela de autorização", () => {

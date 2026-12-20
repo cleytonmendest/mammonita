@@ -15,7 +15,13 @@ export type Extraido = {
   cartao?: string;
   cartao_id?: string; // cartão de crédito dono do final lido
   conta_id?: string; // conta de onde o dinheiro sai, ou dona do final lido
+  instituicao_id?: string; // a do app que avisou; no Google Wallet, a do final
   prevista_id?: string;
+  // O histórico do estabelecimento: a categoria das compras anteriores, quando
+  // todas têm a mesma, quantas compras com categoria e em quantas categorias.
+  categoria_id?: string;
+  compras_no_estabelecimento?: number;
+  categorias_no_estabelecimento?: number;
 } | null;
 
 export type NotificacaoLida = { id: string; texto_original: string; recebida_em: string; extraido: Extraido };
@@ -61,7 +67,7 @@ export function despesaDaNotificacao(n: NotificacaoLida): DespesaPreenchida {
     forma: (e?.forma && lerForma(e.forma)) || "debito",
     conta_id: e?.conta_id ?? null,
     cartao_id: e?.cartao_id ?? null,
-    categoria_id: null,
+    categoria_id: e?.categoria_id ?? null, // a das compras anteriores no mesmo lugar, quando todas têm a mesma
     descricao: null,
     estabelecimento: e?.estabelecimento?.trim() || null,
     pago_em: null,

@@ -186,13 +186,18 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
    - Só vira compra o texto que bate com um modelo conhecido do app de origem. Um valor em R$ num texto que não bate com nenhum modelo (ex.: oferta de celular "em até 21x") nunca vira gasto: vai para o filtro 1 ou para a dúvida.
 3. **Filtro 2, casos claros.** Ex.: compra aprovada num cartão cadastrado. Entra nas somas com marcação "não auditada".
    - Por ora, só compras com cartão (crédito e débito, o saldo de benefício incluído) com uma única conta possível. Pix, boleto, transferência, entrada e estorno vão para a dúvida com o que foi lido, e a auditoria decide.
+   - A compra lançada pela regra ganha a categoria das compras anteriores no mesmo estabelecimento, quando todas têm a mesma. O nome é comparado sem acento, sem maiúscula e sem espaço a mais. Só conta a compra com categoria que alguém conferiu: a que a regra categorizou e ninguém auditou fica de fora. Se uma for diferente, ou se for a primeira compra no lugar, a compra fica sem categoria. Ela continua "não auditada", e a caixa de entrada mostra de onde veio a categoria ou por que não tem (decidido em 2026-12-20).
 4. **Filtro 3, dúvida.** Qualquer coisa que não seja claramente transação nem claramente descarte fica fora das somas até ser decidida.
 5. **Débito ou crédito.** Deve ser identificado pela notificação do banco sempre que possível. Se não der, vai para dúvida.
 6. **Duplicatas.** O Google Wallet e o app do banco notificam a mesma compra. As duas notificações ficam ligadas à mesma despesa: a do banco prevalece, porque costuma dizer se foi débito ou crédito, e a outra fica marcada como duplicata (não é apagada). O critério é mesmo valor, mesmo cartão e até 30 minutos de diferença, em qualquer ordem de chegada (numa compra real, o Google Wallet chegou 11 minutos depois do banco). Duas compras reais iguais em poucos minutos não são decididas pela regra: vão para auditoria.
+   - Compra repetida: o segundo aviso do banco com o mesmo valor, no mesmo cartão ou na mesma conta, a até 30 minutos do primeiro, vai para a dúvida com o motivo "Outra compra igual há N minutos". O primeiro entra normal. A auditoria pergunta ao usuário se foram duas compras (decidido em 2026-12-20).
    - O cruzamento usa os finais do cartão e da conta (regra 32) e o app de origem de cada notificação. Ex.: Itaú e Google Wallet notificam R$ 30 no mesmo cartão no mesmo momento. Quando um dos dois avisos não manda o final, como o do iFood, vale a instituição: a do app de origem no aviso do banco e a do cartão ou das contas do final no Google Wallet. É o que liga o Wallet ao aviso do iFood que ficou em dúvida entre dois saldos. Com o final nos dois avisos, finais diferentes não se ligam.
    - O Google Wallet sozinho não diz se foi débito ou crédito: sem a notificação do banco, vai para dúvida e não entra nas somas. Quando a notificação do banco da mesma compra aparece, antes ou depois, o Wallet vira duplicata dela.
    - Reenvio da mesma notificação (falta de internet) não é duplicata: não cria linha nova, por causa da chave de idempotência gerada no celular. Notificação atualizada com o mesmo texto também não cria linha nova; com texto diferente, vira linha nova, porque o banco pode reusar a mesma notificação para outra compra.
 7. **Auditoria pela IA.** A IA, via MCP, audita tudo que está "não auditada" e "dúvida": aprova, descarta, corrige ou marca como duplicata/transferência. Toda decisão registra quem decidiu (`regra`, `ia` ou `voce`) e o motivo, e é reversível.
+   - Sem perguntar, a IA faz só três coisas, com o motivo começando por "Auditoria automática: ": confere a compra não auditada que tem categoria e nada fora do comum; escolhe a categoria da compra num estabelecimento novo quando o nome deixa claro (farmácia, posto, mercado) e confere; e marca como duplicata a dúvida com uma única candidata de mesmo valor e mesma instituição (ex.: o Google Wallet que chegou 41 minutos depois do banco, fora da janela da regra).
+   - Todo o resto a IA pergunta ao usuário: Pix, boleto, transferência, entrada, estorno, de qual saldo de benefício saiu, compra repetida, texto desconhecido, final sem cadastro e qualquer caso incerto.
+   - A política fica nas instruções do servidor MCP (`lib/mcp/servidor.ts`), não num botão do app; não há liga e desliga por tipo de decisão por ora (decidido em 2026-12-20).
 8. **Quando a auditoria acontece.** Não é em tempo real, porque não há API. Acontece sob demanda, quando o usuário pede numa conversa, ou numa tarefa agendada na ferramenta de IA (ex.: toda noite).
 9. **Bancos do usuário hoje** (dados iniciais, cadastráveis):
    - Itaú, com o cartão Latam Pass
@@ -224,7 +229,7 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
   - faturas: fechar, pagar, desfazer o pagamento, corrigir as datas e mudar a compra de fatura;
   - contas fixas: cadastro, exclusão, editar e apagar a prevista do mês com o alcance;
   - cadastros: categorias, contas (saldo inicial, cheque especial, finais, principal, arquivar), cartões (finais, limite, arquivar), instituições e apps de notificação;
-  - caixa de entrada: lançar, descartar, marcar duplicata, conferir e reabrir;
+  - caixa de entrada: lançar, descartar, marcar duplicata, conferir e reabrir. Para a auditoria, cada dúvida vem com as notificações que podem ser a mesma compra (minutos de diferença e se são da mesma instituição) e as contas e os cartões possíveis, e cada dúvida e não auditada vem com as categorias já usadas no estabelecimento, com quantas compras em cada. Conferir sem categoria mantém a que a compra já tem;
   - metas e desfazer pelo histórico.
 - Na edição, a ferramenta muda só os campos que a IA mandou; o resto fica como está.
 - Capacidades desejadas:
@@ -245,9 +250,11 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
   - Orçamento em rosca, com o total no meio: as 5 categorias com mais gasto e o resto somado em "Outras" (decidido em 2026-12-20).
   - Próximos meses, logo abaixo dos saldos e fora do seletor de mês: para cada um dos 6 meses seguintes, as entradas das contas fixas menos as faturas ainda não pagas do mês (o mês da fatura, regra 13) e as contas fixas de saída, contando só as previstas. Os gastos do dia a dia ficam de fora até haver histórico. "Ver detalhes" abre uma página com destaques, um gráfico por mês e a tabela (decidido em 2026-12-19).
   - O mesmo cartão tem dois slides do mesmo tamanho, trocados pelos pontos embaixo ou deslizando no celular. O primeiro é o Próximo mês: a sobra prevista do mês seguinte e a parte dela nas entradas fixas, a barra e as entradas fixas, faturas e contas fixas, cada uma com quantidade e valor. O segundo são os próximos meses, uma linha por mês (decidido em 2026-12-20).
-- Caixa de entrada, com três listas: dúvidas, não auditadas (aprovadas pela regra) e descartadas pela regra.
-  - Na dúvida: lançar a despesa já preenchida com o que foi lido, descartar com motivo ou marcar como duplicata de outra notificação.
-  - Na não auditada: conferir, escolhendo a categoria.
+- Caixa de entrada, com quatro listas: dúvidas, não auditadas (aprovadas pela regra), resolvidas pela IA e descartadas pela regra.
+  - No topo, o aviso da última auditoria: quando foi, quantas notificações a IA resolveu e quantas continuam em dúvida.
+  - Na dúvida: lançar a despesa já preenchida com o que foi lido (com a categoria das compras anteriores no lugar, quando todas têm a mesma), descartar com motivo ou marcar como duplicata de outra notificação.
+  - Na não auditada: conferir, escolhendo a categoria. A linha diz de onde veio a categoria que a regra pôs, ou por que ficou sem.
+  - Resolvidas pela IA: o que a IA decidiu nos últimos 7 dias, com o motivo e o Desfazer, que volta a notificação e a compra ao que eram antes (decidido em 2026-12-20).
   - O que a regra decidiu pode ser desfeito ali: a notificação volta para a dúvida, e a despesa que a regra criou é apagada. O que você decidiu se desfaz pelo histórico.
   - Em Despesas, a compra lançada pela regra aparece marcada como "Não auditada" até ser conferida.
 - Lançar e editar despesas, entradas, contas fixas e parcelamentos.
