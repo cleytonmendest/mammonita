@@ -1,9 +1,11 @@
 import { Suspense } from "react";
 import { Falha, Pagina, Secao, Vazio } from "@/app/_componentes/blocos";
-import type { CorUsada } from "@/app/_componentes/campo-de-cor";
 import { Voltar } from "@/app/_componentes/voltar";
 import { exigirLoginCompleto } from "@/lib/acesso/sessao";
+import type { Cor } from "@/lib/cores";
 import { FormularioDaConta } from "../formularios";
+
+type OutraConta = { nome: string; cor: Cor; instituicao_id: string | null; finais: string[]; arquivada: boolean };
 
 export default function NovaConta() {
   return (
@@ -25,8 +27,14 @@ async function Formulario() {
   const { supabase } = await exigirLoginCompleto();
   const [instituicoes, contas] = await Promise.all([
     supabase.from("instituicao").select("id, nome").order("nome"),
-    supabase.from("conta").select("nome, cor").returns<CorUsada[]>(),
+    supabase.from("conta").select("nome, cor, instituicao_id, finais, arquivada").returns<OutraConta[]>(),
   ]);
   if (instituicoes.error || contas.error) return <Falha>Não deu para carregar as instituições. Atualize a página.</Falha>;
-  return <FormularioDaConta instituicoes={instituicoes.data} usadas={contas.data} />;
+  return (
+    <FormularioDaConta
+      instituicoes={instituicoes.data}
+      usadas={contas.data}
+      finaisDasOutras={contas.data.filter((c) => !c.arquivada)}
+    />
+  );
 }

@@ -18,6 +18,7 @@ type Conta = {
   instituicao_id: string | null;
   cheque_especial: number;
   arquivada: boolean;
+  finais: string[];
 };
 type Saldo = { conta_id: string; saldo: number };
 
@@ -47,7 +48,7 @@ async function Cadastros() {
     supabase.from("instituicao").select("id, nome").order("nome"),
     supabase
       .from("conta")
-      .select("id, nome, tipo, instituicao_id, cheque_especial, arquivada")
+      .select("id, nome, tipo, instituicao_id, cheque_especial, arquivada, finais")
       .order("nome")
       .returns<Conta[]>(),
     supabase.rpc("saldos"),
@@ -70,6 +71,7 @@ async function Cadastros() {
     const cheque = Number(conta.cheque_especial);
     const detalhe = [
       conta.instituicao_id ? nomeDaInstituicao.get(conta.instituicao_id) : null,
+      conta.finais.length > 0 ? conta.finais.map((f) => `•• ${f}`).join(" ") : null,
       cheque > 0 ? `cheque especial de ${formatarValor(cheque)}` : null,
     ]
       .filter(Boolean)

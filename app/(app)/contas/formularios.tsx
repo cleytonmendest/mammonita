@@ -4,6 +4,7 @@ import { useState } from "react";
 import { CampoDeCor, useCorDoCadastro, type CorUsada } from "@/app/_componentes/campo-de-cor";
 import { Botao, Campo, Erro, Selecao } from "@/app/_componentes/campos";
 import { useFormulario } from "@/app/_componentes/usar-formulario";
+import { avisoDosFinais, type FinaisDeOutraConta } from "@/lib/contas/finais";
 import { TIPOS_DE_CONTA } from "@/lib/contas/tipos";
 import type { Cor } from "@/lib/cores";
 import type { TipoDeConta } from "@/lib/despesas/formas";
@@ -21,6 +22,8 @@ export type ContaEditavel = {
   saldo_inicial: string;
   padrao: boolean;
   cor: Cor;
+  // Os finais separados por vírgula, como a pessoa digita.
+  finais: string;
 };
 
 const botaoPequeno =
@@ -40,20 +43,29 @@ export function NovaInstituicao() {
 // Cadastro (sem `conta`) e edição. `travaDoTipo` explica por que o tipo não
 // pode mudar; o banco confere de novo ao salvar.
 // `usadas` são as outras contas, para sugerir uma cor livre e avisar quando repete.
+// `finaisDasOutras`, as outras contas ativas, para avisar do final repetido.
 export function FormularioDaConta({
   conta,
   instituicoes,
   usadas,
+  finaisDasOutras = [],
   travaDoTipo,
 }: {
   conta?: ContaEditavel;
   instituicoes: Opcao[];
   usadas: CorUsada[];
+  finaisDasOutras?: FinaisDeOutraConta[];
   travaDoTipo?: string | null;
 }) {
   const acao = conta ? editarConta.bind(null, conta.id) : criarConta;
   const { estado, enviar, pendente, ref } = useFormulario(acao, { limpar: false });
   const [tipo, setTipo] = useState<TipoDeConta>(conta?.tipo ?? "corrente");
+  const [instituicao, setInstituicao] = useState(conta?.instituicao_id ?? "");
+  const [finais, setFinais] = useState(conta?.finais ?? "");
+  // Só a corrente tem finais. A conta que já tem fica com o campo, para apagar
+  // antes de mudar o tipo.
+  const mostraFinais = tipo === "corrente" || Boolean(conta?.finais);
+  const avisoDoFinal = mostraFinais ? avisoDosFinais(finais, instituicao || null, finaisDasOutras) : null;
   const exemplo = TIPOS_DE_CONTA.find((t) => t.tipo === tipo)?.exemplo;
   const cor = useCorDoCadastro({ usadas, guardada: conta?.cor, estado });
 
@@ -94,7 +106,8 @@ export function FormularioDaConta({
         <Selecao
           rotulo="Instituição"
           name="instituicao"
-          defaultValue={conta?.instituicao_id ?? ""}
+          value={instituicao}
+          onChange={(e) => setInstituicao(e.target.value)}
           dica={instituicoes.length === 0 ? "Cadastre a instituição em Contas, no fim da página." : "Liga a conta às notificações desse banco."}
         >
           <option value="">Nenhuma</option>
@@ -104,6 +117,28 @@ export function FormularioDaConta({
             </option>
           ))}
         </Selecao>
+      )}
+      {mostraFinais && (
+        <div className="flex flex-col gap-3">
+          <Campo
+            rotulo="Finais (opcional)"
+            name="finais"
+            defaultValue={conta?.finais}
+            placeholder="1234, 5678"
+            autoComplete="off"
+            onChange={(e) => setFinais(e.target.value)}
+            dica={
+              tipo === "corrente"
+                ? "Os 4 últimos dígitos do cartão de débito ou de benefício desta conta, separados por vírgula. O cartão de crédito guarda os finais no cadastro dele."
+                : "Só a conta corrente tem finais. Apague-os para mudar o tipo."
+            }
+          />
+          {avisoDoFinal && (
+            <p role="note" className="rounded-2xl bg-muted p-3 text-sm">
+              {avisoDoFinal}
+            </p>
+          )}
+        </div>
       )}
       <Campo
         rotulo="Saldo inicial (opcional)"
