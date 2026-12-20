@@ -1,8 +1,10 @@
 "use client";
 
+import { CampoDeCor, useCorDoCadastro, type CorUsada } from "@/app/_componentes/campo-de-cor";
 import { Botao, Campo, Erro, Selecao } from "@/app/_componentes/campos";
 import { useFormulario } from "@/app/_componentes/usar-formulario";
 import { BANDEIRAS, type Bandeira } from "@/lib/contas/tipos";
+import type { Cor } from "@/lib/cores";
 import { arquivarCartao, salvarCartao } from "./acoes";
 
 type Opcao = { id: string; nome: string };
@@ -19,26 +21,40 @@ export type CartaoEditavel = {
   conta_pagadora_id: string | null;
   // Os finais separados por vírgula, como a pessoa digita.
   finais: string;
+  cor: Cor;
 };
 
 const botaoPequeno =
   "inline-flex h-8 items-center rounded-full border border-input px-3 text-sm transition-colors hover:bg-muted disabled:opacity-60";
 
 // Cadastro (sem `cartao`) e edição.
+// `usadas` são os outros cartões, para sugerir uma cor livre e avisar quando repete.
 export function FormularioDoCartao({
   cartao,
   instituicoes,
   correntes,
+  usadas,
 }: {
   cartao?: CartaoEditavel;
   instituicoes: Opcao[];
   correntes: Opcao[];
+  usadas: CorUsada[];
 }) {
   const { estado, enviar, pendente, ref } = useFormulario(salvarCartao.bind(null, cartao?.id ?? null), { limpar: false });
+  const cor = useCorDoCadastro({ usadas, guardada: cartao?.cor, estado });
 
   return (
     <form ref={ref} onSubmit={enviar} className="flex flex-col gap-4">
-      <Campo id="cartao-nome" rotulo="Nome" name="nome" defaultValue={cartao?.nome} placeholder="Ex.: Latam Pass" required />
+      <Campo
+        id="cartao-nome"
+        rotulo="Nome"
+        name="nome"
+        defaultValue={cartao?.nome}
+        placeholder="Ex.: Latam Pass"
+        required
+        onChange={(e) => cor.aoDigitarNome(e.target.value)}
+      />
+      <CampoDeCor {...cor} usadas={usadas} semRepetir="Nenhum outro cartão usa esta cor." />
       <div className="grid grid-cols-2 gap-3">
         <Selecao rotulo="Instituição" name="instituicao" defaultValue={cartao?.instituicao_id ?? ""}>
           <option value="">Nenhuma</option>

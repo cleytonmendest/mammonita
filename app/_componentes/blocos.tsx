@@ -1,4 +1,4 @@
-import { corDoNome, type Cor } from "@/lib/cores";
+import { corDoNome, type Tom } from "@/lib/cores";
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
 import {
@@ -27,24 +27,37 @@ import { cn } from "@/lib/utils";
 
 // O conteúdo de uma tela logada: título, explicação e os cartões. O espaço no
 // fim é para o botão de lançar, que no celular fica por cima da tela.
+// `marcador` vai ao lado do título, como na página de uma conta ou de um cartão.
 export function Pagina({
   titulo,
   descricao,
   acoes,
+  marcador,
   children,
 }: {
   titulo: ReactNode;
   descricao?: ReactNode;
   acoes?: ReactNode;
+  marcador?: ReactNode;
   children: ReactNode;
 }) {
+  const titulos = (
+    <div className="min-w-0">
+      <h1 className="text-2xl font-semibold tracking-tight">{titulo}</h1>
+      {descricao && <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{descricao}</p>}
+    </div>
+  );
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-5 px-4 pt-2 pb-28 md:px-8 md:pt-8">
       <header className="flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-semibold tracking-tight">{titulo}</h1>
-          {descricao && <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{descricao}</p>}
-        </div>
+        {marcador ? (
+          <div className="flex min-w-0 items-center gap-3">
+            {marcador}
+            {titulos}
+          </div>
+        ) : (
+          titulos
+        )}
         {acoes}
       </header>
       {children}
@@ -109,8 +122,9 @@ export function Valor({
   return <span className={cn("tabular-nums", cor, className)}>{formatarValor(valor)}</span>;
 }
 
-// Fundo na cor a 15% e o ícone no tom da cor para o tema (globals.css).
-export const TOM_DA_COR: Record<Cor, string> = {
+// Fundo na cor a 15% e o ícone no tom da cor para o tema (globals.css). O
+// neutro é o cinza de Sem categoria.
+export const TOM_DA_COR: Record<Tom, string> = {
   sky: "bg-marcador-sky/15 text-marcador-sky-icone",
   violet: "bg-marcador-violet/15 text-marcador-violet-icone",
   orange: "bg-marcador-orange/15 text-marcador-orange-icone",
@@ -119,10 +133,17 @@ export const TOM_DA_COR: Record<Cor, string> = {
   amber: "bg-marcador-amber/15 text-marcador-amber-icone",
   teal: "bg-marcador-teal/15 text-marcador-teal-icone",
   indigo: "bg-marcador-indigo/15 text-marcador-indigo-icone",
+  lime: "bg-marcador-lime/15 text-marcador-lime-icone",
+  cyan: "bg-marcador-cyan/15 text-marcador-cyan-icone",
+  fuchsia: "bg-marcador-fuchsia/15 text-marcador-fuchsia-icone",
+  rose: "bg-marcador-rose/15 text-marcador-rose-icone",
+  yellow: "bg-marcador-yellow/15 text-marcador-yellow-icone",
+  blue: "bg-marcador-blue/15 text-marcador-blue-icone",
+  neutro: "bg-muted text-muted-foreground",
 };
 
 // O ponto da categoria no orçamento: a cor cheia.
-export const PONTO_DA_COR: Record<Cor, string> = {
+export const PONTO_DA_COR: Record<Tom, string> = {
   sky: "bg-marcador-sky",
   violet: "bg-marcador-violet",
   orange: "bg-marcador-orange",
@@ -131,15 +152,22 @@ export const PONTO_DA_COR: Record<Cor, string> = {
   amber: "bg-marcador-amber",
   teal: "bg-marcador-teal",
   indigo: "bg-marcador-indigo",
+  lime: "bg-marcador-lime",
+  cyan: "bg-marcador-cyan",
+  fuchsia: "bg-marcador-fuchsia",
+  rose: "bg-marcador-rose",
+  yellow: "bg-marcador-yellow",
+  blue: "bg-marcador-blue",
+  neutro: "bg-muted-foreground",
 };
 
 // A cor pelo nome, para o que não tem lista (como os apps da caixa de entrada).
-// Categorias, contas e cartões usam coresDoDono, que não repete cor na lista.
+// Categorias, contas e cartões usam a cor que guardam, por coresDoDono.
 export function tomDoNome(nome: string) {
   return TOM_DA_COR[corDoNome(nome)];
 }
 
-export const TOM_NEUTRO = "bg-muted text-muted-foreground";
+export const TOM_NEUTRO = TOM_DA_COR.neutro;
 
 export const ICONE_DA_FORMA: Record<Forma, LucideIcon> = {
   debito: Landmark,

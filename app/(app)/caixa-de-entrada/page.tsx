@@ -219,7 +219,7 @@ async function Conteudo() {
                     categorias={categorias.data}
                   >
                     <div className="flex min-w-0 flex-1 items-start gap-3">
-                      <Marcador icone={d ? ICONE_DA_FORMA[d.forma] : Inbox} tom={TOM_DA_COR[cores.categoria(categoria ?? "Sem categoria")]} />
+                      <Marcador icone={d ? ICONE_DA_FORMA[d.forma] : Inbox} tom={TOM_DA_COR[cores.categoria(d?.categoria_id)]} />
                       <div className={LINHA_COM_VALOR}>
                         <div className="min-w-0">
                           <p className="break-words">{d?.estabelecimento ?? d?.descricao ?? tituloDaNotificacao(n)}</p>

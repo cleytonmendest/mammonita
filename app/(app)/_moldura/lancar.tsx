@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { MARCA_DO_MOVIMENTO, TOM_NEUTRO } from "@/app/_componentes/blocos";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { NovaCategoria } from "../categorias/formularios";
+import { NovaCategoria, type CategoriaComCor } from "../categorias/formularios";
 import { NovaContaFixa } from "../contas-fixas/formularios";
 import { NovaDespesa, type Cadastros } from "../despesas/formularios";
 import { NovoMovimento, type CadastrosDoMovimento } from "../movimentos/formularios";
@@ -52,7 +52,15 @@ const TITULOS: Record<Lancamento, { titulo: string; descricao: string }> = {
 // O botão + fica no canto de toda tela, ao alcance do polegar no celular.
 // Ele abre a escolha do que lançar, e o lançamento abre num modal, sem sair
 // da tela em que você está.
-export function BotaoDeLancar({ despesa, movimento }: { despesa: Cadastros; movimento: CadastrosDoMovimento }) {
+export function BotaoDeLancar({
+  despesa,
+  movimento,
+  categorias,
+}: {
+  despesa: Cadastros;
+  movimento: CadastrosDoMovimento;
+  categorias: CategoriaComCor[];
+}) {
   const [escolhendo, setEscolhendo] = useState(false);
   const [aberto, setAberto] = useState<Lancamento | null>(null);
   const primeira = useRef<HTMLButtonElement>(null);
@@ -160,7 +168,7 @@ export function BotaoDeLancar({ despesa, movimento }: { despesa: Cadastros; movi
                     principal={despesa.principal}
                   />
                 )}
-                {aberto === "categoria" && <NovaCategoria aoCadastrar={fechar} />}
+                {aberto === "categoria" && <NovaCategoria categorias={categorias} aoCadastrar={fechar} />}
               </>
             )}
           </Dialog.Content>

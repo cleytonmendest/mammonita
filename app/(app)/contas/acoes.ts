@@ -7,6 +7,7 @@ import type { EstadoDoFormulario as Estado } from "@/app/_componentes/estado-do-
 import { exigirLoginCompleto } from "@/lib/acesso/sessao";
 import { lerTipoDeConta } from "@/lib/contas/tipos";
 import { lerValor } from "@/lib/contas/valor";
+import { lerCor, type Cor } from "@/lib/cores";
 import type { TipoDeConta } from "@/lib/despesas/formas";
 
 const FALHOU = "Não deu para salvar agora. Atualize a página e tente de novo.";
@@ -36,6 +37,7 @@ type DadosDaConta = {
   cheque: number;
   saldo: number | null;
   padrao: boolean;
+  cor: Cor | null;
 };
 
 function lerConta(dados: FormData): DadosDaConta | Estado {
@@ -51,6 +53,8 @@ function lerConta(dados: FormData): DadosDaConta | Estado {
   if (cheque === undefined || (cheque !== null && cheque < 0)) {
     return { erro: "Cheque especial inválido. Escreva o limite como 1.000,00, ou deixe vazio." };
   }
+  const cor = lerCor(campo(dados, "cor"));
+  if (cor === undefined) return { erro: "Escolha uma das cores." };
   return {
     nome,
     tipo,
@@ -58,6 +62,7 @@ function lerConta(dados: FormData): DadosDaConta | Estado {
     cheque: cheque ?? 0,
     saldo,
     padrao: tipo === "corrente" && dados.get("padrao") === "on",
+    cor,
   };
 }
 
@@ -73,6 +78,7 @@ export async function criarConta(_anterior: Estado, dados: FormData): Promise<Es
     saldo_inicial: conta.saldo,
     cheque_especial: conta.cheque,
     padrao: conta.padrao,
+    cor: conta.cor,
   });
   if (error) return erroDoBanco(error, { "23505": "Já existe uma conta com esse nome." });
   redirect("/contas");
@@ -92,6 +98,7 @@ export async function editarConta(contaId: string, _anterior: Estado, dados: For
     // Vazio na tela é sem saldo inicial: zero apaga o ajuste.
     saldo_inicial: conta.saldo ?? 0,
     padrao: conta.padrao,
+    cor: conta.cor,
   });
   if (error) {
     return erroDoBanco(error, {

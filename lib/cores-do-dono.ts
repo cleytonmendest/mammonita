@@ -1,22 +1,39 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { corDoNome, coresSemRepetir, type Cor } from "@/lib/cores";
+import { corDoNome, ehCor, type Cor, type Tom } from "@/lib/cores";
 
-export type CoresDoDono = Record<"categoria" | "conta" | "cartao", (nome: string) => Cor>;
+export type CoresDoDono = {
+  // Pelo id: o mesmo nome pode existir em gasto e em entrada. Sem categoria é cinza.
+  categoria: (id: string | null | undefined) => Tom;
+  conta: (nome: string) => Cor;
+  cartao: (nome: string) => Cor;
+};
 
-type Nomes = { data: { nome: string }[] | null };
+type Linha = { id?: string; nome: string; cor: string };
 
-// As cores de categorias, contas e cartões, sem repetir dentro de cada lista.
-// Lê as listas inteiras, para a mesma coisa ter a mesma cor em toda tela. Se a
-// leitura falhar, cai na cor do nome: a cor não vale derrubar a tela.
+function porChave(linhas: Linha[] | null, chave: "id" | "nome") {
+  const cores = new Map<string, Cor>();
+  for (const linha of linhas ?? []) {
+    const valor = linha[chave];
+    if (valor && ehCor(linha.cor)) cores.set(valor, linha.cor);
+  }
+  return cores;
+}
+
+// A cor que cada categoria, conta e cartão guarda. Se a leitura falhar, cai
+// na cor do nome: a cor não vale derrubar a tela.
 export async function coresDoDono(supabase: SupabaseClient): Promise<CoresDoDono> {
   const [categorias, contas, cartoes] = await Promise.all([
-    supabase.from("categoria").select("nome").eq("tipo", "gasto"),
-    supabase.from("conta").select("nome"),
-    supabase.from("cartao").select("nome"),
+    supabase.from("categoria").select("id, nome, cor").returns<Linha[]>(),
+    supabase.from("conta").select("nome, cor").returns<Linha[]>(),
+    supabase.from("cartao").select("nome, cor").returns<Linha[]>(),
   ]);
-  const lista = ({ data }: Nomes, extras: string[] = []) => {
-    const cores = coresSemRepetir([...(data ?? []).map((l) => l.nome), ...extras]);
-    return (nome: string) => cores.get(nome) ?? corDoNome(nome);
+  const daCategoria = porChave(categorias.data, "id");
+  const daConta = porChave(contas.data, "nome");
+  const doCartao = porChave(cartoes.data, "nome");
+
+  return {
+    categoria: (id) => (id ? (daCategoria.get(id) ?? corDoNome(id)) : "neutro"),
+    conta: (nome) => daConta.get(nome) ?? corDoNome(nome),
+    cartao: (nome) => doCartao.get(nome) ?? corDoNome(nome),
   };
-  return { categoria: lista(categorias, ["Sem categoria"]), conta: lista(contas), cartao: lista(cartoes) };
 }

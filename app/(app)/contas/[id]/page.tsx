@@ -1,11 +1,13 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { Colunas, Destaque, Falha, Pagina, Secao, Vazio, Valor } from "@/app/_componentes/blocos";
+import { Colunas, Destaque, Falha, ICONE_DO_TIPO_DE_CONTA, Marcador, Pagina, Secao, TOM_DA_COR, Vazio, Valor } from "@/app/_componentes/blocos";
+import type { CorUsada } from "@/app/_componentes/campo-de-cor";
 import { Voltar } from "@/app/_componentes/voltar";
 import { exigirLoginCompleto } from "@/lib/acesso/sessao";
 import { ehUuid } from "@/lib/contas/ids";
 import { rotuloDoTipo } from "@/lib/contas/tipos";
 import { formatarValor, valorParaDigitar } from "@/lib/contas/valor";
+import type { Cor } from "@/lib/cores";
 import type { TipoDeConta } from "@/lib/despesas/formas";
 import { ArquivarConta, FormularioDaConta } from "../formularios";
 
@@ -16,6 +18,7 @@ type Conta = {
   instituicao_id: string | null;
   cheque_especial: number;
   arquivada: boolean;
+  cor: Cor;
 };
 type Parametros = Promise<{ id: string }>;
 
@@ -37,10 +40,10 @@ async function Conteudo({ params }: { params: Parametros }) {
   const { id: contaId } = await params;
   if (!ehUuid(contaId)) notFound();
   const { id, supabase } = await exigirLoginCompleto();
-  const [conta, saldos, inicial, perfil, instituicoes, compras, fixas, cartoes] = await Promise.all([
+  const [conta, saldos, inicial, perfil, instituicoes, compras, fixas, cartoes, outras] = await Promise.all([
     supabase
       .from("conta")
-      .select("id, nome, tipo, instituicao_id, cheque_especial, arquivada")
+      .select("id, nome, tipo, instituicao_id, cheque_especial, arquivada, cor")
       .eq("id", contaId)
       .maybeSingle<Conta>(),
     supabase.rpc("saldos").eq("conta_id", contaId),
@@ -50,9 +53,10 @@ async function Conteudo({ params }: { params: Parametros }) {
     supabase.from("movimento").select("id", { count: "exact", head: true }).in("tipo", ["saida", "estorno"]).eq("conta_id", contaId),
     supabase.from("conta_fixa").select("id", { count: "exact", head: true }).eq("conta_id", contaId),
     supabase.from("cartao").select("nome, arquivado").eq("conta_pagadora_id", contaId).order("nome"),
+    supabase.from("conta").select("nome, cor").neq("id", contaId).returns<CorUsada[]>(),
   ]);
 
-  const falhou = [conta, saldos, inicial, perfil, instituicoes, compras, fixas, cartoes].some((r) => r.error);
+  const falhou = [conta, saldos, inicial, perfil, instituicoes, compras, fixas, cartoes, outras].some((r) => r.error);
   if (falhou) {
     return (
       <Pagina titulo="Conta" acoes={<Voltar href="/contas" rotulo="Contas" />}>
@@ -89,6 +93,7 @@ async function Conteudo({ params }: { params: Parametros }) {
   return (
     <Pagina
       titulo={c.nome}
+      marcador={<Marcador icone={ICONE_DO_TIPO_DE_CONTA[c.tipo]} tom={TOM_DA_COR[c.cor]} />}
       descricao={[rotuloDoTipo(c.tipo), padrao ? "conta padrão" : null, c.arquivada ? "arquivada" : null].filter(Boolean).join(" · ")}
       acoes={<Voltar href="/contas" rotulo="Contas" />}
     >
@@ -141,8 +146,10 @@ async function Conteudo({ params }: { params: Parametros }) {
               cheque_especial: cheque > 0 ? valorParaDigitar(cheque) : "",
               saldo_inicial: inicial.data ? valorParaDigitar(Number(inicial.data.valor)) : "",
               padrao,
+              cor: c.cor,
             }}
             instituicoes={instituicoes.data ?? []}
+            usadas={outras.data ?? []}
             travaDoTipo={travaDoTipo}
           />
         </Secao>
