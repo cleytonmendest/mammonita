@@ -27,7 +27,8 @@ import {
   Vazio,
   Valor,
 } from "@/app/_componentes/blocos";
-import { Carrossel } from "@/app/_componentes/carrossel";
+import { CartaoDoMes } from "@/app/_componentes/cartoes";
+import { Carrossel, FaixaDeCartoes } from "@/app/_componentes/carrossel";
 import { MesesDaProjecao, ProximoMes } from "@/app/_componentes/projecao";
 import { Rosca } from "@/app/_componentes/rosca";
 import { buttonVariants } from "@/components/ui/button";
@@ -37,6 +38,13 @@ import { coresSemRepetir } from "@/lib/cores";
 import { coresDoDono } from "@/lib/cores-do-dono";
 import { diaEMes, hojeEmSaoPaulo, lerMes, limitesDoMes, mesCurto, mesVizinho, nomeDoMes } from "@/lib/datas/mes";
 import { rotuloDaForma, type Forma, type TipoDeConta } from "@/lib/despesas/formas";
+import {
+  resumoDosCartoes,
+  type FaturaDoCartao,
+  type ItemDaFatura,
+  type LimiteDoCartao,
+  type PagamentoDaFatura,
+} from "@/lib/painel/cartoes";
 import { textoDoOrcamento, totaisDosSaldos } from "@/lib/painel/contas";
 import { contasAPagar, contasPagas, fatiasDoOrcamento } from "@/lib/painel/contas-do-mes";
 import {
@@ -124,6 +132,9 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
     pagamentosDoMes,
     nomesDasContas,
     nomesDosCartoes,
+    cartoesAtivos,
+    limitesDosCartoes,
+    faturasDosCartoes,
   ] = await Promise.all([
       supabase.from("usuario").select("nome").eq("id", id).maybeSingle(),
       supabase.rpc("saldos"),
@@ -197,6 +208,15 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
         .returns<{ fatura_id: string; data: string }[]>(),
       supabase.from("conta").select("id, nome").returns<Nome[]>(),
       supabase.from("cartao").select("id, nome").returns<Nome[]>(),
+      // Cartões: as faturas do mês anterior, do escolhido e do próximo, e o limite de cada um.
+      supabase.from("cartao").select("id, nome").eq("arquivado", false).returns<Nome[]>(),
+      supabase.rpc("limites_dos_cartoes"),
+      supabase
+        .from("fatura")
+        .select("id, cartao_id, mes_referencia, vencimento, status")
+        .gte("mes_referencia", `${mesVizinho(mes, -1)}-01`)
+        .lte("mes_referencia", `${mesVizinho(mes, 1)}-01`)
+        .returns<FaturaDoCartao[]>(),
     ]);
   if (
     perfil.error ||
@@ -217,7 +237,10 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
     pagasDaConta.error ||
     pagamentosDoMes.error ||
     nomesDasContas.error ||
-    nomesDosCartoes.error
+    nomesDosCartoes.error ||
+    cartoesAtivos.error ||
+    limitesDosCartoes.error ||
+    faturasDosCartoes.error
   ) {
     return ERRO;
   }
@@ -234,6 +257,40 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
           .returns<CompraDaFatura[]>()
       : { data: [] as CompraDaFatura[], error: null };
   if (compras.error) return ERRO;
+
+  // O total de cada fatura dos cartões e quando ela foi paga.
+  const idsDasFaturas = faturasDosCartoes.data.map((f) => f.id);
+  const [itensDasFaturas, pagamentosDasFaturas] =
+    idsDasFaturas.length > 0
+      ? await Promise.all([
+          supabase
+            .from("movimento")
+            .select("fatura_id, tipo, valor")
+            .in("tipo", ["saida", "estorno"])
+            .in("fatura_id", idsDasFaturas)
+            .returns<ItemDaFatura[]>(),
+          supabase
+            .from("movimento")
+            .select("fatura_id, data")
+            .eq("tipo", "pagamento_fatura")
+            .in("fatura_id", idsDasFaturas)
+            .order("data")
+            .returns<PagamentoDaFatura[]>(),
+        ])
+      : [
+          { data: [] as ItemDaFatura[], error: null },
+          { data: [] as PagamentoDaFatura[], error: null },
+        ];
+  if (itensDasFaturas.error || pagamentosDasFaturas.error) return ERRO;
+  const cartoesDoMes = resumoDosCartoes({
+    mes,
+    hoje,
+    cartoes: cartoesAtivos.data,
+    limites: limitesDosCartoes.data as LimiteDoCartao[],
+    faturas: faturasDosCartoes.data,
+    itens: itensDasFaturas.data,
+    pagamentos: pagamentosDasFaturas.data,
+  });
 
   // O cliente não tem os tipos do banco: as funções de leitura voltam como listas.
   const contas = (saldos.data as Saldo[]).map((s) => ({
@@ -532,14 +589,37 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
         </div>
       </Secao>
 
-      {/* Duas colunas no computador: o que falta pagar ao lado do que foi pago, e embaixo Orçamento e Previstos. */}
-      <div className={GRADE}>
+      {cartoesDoMes.length > 0 && (
+        <section aria-labelledby="titulo-cartoes" className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div className="min-w-0">
+              <h2 id="titulo-cartoes" className="text-lg font-medium">
+                Cartões
+              </h2>
+              <p className="mt-1 text-sm text-muted-foreground">Fatura de cada cartão: o mês passado, este mês e o próximo.</p>
+            </div>
+            <Link href="/cartoes" className={PILULA}>
+              Ver cartões
+            </Link>
+          </div>
+          <FaixaDeCartoes nomes={cartoesDoMes.map((c) => c.nome)}>
+            {cartoesDoMes.map((c) => (
+              <CartaoDoMes key={c.id} cartao={c} mes={mes} tom={TOM_DA_COR[cores.cartao(c.nome)]} />
+            ))}
+          </FaixaDeCartoes>
+        </section>
+      )}
+
+      {/* Duas colunas da mesma altura no computador: o que falta pagar ao lado do que foi pago. */}
+      <div className={GRADE_IGUAL}>
         <Secao
+          className="flex flex-col"
           titulo="Contas a pagar"
           descricao={`Tudo o que falta pagar em ${mesPorExtenso}: faturas, contas fixas e outras despesas, mais as atrasadas.`}
         >
           {aPagarNoMes.doMes.length === 0 ? (
-            <div className="flex flex-col gap-4">
+            // No computador, o aviso fica no meio da altura que sobra.
+            <div className="flex flex-1 flex-col justify-center gap-4">
               <div className="flex items-center gap-3 rounded-[22px] bg-muted p-4">
                 <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-full bg-positivo/15 text-positivo">
                   <CircleCheck className="size-5" />
@@ -613,6 +693,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
         </Secao>
 
         <Secao
+          className="flex flex-col"
           titulo="Contas pagas"
           descricao={`Despesas pagas em ${mesPorExtenso}. As compras de uma fatura paga no mês entram uma a uma.`}
           acao={
@@ -670,6 +751,10 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
           )}
         </Secao>
 
+      </div>
+
+      {/* Embaixo, Orçamento e Previstos. */}
+      <div className={GRADE}>
         <Secao titulo="Orçamento" descricao="O crédito conta no mês do vencimento da fatura.">
           {linhas.length === 0 ? (
             <Vazio>
@@ -789,6 +874,8 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
 
 // Duas colunas iguais no computador; uma só quando não cabem 380px em cada.
 const GRADE = "grid items-start gap-5 grid-cols-[repeat(auto-fit,minmax(min(100%,380px),1fr))]";
+// A mesma grade, com os dois cartões da linha esticados até a mesma altura.
+const GRADE_IGUAL = "grid items-stretch gap-5 grid-cols-[repeat(auto-fit,minmax(min(100%,380px),1fr))]";
 
 const PILULA = cn(buttonVariants({ variant: "outline", size: "sm" }), "shrink-0 rounded-full px-3");
 
