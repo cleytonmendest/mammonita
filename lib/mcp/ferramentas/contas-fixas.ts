@@ -64,8 +64,9 @@ export const contasFixas = [
       "assinatura). As previstas dos próximos 12 meses nascem sozinhas. A edição vale para todas as previstas pendentes; " +
       "para mudar um mês só, use editar_prevista. Desativar (ativa: false) para de gerar e apaga as pendentes; termina_em " +
       "encerra num mês. Na saída, a forma diz de onde sai. Na entrada, a forma (opcional) diz como o dinheiro chega, e a " +
-      "conta, onde: dinheiro só na conta de dinheiro; pix e ted (TED ou depósito), numa conta do banco. Na edição, campo " +
-      "que não vier fica como está.",
+      "conta, onde: dinheiro só na conta de dinheiro; pix e ted (TED ou depósito), numa conta do banco. Criada (ou " +
+      "reativada) depois do vencimento deste mês, ela começa no mês seguinte; pergunte ao dono e mande comecar_neste_mes: " +
+      "true para incluir este mês, com a prevista já atrasada. Na edição, campo que não vier fica como está.",
     entrada: z.object({
       id: id().optional(),
       nome: z.string().trim().min(1).max(120).optional(),
@@ -78,6 +79,10 @@ export const contasFixas = [
       cartao_id: id().nullable().optional().describe("No crédito"),
       ativa: z.boolean().optional(),
       termina_em: mes().nullable().optional().describe("AAAA-MM do último mês; null para não terminar"),
+      comecar_neste_mes: z
+        .boolean()
+        .optional()
+        .describe("Na criação ou reativação depois do vencimento deste mês: true gera a prevista deste mês, já atrasada"),
       motivo: motivo(),
     }),
     escreve: true,
@@ -138,6 +143,8 @@ export const contasFixas = [
           conta_fixa_id: a.id ?? null,
           ...c,
           valor_estimado: centavos(c.valor_estimado),
+          // Sem a escolha, começa no mês seguinte.
+          ...(a.comecar_neste_mes ? { incluir_mes_atual: true } : {}),
         }),
       ) as string;
       return await comPrevistas(ctx, salvoId);
@@ -165,7 +172,8 @@ export const contasFixas = [
     descricao:
       "Muda a prevista pendente de uma conta fixa num mês: valor, dia, nome, categoria, forma ou conta. O alcance diz se vale " +
       "só para esse mês, para ele e os seguintes, ou para todas; nos dois últimos a conta fixa muda junto. Só os campos " +
-      "informados mudam. Para confirmar que a conta foi paga, use salvar_despesa (ou salvar_movimento, na entrada) com o id da prevista.",
+      "informados mudam. Para confirmar que a conta foi paga, use salvar_despesa (ou salvar_movimento, na entrada) com o id da " +
+      "prevista; se ela já foi lançada solta, use ligar_a_prevista.",
     entrada: z.object({
       conta_fixa_id: id(),
       mes: mes(),
@@ -245,6 +253,33 @@ export const contasFixas = [
       );
       const ainda = talvez(await ctx.ler.from("conta_fixa").select("id").eq("id", a.conta_fixa_id).maybeSingle());
       return ainda ? await comPrevistas(ctx, a.conta_fixa_id) : { conta_fixa_excluida: a.conta_fixa_id };
+    },
+  }),
+
+  ferramenta({
+    nome: "ligar_a_prevista",
+    titulo: "Ligar um lançamento já feito à prevista",
+    descricao:
+      "Quando a conta do mês já foi lançada solta (uma despesa ou entrada sem conta fixa), liga esse lançamento à prevista " +
+      "pendente da conta fixa naquele mês: a prevista sai e o lançamento passa a ser o do mês, do jeito que está (valor, " +
+      "data, conta e categoria não mudam). Ele tem que ser do mesmo mês, da mesma direção (despesa na saída, entrada na " +
+      "entrada) e à vista: parcela não. Ache o id com buscar_movimentos. Desfaz com desfazer_operacao.",
+    entrada: z.object({
+      conta_fixa_id: id(),
+      mes: mes().describe("AAAA-MM da prevista"),
+      movimento_id: id().describe("O lançamento já feito"),
+      motivo: motivo(),
+    }),
+    escreve: true,
+    rodar: async (ctx, a) => {
+      dado(
+        await ctx.escrever(a.motivo).rpc("ligar_a_prevista", {
+          conta_fixa_id: a.conta_fixa_id,
+          mes: inicioDoMes(a.mes),
+          movimento_id: a.movimento_id,
+        }),
+      );
+      return await comPrevistas(ctx, a.conta_fixa_id);
     },
   }),
 ];

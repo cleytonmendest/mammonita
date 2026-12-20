@@ -138,11 +138,13 @@ describe("BotaoDeLancar", () => {
     fireEvent.change(within(modal).getByLabelText("Valor estimado"), { target: { value: "120" } });
     fireEvent.change(within(modal).getByLabelText("Dia do vencimento"), { target: { value: "10" } });
     fireEvent.change(within(modal).getByLabelText("Categoria"), { target: { value: "mercado" } });
+    // Hoje é 19/12 e o vencimento do dia 10 já passou: ela pergunta quando começa.
+    fireEvent.change(within(modal).getByLabelText("Começa neste mês ou no próximo?"), { target: { value: "proximo" } });
     fireEvent.click(within(modal).getByRole("button", { name: "Cadastrar conta fixa" }));
 
     await waitFor(() => expect(acoes.salvarContaFixa).toHaveBeenCalledOnce());
     const [id, , dados] = acoes.salvarContaFixa.mock.calls[0];
-    expect([id, dados.get("nome"), dados.get("valor")]).toEqual([null, "Academia", "120"]);
+    expect([id, dados.get("nome"), dados.get("valor"), dados.get("comeca")]).toEqual([null, "Academia", "120", "proximo"]);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 

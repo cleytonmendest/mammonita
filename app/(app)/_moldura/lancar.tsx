@@ -166,6 +166,7 @@ export function BotaoDeLancar({
                     gastos={despesa.categorias}
                     entradas={movimento.categorias}
                     principal={despesa.principal}
+                    hoje={despesa.hoje}
                   />
                 )}
                 {aberto === "categoria" && <NovaCategoria categorias={categorias} aoCadastrar={fechar} />}

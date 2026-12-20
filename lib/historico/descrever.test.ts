@@ -111,6 +111,14 @@ describe("resumoDaOperacao", () => {
     expect(
       resumoDaOperacao([reg("movimento", "DELETE", prevista, null), reg("conta_fixa", "UPDATE", fixa, { ...fixa, gerada_ate: "2027-01-01" })], nomes),
     ).toBe("Prevista apagada: Aluguel");
+    // Já lancei: a prevista sai e o lançamento solto vira o do mês.
+    const pix = { ...feira, id: "d7", forma: "pix", valor: 1990, descricao: "Aluguel de janeiro", conta_fixa_id: null, mes_conta_fixa: null };
+    expect(
+      resumoDaOperacao(
+        [reg("movimento", "DELETE", prevista, null), reg("movimento", "UPDATE", pix, { ...pix, conta_fixa_id: "aluguel", mes_conta_fixa: "2027-01-01" })],
+        nomes,
+      ),
+    ).toMatch(/^Lançamento ligado à conta fixa: Aluguel · R\$\s1\.990,00$/);
     expect(resumoDaOperacao([reg("movimento", "UPDATE", prevista, { ...prevista, valor: 2500 })], nomes)).toMatch(
       /^Prevista editada: Aluguel · R\$\s2\.500,00$/,
     );
