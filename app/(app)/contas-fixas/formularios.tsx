@@ -9,8 +9,9 @@ import { salvarDespesa } from "@/app/(app)/despesas/acoes";
 import { CamposDaDespesa, ExcluirDespesa, type Cadastros as CadastrosDaDespesa, type DespesaEditavel } from "@/app/(app)/despesas/formularios";
 import { salvarMovimento } from "@/app/(app)/movimentos/acoes";
 import { CamposDoMovimento, type CadastrosDoMovimento, type MovimentoEditavel } from "@/app/(app)/movimentos/formularios";
-import { ALCANCES, type Direcao } from "@/lib/contas-fixas/ler";
-import { valorParaDigitar } from "@/lib/contas/valor";
+import { ALCANCES, venceuEsteMes, vencimentoNoMes, type Direcao } from "@/lib/contas-fixas/ler";
+import { formatarValor, valorParaDigitar } from "@/lib/contas/valor";
+import { diaEMes } from "@/lib/datas/mes";
 import type { OpcaoDeDestino } from "@/lib/contas/destinos";
 import {
   FORMAS,
@@ -21,7 +22,7 @@ import {
   type Forma,
   type FormaDaEntrada,
 } from "@/lib/despesas/formas";
-import { apagarPrevista, editarPrevista, excluirContaFixa, salvarContaFixa } from "./acoes";
+import { apagarPrevista, editarPrevista, excluirContaFixa, ligarAPrevista, salvarContaFixa } from "./acoes";
 
 type Opcao = { id: string; nome: string };
 export type ContaFixaEditavel = {
@@ -56,12 +57,17 @@ function CamposDaContaFixa({
   prefixo,
   modo,
   contaFixa,
+  hoje,
   contas,
   gastos,
   entradas,
   principal,
-}: CadastrosDaContaFixa & { prefixo: string; modo: Modo; contaFixa?: ContaFixaEditavel }) {
+}: CadastrosDaContaFixa & { prefixo: string; modo: Modo; contaFixa?: ContaFixaEditavel; hoje?: string }) {
   const [direcao, setDirecao] = useState<Direcao>(contaFixa?.direcao ?? "saida");
+  // No cadastro, o dia digitado diz se o vencimento deste mês já passou.
+  const [dia, setDia] = useState("");
+  const diaDigitado = /^\d{1,2}$/.test(dia) ? Number(dia) : null;
+  const perguntaOInicio = modo === "nova" && hoje !== undefined && venceuEsteMes(diaDigitado, hoje);
   const [forma, setForma] = useState<Forma>(contaFixa?.direcao === "saida" && contaFixa.forma ? contaFixa.forma : "boleto");
   // A entrada nova começa no Pix; a que já existe, na forma dela ou sem forma.
   const [formaDaEntrada, setFormaDaEntrada] = useState<FormaDaEntrada | "">(
@@ -129,9 +135,26 @@ function CamposDaContaFixa({
           max={31}
           placeholder="Ex.: 10"
           defaultValue={contaFixa?.dia_vencimento}
+          onChange={modo === "nova" ? (e) => setDia(e.target.value) : undefined}
           required
         />
       </div>
+      {perguntaOInicio && hoje && diaDigitado !== null && (
+        <Selecao
+          id={`${prefixo}-comeca`}
+          rotulo="Começa neste mês ou no próximo?"
+          name="comeca"
+          defaultValue=""
+          required
+          dica={`O vencimento deste mês, ${diaEMes(vencimentoNoMes(diaDigitado, hoje.slice(0, 7)))}, já passou. Neste mês, a prevista nasce atrasada: confirme ou ligue ao que você já lançou.`}
+        >
+          <option value="" disabled>
+            Escolha
+          </option>
+          <option value="este">Neste mês</option>
+          <option value="proximo">No mês que vem</option>
+        </Selecao>
+      )}
       <Selecao
         // Trocar a direção troca as categorias e recomeça a escolha.
         key={`categoria-${direcao}`}
@@ -242,17 +265,21 @@ function CamposDaContaFixa({
   );
 }
 
-export function NovaContaFixa({ aoCadastrar, ...cadastros }: CadastrosDaContaFixa & { aoCadastrar?: () => void }) {
+export function NovaContaFixa({
+  aoCadastrar,
+  hoje,
+  ...cadastros
+}: CadastrosDaContaFixa & { aoCadastrar?: () => void; hoje: string }) {
   const { estado, enviar, pendente, ref } = useFormulario(salvarContaFixa.bind(null, null));
   useEffect(() => {
     if (estado.ok) aoCadastrar?.();
   }, [estado, aoCadastrar]);
   return (
     <form ref={ref} onSubmit={enviar} className="flex flex-col gap-4">
-      <CamposDaContaFixa prefixo="nova" modo="nova" {...cadastros} />
+      <CamposDaContaFixa prefixo="nova" modo="nova" hoje={hoje} {...cadastros} />
       <p className="text-sm text-muted-foreground">
-        Já nascem as previstas deste mês e dos 11 seguintes, com o valor estimado. Se o vencimento deste mês já passou, ela
-        começa no mês seguinte.
+        Já nascem as previstas deste mês e dos 11 seguintes, com o valor estimado. Se o vencimento deste mês já passou, você
+        escolhe se ela começa neste mês ou no próximo.
       </p>
       <Erro mensagem={estado.erro} />
       <Botao pendente={pendente}>Cadastrar conta fixa</Botao>
@@ -432,12 +459,73 @@ function ApagarPrevista({ contaFixaId, mes }: { contaFixaId: string; mes: string
   );
 }
 
-// O que se faz com a prevista além de confirmar: mudar e apagar, com o alcance.
+// Um lançamento do mês ainda sem conta fixa, que pode ser o desta prevista.
+export type LancamentoSolto = { id: string; data: string; valor: number; nome: string; onde: string | null };
+
+// "Já lancei": quando a conta do mês já foi lançada solta, ela passa a ser a
+// do mês da conta fixa, do jeito que está, e a prevista sai (issue #28).
+function JaLancei({ contaFixaId, mes, lancamentos }: { contaFixaId: string; mes: string; lancamentos: LancamentoSolto[] }) {
+  const { estado, enviar, pendente, ref } = useFormulario(ligarAPrevista.bind(null, contaFixaId, mes));
+  useFecharPainel(estado, ref);
+
+  return (
+    <details className="rounded-2xl border border-border">
+      <summary className="cursor-pointer px-3 py-2 text-sm font-medium">Já lancei</summary>
+      {lancamentos.length === 0 ? (
+        <p className="px-3 pb-3 text-sm text-muted-foreground">
+          Nenhum lançamento deste mês sem conta fixa. Lance pelo + ou confirme a prevista.
+        </p>
+      ) : (
+        <form ref={ref} onSubmit={enviar} className="flex flex-col gap-3 px-3 pb-3">
+          <p className="text-xs text-muted-foreground">
+            Escolha o lançamento deste mês que já é esta conta. Ele fica como está e passa a ser o do mês, e a prevista
+            sai. Dá para desfazer no Histórico.
+          </p>
+          <fieldset className="flex flex-col gap-2">
+            <legend className="sr-only">Lançamento já feito</legend>
+            {lancamentos.map((l) => (
+              <label
+                key={l.id}
+                className="flex cursor-pointer items-start gap-3 rounded-xl border border-border p-3 text-sm has-[:checked]:border-primary"
+              >
+                <input type="radio" name="movimento" value={l.id} required className="mt-1 accent-primary" />
+                <span className="min-w-0 flex-1">
+                  <span className="block break-words">{l.nome}</span>
+                  <span className="text-muted-foreground">
+                    {diaEMes(l.data)}
+                    {l.onde ? ` · ${l.onde}` : ""}
+                  </span>
+                </span>
+                <span className="shrink-0 tabular-nums">{formatarValor(l.valor)}</span>
+              </label>
+            ))}
+          </fieldset>
+          <Erro mensagem={estado.erro} />
+          <Botao pendente={pendente}>Ligar à prevista</Botao>
+        </form>
+      )}
+    </details>
+  );
+}
+
+// O que se faz com a prevista além de confirmar: ligar ao que já foi lançado,
+// mudar e apagar, com o alcance.
 export type AcoesDaPrevista = { prevista: ContaFixaEditavel; cadastros: CadastrosDaContaFixa };
 
-function OutrasAcoes({ contaFixaId, mes, acoes }: { contaFixaId: string; mes: string; acoes?: AcoesDaPrevista }) {
+function OutrasAcoes({
+  contaFixaId,
+  mes,
+  acoes,
+  lancamentos,
+}: {
+  contaFixaId: string;
+  mes: string;
+  acoes?: AcoesDaPrevista;
+  lancamentos?: LancamentoSolto[];
+}) {
   return (
     <>
+      {lancamentos && <JaLancei contaFixaId={contaFixaId} mes={mes} lancamentos={lancamentos} />}
       {acoes && <MudarPrevista contaFixaId={contaFixaId} mes={mes} {...acoes} />}
       <ApagarPrevista contaFixaId={contaFixaId} mes={mes} />
     </>
@@ -446,7 +534,14 @@ function OutrasAcoes({ contaFixaId, mes, acoes }: { contaFixaId: string; mes: st
 
 // Confirmar é salvar a prevista com os dados reais: ela vira a própria despesa,
 // pela regra da forma de pagamento (regra 19).
-type DaPrevista = { contaFixaId: string; mes: string; rotulo?: string; acoes?: AcoesDaPrevista; children: ReactNode };
+type DaPrevista = {
+  contaFixaId: string;
+  mes: string;
+  rotulo?: string;
+  acoes?: AcoesDaPrevista;
+  lancamentos?: LancamentoSolto[];
+  children: ReactNode;
+};
 
 export function ConfirmarSaida({
   despesa,
@@ -454,6 +549,7 @@ export function ConfirmarSaida({
   mes,
   rotulo = "Confirmar",
   acoes,
+  lancamentos,
   children,
   ...cadastros
 }: CadastrosDaDespesa & DaPrevista & { despesa: DespesaEditavel }) {
@@ -467,7 +563,7 @@ export function ConfirmarSaida({
         <Erro mensagem={estado.erro} />
         <Botao pendente={pendente}>Confirmar despesa</Botao>
       </form>
-      <OutrasAcoes contaFixaId={contaFixaId} mes={mes} acoes={acoes} />
+      <OutrasAcoes contaFixaId={contaFixaId} mes={mes} acoes={acoes} lancamentos={lancamentos} />
     </PainelDeEdicao>
   );
 }
@@ -478,6 +574,7 @@ export function ConfirmarEntrada({
   mes,
   rotulo = "Confirmar",
   acoes,
+  lancamentos,
   children,
   ...cadastros
 }: CadastrosDoMovimento & DaPrevista & { movimento: MovimentoEditavel }) {
@@ -496,7 +593,7 @@ export function ConfirmarEntrada({
         <Erro mensagem={estado.erro} />
         <Botao pendente={pendente}>Confirmar entrada</Botao>
       </form>
-      <OutrasAcoes contaFixaId={contaFixaId} mes={mes} acoes={acoes} />
+      <OutrasAcoes contaFixaId={contaFixaId} mes={mes} acoes={acoes} lancamentos={lancamentos} />
     </PainelDeEdicao>
   );
 }

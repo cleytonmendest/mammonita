@@ -25,7 +25,12 @@ export async function salvarContaFixa(contaFixaId: string | null, _anterior: Est
   if ("erro" in lido) return { erro: lido.erro };
 
   const { supabase } = await exigirLoginCompleto();
-  const { error } = await supabase.rpc("salvar_conta_fixa", { conta_fixa_id: contaFixaId, ...lido.contaFixa });
+  // Só manda a escolha quando é começar neste mês: sem ela, começa no próximo.
+  const { error } = await supabase.rpc("salvar_conta_fixa", {
+    conta_fixa_id: contaFixaId,
+    ...lido.contaFixa,
+    ...(lido.comecaNesteMes ? { incluir_mes_atual: true } : {}),
+  });
   if (error) return erroDoBanco(error);
   refresh();
   return OK;
@@ -84,6 +89,24 @@ export async function apagarPrevista(
 
   const { supabase } = await exigirLoginCompleto();
   const { error } = await supabase.rpc("apagar_prevista", { conta_fixa_id: contaFixaId, mes, alcance });
+  if (error) return erroDoBanco(error);
+  refresh();
+  return OK;
+}
+
+// "Já lancei": o lançamento já feito no mês passa a ser o daquele mês da conta
+// fixa, e a prevista sai. Dá para desfazer no Histórico.
+export async function ligarAPrevista(
+  contaFixaId: string,
+  mes: string,
+  _anterior: Estado,
+  dados: FormData,
+): Promise<Estado> {
+  const movimento = String(dados.get("movimento") ?? "");
+  if (!movimento) return { erro: "Escolha o lançamento que já é desta conta." };
+
+  const { supabase } = await exigirLoginCompleto();
+  const { error } = await supabase.rpc("ligar_a_prevista", { conta_fixa_id: contaFixaId, mes, movimento_id: movimento });
   if (error) return erroDoBanco(error);
   refresh();
   return OK;

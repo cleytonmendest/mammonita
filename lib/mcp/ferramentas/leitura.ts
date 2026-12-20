@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { candidatasParaAuditoria, destinosPossiveis, type Cadastro } from "@/lib/caixa/auditoria";
+import type { Extraido } from "@/lib/caixa/notificacao";
 import { mesVizinho } from "@/lib/datas/mes";
 import { porcentagemDoOrcamento, situacaoDoOrcamento } from "@/lib/painel/contas";
 import { dado, data, id, inicioDoMes, mes, talvez, type Contexto } from "../base";
@@ -62,7 +64,8 @@ export const leitura = [
     nome: "ver_cadastros",
     titulo: "Ver cadastros",
     descricao:
-      "Tudo o que está cadastrado, com os ids que as outras ferramentas pedem: contas (com saldo e o disponível com o cheque especial), " +
+      "Tudo o que está cadastrado, com os ids que as outras ferramentas pedem: contas (com saldo, o disponível com o cheque especial " +
+      "e os finais do cartão de débito ou de benefício), " +
       "cartões (com limite, em aberto e finais), categorias (gasto ou entrada, com orçamento mensal), contas fixas, metas, " +
       "instituições e os apps que mandam notificação. Conta, cartão e categoria trazem a cor do marcador nas telas. " +
       "Comece por aqui antes de lançar ou editar.",
@@ -73,7 +76,7 @@ export const leitura = [
         await Promise.all([
           ctx.ler.from("usuario").select("nome, conta_principal_id").maybeSingle(),
           ctx.ler.rpc("saldos"),
-          ctx.ler.from("conta").select("id, nome, tipo, instituicao_id, cheque_especial, arquivada, cor").order("nome"),
+          ctx.ler.from("conta").select("id, nome, tipo, instituicao_id, cheque_especial, arquivada, cor, finais").order("nome"),
           ctx.ler
             .from("cartao")
             .select("id, nome, instituicao_id, bandeira, limite, dia_fechamento, dia_vencimento, conta_pagadora_id, finais, arquivado, cor")
@@ -300,20 +303,33 @@ export const leitura = [
     titulo: "Ver caixa de entrada",
     descricao:
       "As notificações do celular para auditar: as em dúvida (a regra não soube lançar), as compras que a regra lançou e " +
-      "ainda não foram conferidas (com o lançamento), e as que a regra descartou ou marcou como duplicata (as 30 mais recentes).",
+      "ainda não foram conferidas (com o lançamento), e as que a regra descartou ou marcou como duplicata (as 30 mais recentes). " +
+      "Cada dúvida e cada compra a conferir traz a auditoria: as notificações que podem ser a mesma compra (com os minutos " +
+      "de diferença e se são da mesma instituição), as contas e os cartões em que a compra pode ter caído, e as categorias " +
+      "já usadas no estabelecimento, com quantas compras em cada.",
     entrada: z.object({}),
     escreve: false,
     rodar: async (ctx) => {
       const CAMPOS =
-        "id, pacote_android, texto_original, recebida_em, lida_em, classificacao, status, extraido, motivo, duplicata_de, movimento_id, app_origem(nome)";
-      const [novas, lancadas, descartadas] = await Promise.all([
-        ctx.ler.from("notificacao").select(CAMPOS).eq("status", "nova").order("recebida_em", { ascending: false }),
+        "id, pacote_android, texto_original, recebida_em, lida_em, classificacao, status, extraido, motivo, duplicata_de, movimento_id, app_origem(nome, instituicao_id)";
+      type Linha = {
+        id: string;
+        texto_original: string;
+        recebida_em: string;
+        lida_em: string | null;
+        status: string;
+        extraido: Extraido;
+        app_origem: { nome: string; instituicao_id: string | null } | null;
+      };
+      const [novas, lancadas, descartadas, contas, cartoes, categorias] = await Promise.all([
+        ctx.ler.from("notificacao").select(CAMPOS).eq("status", "nova").order("recebida_em", { ascending: false }).returns<Linha[]>(),
         ctx.ler
           .from("notificacao")
           .select(`${CAMPOS}, lancamento:movimento(id, valor, data, forma, conta_id, cartao_id, categoria_id, estabelecimento, descricao, status)`)
           .eq("status", "aprovada")
           .eq("decidido_por", "regra")
-          .order("recebida_em", { ascending: false }),
+          .order("recebida_em", { ascending: false })
+          .returns<Linha[]>(),
         ctx.ler
           .from("notificacao")
           .select(CAMPOS)
@@ -321,12 +337,54 @@ export const leitura = [
           .eq("decidido_por", "regra")
           .order("decidido_em", { ascending: false })
           .limit(30),
+        ctx.ler.from("conta").select("id, nome, instituicao_id, finais").eq("arquivada", false).returns<Cadastro[]>(),
+        ctx.ler.from("cartao").select("id, nome, instituicao_id, finais").eq("arquivado", false).returns<Cadastro[]>(),
+        ctx.ler.from("categoria").select("id, nome"),
       ]);
       const todas = dado(novas);
+      const duvidas = todas.filter((x) => x.lida_em !== null);
+      const aConferir = dado(lancadas);
+
+      // A mesma compra pode ter chegado por outro app: as notificações por
+      // decidir e as já lançadas dos dois dias em volta de cada dúvida.
+      const maisAntiga = duvidas.reduce((menor, n) => (n.recebida_em < menor ? n.recebida_em : menor), new Date().toISOString());
+      const desde = new Date(Date.parse(maisAntiga) - 2 * 24 * 60 * 60 * 1000).toISOString();
+      const estabelecimentos = [
+        ...new Set([...duvidas, ...aConferir].flatMap((n) => (n.extraido?.estabelecimento?.trim() ? [n.extraido.estabelecimento.trim()] : []))),
+      ];
+      const [outras, historico] = await Promise.all([
+        duvidas.length > 0
+          ? ctx.ler.from("notificacao").select(CAMPOS).in("status", ["nova", "aprovada"]).gte("recebida_em", desde).returns<Linha[]>()
+          : { data: [] as Linha[], error: null },
+        estabelecimentos.length > 0
+          ? ctx.ler.rpc("categorias_do_estabelecimento", { nomes: estabelecimentos })
+          : { data: [] as { estabelecimento: string; categoria_id: string; compras: number }[], error: null },
+      ]);
+      const nomeDaCategoria = new Map(dado(categorias).map((c) => [c.id, c.nome]));
+      const porEstabelecimento = new Map<string, { categoria_id: string; categoria: string | undefined; compras: number }[]>();
+      for (const h of dado(historico) as { estabelecimento: string; categoria_id: string; compras: number }[]) {
+        const lista = porEstabelecimento.get(h.estabelecimento) ?? [];
+        lista.push({ categoria_id: h.categoria_id, categoria: nomeDaCategoria.get(h.categoria_id), compras: Number(h.compras) });
+        porEstabelecimento.set(h.estabelecimento, lista.sort((a, b) => b.compras - a.compras));
+      }
+      const categoriasNoEstabelecimento = (n: Linha) =>
+        porEstabelecimento.get(n.extraido?.estabelecimento?.trim() ?? "") ?? [];
+      const cadastros = { contas: dado(contas), cartoes: dado(cartoes) };
+
       return {
-        em_duvida: todas.filter((x) => x.lida_em !== null),
-        ainda_sendo_lidas: todas.filter((x) => x.lida_em === null).length,
-        lancadas_pela_regra_a_conferir: dado(lancadas),
+        em_duvida: duvidas.map((n) => ({
+          ...n,
+          auditoria: {
+            candidatas_a_duplicata: candidatasParaAuditoria(n, dado(outras)),
+            destinos_possiveis: destinosPossiveis(n, n.app_origem?.instituicao_id ?? null, cadastros.contas, cadastros.cartoes),
+            categorias_no_estabelecimento: categoriasNoEstabelecimento(n),
+          },
+        })),
+        ainda_sendo_lidas: todas.length - duvidas.length,
+        lancadas_pela_regra_a_conferir: aConferir.map((n) => ({
+          ...n,
+          auditoria: { categorias_no_estabelecimento: categoriasNoEstabelecimento(n) },
+        })),
         descartadas_pela_regra: dado(descartadas),
       };
     },

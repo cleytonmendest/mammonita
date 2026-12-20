@@ -86,7 +86,7 @@ Não é produto. Não será vendido nem lançado.
 17. Uma conta fixa de saída gera, todo mês, uma despesa `prevista`.
 18. Uma conta fixa de entrada gera, todo mês, uma entrada prevista.
    - As previstas existem do mês atual até 11 meses à frente (12 meses), com o valor estimado e a data de vencimento de cada mês. Vencimento no dia 31 cai no último dia dos meses mais curtos.
-   - Ao cadastrar, os 12 meses nascem na hora. O mês atual fica de fora se o vencimento dele já passou: a conta fixa começa no mês seguinte.
+   - Ao cadastrar, os 12 meses nascem na hora. Se o vencimento do mês atual já passou, o cadastro pergunta "Começa neste mês ou no próximo?": no próximo, o mês atual fica de fora; neste, a prevista dele nasce já atrasada. Sem a escolha (pela IA ou ao reativar), começa no próximo (decidido em 2026-12-20, issue #28).
    - Uma rotina diária do banco, às 3h de Brasília, mantém a janela: em geral, só gera o mês que entra no fim dela.
    - A conta fixa pode ter um último mês ("Termina em"). Depois dele, não nascem previstas. Mudar o último mês apaga as previstas pendentes que passam dele ou gera as que faltam até ele.
    - Mudar ou apagar a prevista de um mês pergunta até onde vale, como no Google Agenda: só este mês, este e os próximos, ou todos. O que já foi confirmado nunca muda nem some por aqui.
@@ -101,6 +101,7 @@ Não é produto. Não será vendido nem lançado.
 19. Quando o lançamento real chega, ele é casado com o previsto: a própria prevista vira o lançamento real.
    - Confirmar, em qualquer mês, abre o lançamento preenchido com os dados da prevista e a data de hoje. A prevista segue a regra da forma de pagamento: débito e Pix nascem pagos, crédito vai para a fatura, boleto fica a pagar (ou pago, com a data). A entrada vira entrada realizada.
    - Depois de confirmado, é um lançamento comum: edita-se ou exclui-se em Despesas ou Movimentos e continua ligado à conta fixa e ao mês. Excluí-lo não traz a prevista de volta.
+   - "Já lancei": quando a conta do mês já foi lançada solta, sem conta fixa, a prevista pendente daquele mês se liga a esse lançamento. A prevista sai e o lançamento passa a ser o do mês, do jeito que está (valor, data, conta e categoria não mudam). Vale um lançamento do mesmo mês, da mesma direção (despesa na saída, entrada na entrada), à vista e ainda sem conta fixa. Desfaz-se pelo histórico (decidido em 2026-12-20, issue #28).
 20. Se o lançamento real não chegar até a data de vencimento, isso vira alerta.
    - A prevista vencida aparece como atrasada na tela de contas fixas e num aviso no painel. A prevista de um mês futuro não é alerta.
    - Saldos, fluxo de caixa, total do mês em Despesas, faturas e limite do cartão contam só o realizado. A prevista no crédito só entra na fatura e no limite depois de confirmada. Em Despesas e Movimentos, ela aparece marcada como prevista e fora do total, em qualquer mês.
@@ -127,6 +128,7 @@ Não é produto. Não será vendido nem lançado.
 25. Benefícios são tratados como dinheiro real: limitado, mas dinheiro.
 26. Cada saldo de benefício (alimentação, auxílio home office etc.) é uma conta corrente própria, porque o dinheiro de um não serve para o outro. Não existe tipo de conta nem forma de pagamento "benefício": a compra com o benefício é débito na conta dele.
    - A notificação do iFood não diz de qual saldo saiu a compra, e o cartão tem o mesmo final para todos. Se a instituição tem mais de uma conta corrente, a compra vai para dúvida, já com valor e estabelecimento lidos, e a auditoria escolhe o saldo. Com uma conta só, a compra entra direto nela.
+   - O final do cartão do benefício fica nas contas dele (regra 32), o mesmo final em cada saldo. É por ele que o Google Wallet da compra acha o aviso do iFood.
 27. O usuário sempre usa o benefício antes do dinheiro da conta. O planejamento deve considerar isso: um gasto compatível sai primeiro do saldo do benefício.
 
 ### Cadastros
@@ -146,7 +148,11 @@ Não é produto. Não será vendido nem lançado.
 ### Finais de cartão
 
 32. Cada cartão guarda seus finais numa lista no próprio cadastro (4 dígitos cada, nunca o número completo): físico, virtual e adicional, sem repetir no mesmo cartão. Todos caem no mesmo cartão. Os finais só dizem qual cartão foi usado: servem para reconhecer o cartão na notificação e para cruzar duplicatas com o app de origem. O mesmo final em dois cartões deixa a compra em dúvida.
-33. O que separa débito de crédito é a forma de pagamento que a notificação escreve, nunca o final. No crédito, a compra vai para o cartão do final. No débito, com o final de um cartão, sai da conta corrente do mesmo banco; com um final que não está em nenhum cartão, vale a instituição do app que notificou, como numa notificação sem final: uma conta corrente lá, a compra entra nela; mais de uma, fica em dúvida.
+   - O cartão que não é de crédito, como o de débito ou o de benefício, guarda os finais na conta corrente de onde o dinheiro sai, numa lista como a do cartão. Só a conta corrente tem finais: para mudar o tipo de uma conta com finais, apagam-se os finais antes. O cartão múltiplo (crédito e débito com o mesmo final) não precisa do final na conta: a regra 33 já leva o débito para a corrente do mesmo banco.
+   - O mesmo final em mais de uma conta é aceito: é o caso dos saldos do iFood (regra 26). A compra no débito com ele fica em dúvida até a auditoria escolher o saldo. O cadastro avisa quando o final já está em outra conta e, se a outra é de outro banco, pede para conferir a digitação.
+   - O final de uma conta arquivada fica fora da escolha, como o do cartão arquivado.
+33. O que separa débito de crédito é a forma de pagamento que a notificação escreve, nunca o final. No crédito, a compra vai para o cartão do final. No débito, com o final de uma conta (regra 32), sai dela; com o final de um cartão, sai da conta corrente do mesmo banco; com um final que não está em nenhum cartão nem conta, vale a instituição do app que notificou, como numa notificação sem final: uma conta corrente lá, a compra entra nela; mais de uma, fica em dúvida.
+   - No crédito, o final de uma conta não vale: a compra fica em dúvida, pedindo o final no cartão de crédito.
 
 ### Histórico
 
@@ -181,13 +187,18 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
    - Só vira compra o texto que bate com um modelo conhecido do app de origem. Um valor em R$ num texto que não bate com nenhum modelo (ex.: oferta de celular "em até 21x") nunca vira gasto: vai para o filtro 1 ou para a dúvida.
 3. **Filtro 2, casos claros.** Ex.: compra aprovada num cartão cadastrado. Entra nas somas com marcação "não auditada".
    - Por ora, só compras com cartão (crédito e débito, o saldo de benefício incluído) com uma única conta possível. Pix, boleto, transferência, entrada e estorno vão para a dúvida com o que foi lido, e a auditoria decide.
+   - A compra lançada pela regra ganha a categoria das compras anteriores no mesmo estabelecimento, quando todas têm a mesma. O nome é comparado sem acento, sem maiúscula e sem espaço a mais. Só conta a compra com categoria que alguém conferiu: a que a regra categorizou e ninguém auditou fica de fora. Se uma for diferente, ou se for a primeira compra no lugar, a compra fica sem categoria. Ela continua "não auditada", e a caixa de entrada mostra de onde veio a categoria ou por que não tem (decidido em 2026-12-20).
 4. **Filtro 3, dúvida.** Qualquer coisa que não seja claramente transação nem claramente descarte fica fora das somas até ser decidida.
 5. **Débito ou crédito.** Deve ser identificado pela notificação do banco sempre que possível. Se não der, vai para dúvida.
 6. **Duplicatas.** O Google Wallet e o app do banco notificam a mesma compra. As duas notificações ficam ligadas à mesma despesa: a do banco prevalece, porque costuma dizer se foi débito ou crédito, e a outra fica marcada como duplicata (não é apagada). O critério é mesmo valor, mesmo cartão e até 30 minutos de diferença, em qualquer ordem de chegada (numa compra real, o Google Wallet chegou 11 minutos depois do banco). Duas compras reais iguais em poucos minutos não são decididas pela regra: vão para auditoria.
-   - O cruzamento usa os finais do cartão (regra 32) e o app de origem de cada notificação. Ex.: Itaú e Google Wallet notificam R$ 30 no mesmo cartão no mesmo momento. Quando o banco não manda o final, como o iFood, vale a instituição do app de origem.
+   - Compra repetida: o segundo aviso do banco com o mesmo valor, no mesmo cartão ou na mesma conta, a até 30 minutos do primeiro, vai para a dúvida com o motivo "Outra compra igual há N minutos". O primeiro entra normal. A auditoria pergunta ao usuário se foram duas compras (decidido em 2026-12-20).
+   - O cruzamento usa os finais do cartão e da conta (regra 32) e o app de origem de cada notificação. Ex.: Itaú e Google Wallet notificam R$ 30 no mesmo cartão no mesmo momento. Quando um dos dois avisos não manda o final, como o do iFood, vale a instituição: a do app de origem no aviso do banco e a do cartão ou das contas do final no Google Wallet. É o que liga o Wallet ao aviso do iFood que ficou em dúvida entre dois saldos. Com o final nos dois avisos, finais diferentes não se ligam.
    - O Google Wallet sozinho não diz se foi débito ou crédito: sem a notificação do banco, vai para dúvida e não entra nas somas. Quando a notificação do banco da mesma compra aparece, antes ou depois, o Wallet vira duplicata dela.
    - Reenvio da mesma notificação (falta de internet) não é duplicata: não cria linha nova, por causa da chave de idempotência gerada no celular. Notificação atualizada com o mesmo texto também não cria linha nova; com texto diferente, vira linha nova, porque o banco pode reusar a mesma notificação para outra compra.
 7. **Auditoria pela IA.** A IA, via MCP, audita tudo que está "não auditada" e "dúvida": aprova, descarta, corrige ou marca como duplicata/transferência. Toda decisão registra quem decidiu (`regra`, `ia` ou `voce`) e o motivo, e é reversível.
+   - Sem perguntar, a IA faz só três coisas, com o motivo começando por "Auditoria automática: ": confere a compra não auditada que tem categoria e nada fora do comum; escolhe a categoria da compra num estabelecimento novo quando o nome deixa claro (farmácia, posto, mercado) e confere; e marca como duplicata a dúvida com uma única candidata de mesmo valor e mesma instituição (ex.: o Google Wallet que chegou 41 minutos depois do banco, fora da janela da regra).
+   - Todo o resto a IA pergunta ao usuário: Pix, boleto, transferência, entrada, estorno, de qual saldo de benefício saiu, compra repetida, texto desconhecido, final sem cadastro e qualquer caso incerto.
+   - A política fica nas instruções do servidor MCP (`lib/mcp/servidor.ts`), não num botão do app; não há liga e desliga por tipo de decisão por ora (decidido em 2026-12-20).
 8. **Quando a auditoria acontece.** Não é em tempo real, porque não há API. Acontece sob demanda, quando o usuário pede numa conversa, ou numa tarefa agendada na ferramenta de IA (ex.: toda noite).
 9. **Bancos do usuário hoje** (dados iniciais, cadastráveis):
    - Itaú, com o cartão Latam Pass
@@ -217,9 +228,9 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
   - leitura: cadastros com saldos e limites, resumo do mês, busca de movimentos, gastos por categoria mês a mês, faturas, caixa de entrada e histórico. No resumo do mês e nos gastos por categoria, cada categoria com limite traz a porcentagem gasta e a situação (passou, perto ou dentro), pelo mesmo critério do painel;
   - lançamentos: compra à vista ou parcelada (e a confirmação da prevista), parcela, entrada, transferência, ajuste, estorno e exclusão;
   - faturas: fechar, pagar, desfazer o pagamento, corrigir as datas e mudar a compra de fatura;
-  - contas fixas: cadastro, exclusão, editar e apagar a prevista do mês com o alcance;
-  - cadastros: categorias, contas (saldo inicial, cheque especial, principal, arquivar), cartões (finais, limite, arquivar), instituições e apps de notificação;
-  - caixa de entrada: lançar, descartar, marcar duplicata, conferir e reabrir;
+  - contas fixas: cadastro (com a escolha de começar neste mês), exclusão, editar e apagar a prevista do mês com o alcance, e ligar à prevista o lançamento já feito;
+  - cadastros: categorias, contas (saldo inicial, cheque especial, finais, principal, arquivar), cartões (finais, limite, arquivar), instituições e apps de notificação;
+  - caixa de entrada: lançar, descartar, marcar duplicata, conferir e reabrir. Para a auditoria, cada dúvida vem com as notificações que podem ser a mesma compra (minutos de diferença e se são da mesma instituição) e as contas e os cartões possíveis, e cada dúvida e não auditada vem com as categorias já usadas no estabelecimento, com quantas compras em cada. Conferir sem categoria mantém a que a compra já tem;
   - metas e desfazer pelo histórico.
 - Na edição, a ferramenta muda só os campos que a IA mandou; o resto fica como está.
 - Capacidades desejadas:
@@ -243,15 +254,17 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
   - Quando alguma categoria do mês de hoje passa do limite ou chega a 80% dele, um aviso no topo do painel diz quais e leva até o Orçamento. O aviso é sempre do mês de hoje, qualquer que seja o mês escolhido. O limite é um só por categoria: mudar o valor vale para todos os meses, inclusive os passados. Aviso no celular fica para depois, porque pede notificação push (decidido em 2026-12-20, issue #41).
   - Próximos meses, logo abaixo dos saldos e fora do seletor de mês: para cada um dos 6 meses seguintes, as entradas das contas fixas menos as faturas ainda não pagas do mês (o mês da fatura, regra 13) e as contas fixas de saída, contando só as previstas. Os gastos do dia a dia ficam de fora até haver histórico. "Ver detalhes" abre uma página com destaques, um gráfico por mês e a tabela (decidido em 2026-12-19).
   - O mesmo cartão tem dois slides do mesmo tamanho, trocados pelos pontos embaixo ou deslizando no celular. O primeiro é o Próximo mês: a sobra prevista do mês seguinte e a parte dela nas entradas fixas, a barra e as entradas fixas, faturas e contas fixas, cada uma com quantidade e valor. O segundo são os próximos meses, uma linha por mês (decidido em 2026-12-20).
-- Caixa de entrada, com três listas: dúvidas, não auditadas (aprovadas pela regra) e descartadas pela regra.
-  - Na dúvida: lançar a despesa já preenchida com o que foi lido, descartar com motivo ou marcar como duplicata de outra notificação.
-  - Na não auditada: conferir, escolhendo a categoria.
+- Caixa de entrada, com quatro listas: dúvidas, não auditadas (aprovadas pela regra), resolvidas pela IA e descartadas pela regra.
+  - No topo, o aviso da última auditoria: quando foi, quantas notificações a IA resolveu e quantas continuam em dúvida.
+  - Na dúvida: lançar a despesa já preenchida com o que foi lido (com a categoria das compras anteriores no lugar, quando todas têm a mesma), descartar com motivo ou marcar como duplicata de outra notificação.
+  - Na não auditada: conferir, escolhendo a categoria. A linha diz de onde veio a categoria que a regra pôs, ou por que ficou sem.
+  - Resolvidas pela IA: o que a IA decidiu nos últimos 7 dias, com o motivo e o Desfazer, que volta a notificação e a compra ao que eram antes (decidido em 2026-12-20).
   - O que a regra decidiu pode ser desfeito ali: a notificação volta para a dúvida, e a despesa que a regra criou é apagada. O que você decidiu se desfaz pelo histórico.
   - Em Despesas, a compra lançada pela regra aparece marcada como "Não auditada" até ser conferida.
 - Lançar e editar despesas, entradas, contas fixas e parcelamentos.
   - Despesa, entrada, transferência e ajuste se lançam pelo botão + no canto de toda tela, num modal, sem sair da tela em que você está.
   - Em Contas fixas e em Categorias, o mesmo + também cadastra a conta fixa ou a categoria, no mesmo tipo de modal.
-- Contas e Cartões têm telas próprias, cada uma com a lista, o cadastro e a edição. Na conta: saldo de hoje, disponível, saldo inicial, cheque especial e arquivar. No cartão: limite disponível, os finais no próprio cadastro e arquivar.
+- Contas e Cartões têm telas próprias, cada uma com a lista, o cadastro e a edição. Na conta: saldo de hoje, disponível, saldo inicial, cheque especial, os finais (na corrente) e arquivar. No cartão: limite disponível, os finais no próprio cadastro e arquivar. Nas duas listas, os finais aparecem junto do nome.
 - Instalável no Android. Sem internet, mostra o último estado salvo, só para leitura.
   - Cada tela aberta com internet fica salva no aparelho como estava da última vez (cada mês e cada página do histórico contam), até as 60 mais recentes. A cópia se atualiza ao abrir a tela, ao trocar de tela e quando o app vai para segundo plano. Tela nunca aberta mostra que não foi salva.
   - Sem internet, uma faixa mostra a hora da cópia, e lançar, editar, pagar e desfazer ficam desligados. Com a internet de volta, a faixa oferece "Atualizar".
@@ -278,7 +291,7 @@ Todas as tabelas têm dono (usuário) e permissões por usuário. O schema compl
 | usuario | nome, conta_principal (a conta padrão), acesso_ia |
 | instituicao | nome |
 | app_origem | pacote_android, nome, instituicao (opcional), ativo |
-| conta | instituicao (não no dinheiro), nome, tipo (corrente, poupanca, dinheiro), cheque_especial (só corrente), arquivada |
+| conta | instituicao (não no dinheiro), nome, tipo (corrente, poupanca, dinheiro), cheque_especial (só corrente), finais (lista de 4 dígitos, só corrente), arquivada |
 | cartao | instituicao, nome, bandeira, limite, dia_fechamento, dia_vencimento, conta_pagadora (corrente; vazio = a padrão), finais (lista de 4 dígitos), arquivado |
 | categoria | nome, tipo (gasto, entrada), orcamento_mensal |
 | fatura | cartao, mes_referencia (mês do vencimento), data_fechamento, vencimento, status |

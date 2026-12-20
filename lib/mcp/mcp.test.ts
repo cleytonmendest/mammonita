@@ -107,9 +107,9 @@ describe("fraseDoBanco", () => {
 });
 
 describe("ferramentas", () => {
-  it("são as 35 aprovadas, cada uma com um nome", () => {
-    expect(FERRAMENTAS).toHaveLength(35);
-    expect(new Set(FERRAMENTAS.map((f) => f.nome)).size).toBe(35);
+  it("são as 36 aprovadas, cada uma com um nome", () => {
+    expect(FERRAMENTAS).toHaveLength(36);
+    expect(new Set(FERRAMENTAS.map((f) => f.nome)).size).toBe(36);
   });
 
   it("toda escrita pede motivo, e a leitura não", () => {
@@ -129,6 +129,15 @@ describe("ferramentas", () => {
     expect(aceita("salvar_movimento", "debito")).toBe(false);
     expect(aceita("salvar_conta_fixa", "ted")).toBe(true);
     expect(aceita("salvar_despesa", "ted")).toBe(false);
+  });
+
+  it("a conta aceita os finais de 4 dígitos, nunca o número inteiro", () => {
+    const conta = FERRAMENTAS.find((f) => f.nome === "salvar_conta")!;
+    const aceita = (finais: unknown) => conta.entrada.safeParse({ finais, motivo: "Você pediu: cadastrar o final" }).success;
+    expect(aceita(["4821"])).toBe(true);
+    expect(aceita([])).toBe(true);
+    expect(aceita(["4821", "123"])).toBe(false);
+    expect(aceita(["1234567812345678"])).toBe(false);
   });
 });
 
@@ -170,7 +179,7 @@ describe("servidor MCP", () => {
     const { ctx } = contextoFalso({ data: null, error: null });
     const { result } = await chamar(ctx, { method: "tools/list", params: {} });
     const ferramentas = result?.tools as { name: string; inputSchema: { required?: string[] }; annotations: { readOnlyHint: boolean } }[];
-    expect(ferramentas).toHaveLength(35);
+    expect(ferramentas).toHaveLength(36);
     const desfazer = ferramentas.find((f) => f.name === "desfazer_operacao")!;
     expect(desfazer.inputSchema.required).toEqual(expect.arrayContaining(["historico_id", "motivo"]));
     expect(desfazer.annotations.readOnlyHint).toBe(false);
@@ -227,6 +236,118 @@ describe("servidor MCP", () => {
     });
     expect(result?.isError).toBe(true);
     expect(result?.content).toEqual([{ type: "text", text: "Algo feito depois depende desta operação." }]);
+  });
+
+  it("as instruções trazem a política da auditoria", async () => {
+    const { ctx } = contextoFalso({ data: null, error: null });
+    const { result } = await chamar(ctx, {
+      method: "initialize",
+      params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "teste", version: "1" } },
+    });
+    const instrucoes = String(result?.instructions);
+    expect(instrucoes).toContain('O motivo dessas três começa com "Auditoria automática: "');
+    expect(instrucoes).toContain("pergunte ao dono todo o resto");
+  });
+});
+
+// Conferir sem categoria_id lê a categoria da compra e a mantém.
+describe("conferir_notificacao", () => {
+  const NOTIFICACAO = "11111111-1111-4111-8111-111111111111";
+
+  function contextoComCompra(categoria: string | null) {
+    const chamadas: { funcao: string; args: unknown }[] = [];
+    const linhas: Record<string, unknown> = {
+      notificacao: { id: NOTIFICACAO, status: "aprovada", movimento_id: "22222222-2222-4222-8222-222222222222" },
+      movimento: { categoria_id: categoria },
+    };
+    const cliente = {
+      from: (tabela: string) => {
+        const consulta = { select: () => consulta, eq: () => consulta, maybeSingle: async () => ({ data: linhas[tabela], error: null }) };
+        return consulta;
+      },
+      rpc: async (funcao: string, args: unknown) => {
+        chamadas.push({ funcao, args });
+        return { data: null, error: null };
+      },
+    } as unknown as SupabaseClient;
+    const ctx: Contexto = { ler: cliente, escrever: () => cliente, hoje: "2026-12-20" };
+    return { ctx, chamadas };
+  }
+
+  const conferir = (ctx: Contexto, argumentos: object) =>
+    chamar(ctx, {
+      method: "tools/call",
+      params: { name: "conferir_notificacao", arguments: { notificacao_id: NOTIFICACAO, motivo: "Auditoria automática: nada fora do comum", ...argumentos } },
+    });
+
+  it("sem categoria_id, mantém a categoria que a regra pôs", async () => {
+    const { ctx, chamadas } = contextoComCompra("33333333-3333-4333-8333-333333333333");
+    const { result } = await conferir(ctx, {});
+    expect(result?.isError).toBeFalsy();
+    expect(chamadas).toEqual([
+      {
+        funcao: "conferir_notificacao",
+        args: { notificacao_id: NOTIFICACAO, categoria_id: "33333333-3333-4333-8333-333333333333", motivo: "Auditoria automática: nada fora do comum" },
+      },
+    ]);
+  });
+
+  it("com null, tira a categoria", async () => {
+    const { ctx, chamadas } = contextoComCompra("33333333-3333-4333-8333-333333333333");
+    await conferir(ctx, { categoria_id: null });
+    expect(chamadas[0].args).toMatchObject({ categoria_id: null });
+  });
+});
+
+describe("ligar à prevista", () => {
+  const fixa = "0b0e3c1a-5d1f-4c55-9a3e-2f1d7c9b8a01";
+  const lancamento = "6c2d9e4b-1a7f-4b3c-8d2e-9f0a1b2c3d04";
+
+  it("manda o mês no dia 1º, com o motivo, e a recusa do banco volta em português", async () => {
+    const { ctx, chamadas } = contextoFalso({ data: null, error: erro("22023", "Escolha um lançamento do mesmo mês da prevista") });
+    const { result } = await chamar(ctx, {
+      method: "tools/call",
+      params: {
+        name: "ligar_a_prevista",
+        arguments: { conta_fixa_id: fixa, mes: "2027-01", movimento_id: lancamento, motivo: "Você pediu: o Pix de ontem é o aluguel" },
+      },
+    });
+    expect(chamadas).toEqual([
+      {
+        motivo: "Você pediu: o Pix de ontem é o aluguel",
+        funcao: "ligar_a_prevista",
+        args: { conta_fixa_id: fixa, mes: "2027-01-01", movimento_id: lancamento },
+      },
+    ]);
+    expect(result?.isError).toBe(true);
+    expect(result?.content).toEqual([{ type: "text", text: "Escolha um lançamento do mesmo mês da prevista." }]);
+  });
+
+  it("criar a conta fixa só pede este mês quando a IA escolhe", async () => {
+    const criar = (extra: object) => ({
+      method: "tools/call",
+      params: {
+        name: "salvar_conta_fixa",
+        arguments: {
+          nome: "Escola",
+          direcao: "saida",
+          valor_estimado: 900,
+          dia_vencimento: 5,
+          categoria_id: fixa,
+          forma: "pix",
+          motivo: "Você pediu: cadastrar a escola",
+          ...extra,
+        },
+      },
+    });
+    // O banco recusa para a ferramenta não ler a conta fixa salva: aqui só importa o que foi mandado.
+    const recusa = { data: null, error: erro("22023", "Recusado no teste") };
+    const sem = contextoFalso(recusa);
+    await chamar(sem.ctx, criar({}));
+    expect(sem.chamadas[0].args).not.toHaveProperty("incluir_mes_atual");
+    const com = contextoFalso(recusa);
+    await chamar(com.ctx, criar({ comecar_neste_mes: true }));
+    expect(com.chamadas[0].args).toMatchObject({ incluir_mes_atual: true, dia_vencimento: 5 });
   });
 });
 

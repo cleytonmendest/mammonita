@@ -12,6 +12,7 @@ const acoes = vi.hoisted(() => ({
   excluirContaFixa: vi.fn(async (): Promise<EstadoDoFormulario> => ({ erro: null, ok: true })),
   editarPrevista: vi.fn<AcaoDoMes>(async () => ({ erro: null, ok: true })),
   apagarPrevista: vi.fn<AcaoDoMes>(async () => ({ erro: null, ok: true })),
+  ligarAPrevista: vi.fn<AcaoDoMes>(async () => ({ erro: null, ok: true })),
 }));
 const despesas = vi.hoisted(() => ({
   salvarDespesa: vi.fn<Acao>(async () => ({ erro: null, ok: true })),
@@ -51,7 +52,7 @@ function preencher(rotulo: string, valor: string) {
 
 describe("NovaContaFixa", () => {
   it("cadastra uma saída, com a conta padrão já escolhida na conta corrente", async () => {
-    render(<NovaContaFixa {...cadastros} />);
+    render(<NovaContaFixa {...cadastros} hoje="2027-01-10" />);
     preencher("Nome", "Aluguel");
     preencher("Valor estimado", "2.000,00");
     preencher("Dia do vencimento", "15");
@@ -78,7 +79,13 @@ describe("NovaContaFixa", () => {
   });
 
   it("no crédito, pede o cartão; na entrada, troca as categorias e a forma escolhe a conta", () => {
-    render(<NovaContaFixa {...cadastros} contas={[...cadastros.contas, { id: "carteira", nome: "Carteira", tipo: "dinheiro" }]} />);
+    render(
+      <NovaContaFixa
+        {...cadastros}
+        contas={[...cadastros.contas, { id: "carteira", nome: "Carteira", tipo: "dinheiro" }]}
+        hoje="2027-01-10"
+      />,
+    );
     preencher("Forma de pagamento", "credito");
     const cartao = screen.getByLabelText<HTMLSelectElement>("Cartão");
     expect(cartao.required).toBe(true);
@@ -98,6 +105,31 @@ describe("NovaContaFixa", () => {
     // Sem forma, qualquer conta com saldo.
     preencher("Forma de recebimento", "");
     expect(contas()).toEqual(["", "nubank", "itau", "reserva", "carteira"]);
+  });
+
+  it("depois do vencimento deste mês, pergunta se começa neste mês ou no próximo", async () => {
+    render(<NovaContaFixa {...cadastros} hoje="2027-01-10" />);
+    const pergunta = "Começa neste mês ou no próximo?";
+    preencher("Dia do vencimento", "15");
+    expect(screen.queryByLabelText(pergunta)).toBeNull();
+    // No dia do vencimento, ainda não venceu.
+    preencher("Dia do vencimento", "10");
+    expect(screen.queryByLabelText(pergunta)).toBeNull();
+
+    preencher("Dia do vencimento", "5");
+    const comeca = screen.getByLabelText<HTMLSelectElement>(pergunta);
+    expect(comeca.required).toBe(true);
+    expect(comeca.value).toBe("");
+    expect(screen.getByText(/O vencimento deste mês, 05\/01, já passou/)).toBeDefined();
+
+    preencher("Nome", "Escola");
+    preencher("Valor estimado", "900,00");
+    preencher("Categoria", "casa");
+    preencher(pergunta, "este");
+    fireEvent.click(screen.getByRole("button", { name: "Cadastrar conta fixa" }));
+    await waitFor(() => expect(acoes.salvarContaFixa).toHaveBeenCalledOnce());
+    const [, , dados] = acoes.salvarContaFixa.mock.calls[0];
+    expect([dados.get("dia"), dados.get("comeca")]).toEqual(["5", "este"]);
   });
 });
 
@@ -256,6 +288,42 @@ describe("Confirmar a prevista", () => {
     await waitFor(() => expect(acoes.apagarPrevista).toHaveBeenCalledOnce());
     const [id, mes, , dados] = acoes.apagarPrevista.mock.calls[0];
     expect([id, mes, dados.get("alcance")]).toEqual(["aluguel", "2027-01-01", "so_este"]);
+  });
+
+  it("já lancei: liga um lançamento do mês à prevista", async () => {
+    render(
+      <ConfirmarSaida
+        despesa={prevista}
+        contaFixaId="aluguel"
+        mes="2027-01-01"
+        lancamentos={[
+          { id: "pix", data: "2027-01-04", valor: 1990, nome: "Aluguel de janeiro", onde: "Itaú conta" },
+          { id: "mercado", data: "2027-01-07", valor: 300, nome: "Mercado", onde: null },
+        ]}
+        {...cadastrosDaDespesa}
+      >
+        <span>Aluguel</span>
+      </ConfirmarSaida>,
+    );
+    fireEvent.click(screen.getByText("Já lancei"));
+    expect(screen.getByText("04/01 · Itaú conta")).toBeDefined();
+    fireEvent.click(screen.getByRole("radio", { name: /Aluguel de janeiro/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Ligar à prevista" }));
+
+    await waitFor(() => expect(acoes.ligarAPrevista).toHaveBeenCalledOnce());
+    const [id, mes, , dados] = acoes.ligarAPrevista.mock.calls[0];
+    expect([id, mes, dados.get("movimento")]).toEqual(["aluguel", "2027-01-01", "pix"]);
+    expect(despesas.salvarDespesa).not.toHaveBeenCalled();
+  });
+
+  it("já lancei sem lançamento no mês avisa, sem formulário", () => {
+    render(
+      <ConfirmarSaida despesa={prevista} contaFixaId="aluguel" mes="2027-01-01" lancamentos={[]} {...cadastrosDaDespesa}>
+        <span>Aluguel</span>
+      </ConfirmarSaida>,
+    );
+    expect(screen.getByText("Nenhum lançamento deste mês sem conta fixa. Lance pelo + ou confirme a prevista.")).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Ligar à prevista" })).toBeNull();
   });
 
   it("a entrada confirma sempre como entrada", async () => {

@@ -30,9 +30,15 @@ const INSTRUCOES = `Mammonita é o controle de gastos pessoal do dono, em reais,
 - Toda escrita pede um motivo curto: o pedido do dono ("Você pediu: ...") ou o que a auditoria achou. Ele vai para o Histórico, onde a escrita se desfaz (desfazer_operacao).
 - No crédito, a compra entra na fatura do cartão e conta no orçamento do mês do vencimento. Parcelada: salvar_despesa com parcelas.
 - Nas categorias com limite, o orçamento traz a porcentagem gasta e a situação: passou (acima do limite), perto (80% ou mais) ou dentro. O previsto não muda a situação. Ao falar do mês, diga onde ele está apertando e onde dá para cortar.
-- Conta fixa gera uma despesa prevista por mês. Confirmar que foi paga é salvar_despesa (ou salvar_movimento, na entrada) com o id da prevista.
+- Conta fixa gera uma despesa prevista por mês. Confirmar que foi paga é salvar_despesa (ou salvar_movimento, na entrada) com o id da prevista; se a conta já foi lançada solta, ligar_a_prevista liga o lançamento à prevista.
 - A caixa de entrada guarda as notificações do celular: em dúvida (decidir), lançadas pela regra (conferir) e descartadas pela regra (reabrir se a regra errou).
-- Antes de excluir, desfazer ou mexer em muitos lançamentos de uma vez, mostre ao dono o que vai mudar e espere o sim. Quando a ferramenta recusar, a mensagem diz o que corrigir.`;
+- Auditoria da caixa de entrada (ver_caixa_de_entrada traz, em cada item, a auditoria: candidatas a duplicata, contas e cartões possíveis e as categorias já usadas no estabelecimento). Sem perguntar ao dono, faça só isto:
+  1. Compra lançada pela regra com categoria e nada fora do comum: conferir_notificacao sem categoria_id, que mantém a da regra.
+  2. Compra lançada pela regra num estabelecimento novo, cujo nome deixa a categoria clara (farmácia, posto, mercado): conferir_notificacao com essa categoria.
+  3. Dúvida com uma única candidata a duplicata, de mesmo valor e mesma instituição (o Google Wallet que chegou depois da janela de 30 minutos da regra): marcar_duplicata.
+  O motivo dessas três começa com "Auditoria automática: " e diz o que você viu. O dono as vê na caixa de entrada, em Resolvidas pela IA, e desfaz por lá.
+- Na auditoria, pergunte ao dono todo o resto, numa mensagem só: Pix, boleto, transferência, entrada, estorno, de qual saldo de benefício saiu, compra repetida, texto que nenhum modelo leu, final sem cadastro e tudo de que não tiver certeza. Decida depois da resposta, com o motivo "Você pediu: ...".
+- Fora da auditoria, antes de excluir, desfazer ou mexer em muitos lançamentos de uma vez, mostre ao dono o que vai mudar e espere o sim. Quando a ferramenta recusar, a mensagem diz o que corrigir.`;
 
 export function criarServidor(ctx: Contexto): McpServer {
   const servidor = new McpServer({ name: "mammonita", title: "Mammonita", version: "1.0.0" }, { instructions: INSTRUCOES });
