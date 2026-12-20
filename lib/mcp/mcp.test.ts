@@ -175,6 +175,50 @@ async function chamar(ctx: Contexto, corpo: object) {
 }
 
 describe("servidor MCP", () => {
+  it("o subscriptions/listen do protocolo novo termina na hora, em vez de ficar aberto até a Vercel derrubar", async () => {
+    const { ctx } = contextoFalso({ data: null, error: null });
+    const handler = createMcpHandler(() => criarServidor(ctx), { legacy: "stateless" });
+    const resposta = await handler.fetch(
+      new Request("http://local/api/mcp", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-method": "subscriptions/listen",
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "subscriptions/listen",
+          params: {
+            notifications: { toolsListChanged: true },
+            _meta: {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": { name: "teste", version: "1.0.0" },
+            },
+          },
+        }),
+      }),
+    );
+    // Aberta, a resposta nunca terminaria: o limite curto faz o teste falhar em vez de travar.
+    let limite: ReturnType<typeof setTimeout> | undefined;
+    const texto = await Promise.race([
+      resposta.text(),
+      new Promise<string>((_, recusar) => {
+        limite = setTimeout(() => recusar(new Error("o subscriptions/listen ficou aberto")), 2000);
+      }),
+    ]).finally(() => clearTimeout(limite));
+    const mensagens = texto
+      .split("\n")
+      .filter((linha) => linha.startsWith("data: "))
+      .map((linha) => JSON.parse(linha.slice("data: ".length)));
+    expect(resposta.status).toBe(200);
+    expect(mensagens[0]).toMatchObject({ method: "notifications/subscriptions/acknowledged", params: { notifications: {} } });
+    expect(mensagens.at(-1)).toMatchObject({ id: 1, result: { resultType: "complete" } });
+  });
+
   it("lista as ferramentas com o esquema e a marca de leitura", async () => {
     const { ctx } = contextoFalso({ data: null, error: null });
     const { result } = await chamar(ctx, { method: "tools/list", params: {} });

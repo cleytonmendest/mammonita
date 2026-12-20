@@ -40,8 +40,15 @@ const INSTRUCOES = `Mammonita é o controle de gastos pessoal do dono, em reais,
 - Na auditoria, pergunte ao dono todo o resto, numa mensagem só: Pix, boleto, transferência, entrada, estorno, de qual saldo de benefício saiu, compra repetida, texto que nenhum modelo leu, final sem cadastro e tudo de que não tiver certeza. Decida depois da resposta, com o motivo "Você pediu: ...".
 - Fora da auditoria, antes de excluir, desfazer ou mexer em muitos lançamentos de uma vez, mostre ao dono o que vai mudar e espere o sim. Quando a ferramenta recusar, a mensagem diz o que corrigir.`;
 
+// A lista de ferramentas só muda com um deploy, e cada pedido cria um servidor
+// novo, que não teria como avisar a mudança. Sem listChanged, o
+// subscriptions/listen do protocolo novo termina na hora, em vez de ficar
+// aberto até a Vercel derrubar a função em 300 s.
 export function criarServidor(ctx: Contexto): McpServer {
-  const servidor = new McpServer({ name: "mammonita", title: "Mammonita", version: "1.0.0" }, { instructions: INSTRUCOES });
+  const servidor = new McpServer(
+    { name: "mammonita", title: "Mammonita", version: "1.0.0" },
+    { instructions: INSTRUCOES, capabilities: { tools: { listChanged: false } } },
+  );
   for (const f of FERRAMENTAS) registrar(servidor, ctx, f);
   return servidor;
 }
