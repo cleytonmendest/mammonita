@@ -10,8 +10,8 @@ function formulario(campos: Record<string, string>) {
 const base = { valor: "1.234,56", data: "2026-12-18", conta: "nubank", destino: "carteira", categoria: "salario" };
 
 describe("lerMovimento", () => {
-  it("entrada leva a categoria e deixa o destino de fora", () => {
-    expect(lerMovimento(formulario({ ...base, tipo: "entrada", descricao: " Empresa " }))).toEqual({
+  it("entrada leva a categoria e a forma e deixa o destino de fora", () => {
+    expect(lerMovimento(formulario({ ...base, tipo: "entrada", forma: "ted", descricao: " Empresa " }))).toEqual({
       movimento: {
         tipo: "entrada",
         valor: 1234.56,
@@ -21,7 +21,18 @@ describe("lerMovimento", () => {
         categoria_id: "salario",
         descricao: "Empresa",
         motivo: null,
+        forma: "ted",
       },
+    });
+  });
+
+  it("na entrada, a forma vazia é sem forma; nos outros tipos, a forma fica de fora", () => {
+    expect(lerMovimento(formulario({ ...base, tipo: "entrada", forma: "" }))).toMatchObject({ movimento: { forma: null } });
+    expect(lerMovimento(formulario({ ...base, tipo: "transferencia", forma: "pix" }))).toMatchObject({
+      movimento: { forma: null },
+    });
+    expect(lerMovimento(formulario({ ...base, tipo: "entrada", forma: "debito" }))).toEqual({
+      erro: "Escolha a forma de recebimento.",
     });
   });
 

@@ -93,8 +93,8 @@ insert into ids values
 select is((select (m.tipo, m.valor, m.data, m.conta_id, m.categoria_id, m.descricao, m.status)::text from pg_temp.entrada('emprego', '2027-01-01') m),
           ('entrada', 5000.00, '2027-01-20'::date, pg_temp.id('nubank'), pg_temp.id('salario'), 'Salário', 'prevista')::text,
           'a entrada gera um movimento de entrada previsto, na conta principal');
-select is((select forma::text from public.conta_fixa where id = pg_temp.id('emprego')), 'pix',
-          'a entrada guarda a forma só pelo tipo da conta que recebe');
+select is((select forma::text from public.conta_fixa where id = pg_temp.id('emprego')), null,
+          'a entrada sem forma fica sem forma, sem chute pelo tipo da conta');
 
 -- Dia 31 no crédito: a data é o último dia do mês, e a prevista não tem fatura.
 insert into ids values
@@ -291,7 +291,7 @@ select throws_ok(format($$select public.excluir_movimento(%L)$$, (pg_temp.entrad
                  '22023', 'Entrada prevista de conta fixa não se exclui por aqui: apague em Contas fixas',
                  'a entrada prevista se apaga em Contas fixas');
 select is((select (m.conta_id, f.forma)::text from pg_temp.entrada('bico', '2027-01-01') m, public.conta_fixa f where f.id = pg_temp.id('bico')),
-          (pg_temp.id('vr'), 'pix')::text, 'a entrada fixa pode cair na poupança');
+          (pg_temp.id('vr'), null::text)::text, 'a entrada fixa pode cair na poupança, sem forma');
 reset role;
 
 

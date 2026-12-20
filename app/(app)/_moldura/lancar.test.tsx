@@ -53,8 +53,8 @@ function abrir() {
       }}
       movimento={{
         contas: [
-          { id: "nubank", nome: "Nubank conta" },
-          { id: "carteira", nome: "Carteira" },
+          { id: "nubank", nome: "Nubank conta", tipo: "corrente" },
+          { id: "carteira", nome: "Carteira", tipo: "dinheiro" },
         ],
         categorias: [{ id: "salario", nome: "Salário" }],
         principalId: "nubank",

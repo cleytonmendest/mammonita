@@ -43,7 +43,7 @@ Não é produto. Não será vendido nem lançado.
 ### Despesa, fatura e movimento
 
 1. Despesa, estorno, pagamento de fatura, entrada, transferência e ajuste são movimentos, numa tabela só, e o tipo diz o que cada um é. A despesa é o movimento de saída: no débito, Pix, dinheiro ou boleto pago, ela mesma tira o dinheiro da conta. No crédito, ela fica na fatura e não mexe em conta: o dinheiro só sai quando a fatura é paga.
-2. Formas de pagamento de uma despesa: débito, Pix, boleto, crédito, dinheiro ou nenhuma.
+2. Formas de pagamento de uma despesa: débito, Pix, boleto, crédito, dinheiro ou nenhuma. A entrada tem as próprias formas, de recebimento (regra 21).
 3. Uma despesa pode ser livre (forma "nenhuma") e receber a forma de pagamento depois. A despesa livre sempre abate da conta padrão, porque quase sempre é uma compra no débito que não foi lançada: nasce `paga` e sai da conta padrão do momento.
 4. Estados de uma despesa:
    - `prevista`: gerada por conta fixa, ainda não aconteceu
@@ -108,6 +108,7 @@ Não é produto. Não será vendido nem lançado.
 ### Entradas
 
 21. Entradas são movimentos do tipo `entrada`, com categorias próprias, separadas das categorias de gasto (ex.: salário, benefícios, freela, reembolso, rendimentos).
+   - A entrada tem forma de recebimento, opcional: Pix, TED ou depósito, ou dinheiro. Dinheiro entra só na conta de dinheiro; Pix e TED, numa conta do banco, poupança inclusive. Sem forma, vale qualquer conta. A conta fixa de entrada guarda a forma escolhida, e as previstas dela nascem com essa forma (decidido em 2026-12-20, issue #29).
 
 ### Estorno
 
@@ -278,8 +279,8 @@ Todas as tabelas têm dono (usuário) e permissões por usuário. O schema compl
 | cartao | instituicao, nome, bandeira, limite, dia_fechamento, dia_vencimento, conta_pagadora (corrente; vazio = a padrão), finais (lista de 4 dígitos), arquivado |
 | categoria | nome, tipo (gasto, entrada), orcamento_mensal |
 | fatura | cartao, mes_referencia (mês do vencimento), data_fechamento, vencimento, status |
-| movimento | tipo (saida, entrada, transferencia, pagamento_fatura, estorno, ajuste), status (prevista, a_pagar, na_fatura, realizada), valor, data (da compra, na saída), data_pagamento (só no boleto pago), forma (só na saída e no estorno), conta (fora do crédito) ou cartao (no crédito; no pagamento, o cartão da fatura), conta_destino (na transferência), fatura, categoria (de gasto na saída e no estorno, de entrada na entrada), descricao, estabelecimento, parcelamento (identificador comum das parcelas, sem tabela própria), numero_parcela, num_parcelas, conta_fixa, mes_conta_fixa, estorno_de, motivo (obrigatório no ajuste), saldo_inicial (um por conta, só no ajuste) |
-| conta_fixa | nome, valor_estimado, dia_vencimento, direcao (saida, entrada), categoria, forma, conta (vazio = a padrão) ou cartao (no crédito), ativa, termina_em (último mês, vazio = sem fim), gerada_ate |
+| movimento | tipo (saida, entrada, transferencia, pagamento_fatura, estorno, ajuste), status (prevista, a_pagar, na_fatura, realizada), valor, data (da compra, na saída), data_pagamento (só no boleto pago), forma (obrigatória na saída e no estorno; opcional na entrada, regra 21), conta (fora do crédito) ou cartao (no crédito; no pagamento, o cartão da fatura), conta_destino (na transferência), fatura, categoria (de gasto na saída e no estorno, de entrada na entrada), descricao, estabelecimento, parcelamento (identificador comum das parcelas, sem tabela própria), numero_parcela, num_parcelas, conta_fixa, mes_conta_fixa, estorno_de, motivo (obrigatório no ajuste), saldo_inicial (um por conta, só no ajuste) |
+| conta_fixa | nome, valor_estimado, dia_vencimento, direcao (saida, entrada), categoria, forma (obrigatória na saída; opcional na entrada), conta (vazio = a padrão) ou cartao (no crédito), ativa, termina_em (último mês, vazio = sem fim), gerada_ate |
 | notificacao | dispositivo, app_origem, pacote_android, texto_original, dados_brutos, recebida_em, chave_idempotencia, extraido, classificacao (transacao, informativo, duvida), status (nova, aprovada, descartada, duplicata), decidido_por (regra, ia, voce), motivo, decidido_em, movimento gerado, duplicata_de |
 | meta | nome, valor_alvo, prazo, descricao |
 | dispositivo | nome, token_hash, ultimo_contato_em, revogado_em |

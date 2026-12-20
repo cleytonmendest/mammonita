@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { centavos, dado, talvez, forma, id, inicioDoMes, mes, mesclar, motivo, Recusa, valor, type Contexto } from "../base";
+import { centavos, dado, talvez, id, inicioDoMes, mes, mesclar, motivo, Recusa, valor, type Contexto } from "../base";
 import { ferramenta } from "../ferramenta";
 
 // Contas fixas: o cadastro (que gera as previstas dos próximos 12 meses) e a
@@ -9,6 +9,17 @@ import { ferramenta } from "../ferramenta";
 const ALCANCE = z
   .enum(["so_este", "este_e_proximos", "todos"])
   .describe("so_este: só a prevista do mês; este_e_proximos: ela e as dos meses seguintes; todos: todas as pendentes");
+
+// Na saída, de onde sai; na entrada, como o dinheiro chega (issue #29). O banco
+// confere a forma com a direção e com a conta.
+const FORMAS = ["debito", "pix", "ted", "boleto", "credito", "dinheiro"] as const;
+type FormaDaContaFixa = (typeof FORMAS)[number];
+const formaDaContaFixa = () =>
+  z
+    .enum(FORMAS)
+    .nullable()
+    .optional()
+    .describe("Na saída: debito, pix, boleto, credito ou dinheiro. Na entrada, opcional: pix, ted (TED ou depósito) ou dinheiro; null é sem forma");
 
 async function contaFixa(ctx: Contexto, contaFixaId: string) {
   const linha = talvez(
@@ -52,7 +63,9 @@ export const contasFixas = [
       "Cria (sem id) ou edita (com id) uma conta fixa: um gasto ou uma entrada que se repete todo mês (aluguel, salário, " +
       "assinatura). As previstas dos próximos 12 meses nascem sozinhas. A edição vale para todas as previstas pendentes; " +
       "para mudar um mês só, use editar_prevista. Desativar (ativa: false) para de gerar e apaga as pendentes; termina_em " +
-      "encerra num mês. Na saída, a forma diz de onde sai; na entrada, a conta que recebe. Na edição, campo que não vier fica como está.",
+      "encerra num mês. Na saída, a forma diz de onde sai. Na entrada, a forma (opcional) diz como o dinheiro chega, e a " +
+      "conta, onde: dinheiro só na conta de dinheiro; pix e ted (TED ou depósito), numa conta do banco. Na edição, campo " +
+      "que não vier fica como está.",
     entrada: z.object({
       id: id().optional(),
       nome: z.string().trim().min(1).max(120).optional(),
@@ -60,7 +73,7 @@ export const contasFixas = [
       valor_estimado: valor().optional(),
       dia_vencimento: z.number().int().min(1).max(31).optional(),
       categoria_id: id().optional().describe("De gasto na saída, de entrada na entrada"),
-      forma: forma().nullable().optional().describe("Só na saída"),
+      forma: formaDaContaFixa(),
       conta_id: id().nullable().optional().describe("Sem ela, a conta principal (fora do crédito)"),
       cartao_id: id().nullable().optional().describe("No crédito"),
       ativa: z.boolean().optional(),
@@ -91,7 +104,7 @@ export const contasFixas = [
             valor_estimado: Number(atual.valor_estimado),
             dia_vencimento: atual.dia_vencimento as number,
             categoria_id: atual.categoria_id as string,
-            forma: atual.forma as z.infer<ReturnType<typeof forma>> | null,
+            forma: atual.forma as FormaDaContaFixa | null,
             conta_id: atual.conta_id as string | null,
             cartao_id: atual.cartao_id as string | null,
             ativa: atual.ativa as boolean,
@@ -116,8 +129,8 @@ export const contasFixas = [
           termina_em: novos.termina_em ?? null,
         };
       }
-      // Entrada não tem forma; no crédito, o cartão vai no lugar da conta.
-      if (c.direcao === "entrada") c = { ...c, forma: null, cartao_id: null };
+      // Entrada não tem cartão; no crédito, o cartão vai no lugar da conta.
+      if (c.direcao === "entrada") c = { ...c, cartao_id: null };
       else if (c.forma === "credito") c = { ...c, conta_id: null };
       else c = { ...c, cartao_id: null };
       const salvoId = dado(
@@ -150,7 +163,7 @@ export const contasFixas = [
     nome: "editar_prevista",
     titulo: "Editar a prevista de um mês",
     descricao:
-      "Muda a prevista pendente de uma conta fixa num mês: valor, dia, nome, categoria ou de onde sai. O alcance diz se vale " +
+      "Muda a prevista pendente de uma conta fixa num mês: valor, dia, nome, categoria, forma ou conta. O alcance diz se vale " +
       "só para esse mês, para ele e os seguintes, ou para todas; nos dois últimos a conta fixa muda junto. Só os campos " +
       "informados mudam. Para confirmar que a conta foi paga, use salvar_despesa (ou salvar_movimento, na entrada) com o id da prevista.",
     entrada: z.object({
@@ -161,7 +174,7 @@ export const contasFixas = [
       valor: valor().optional(),
       dia_vencimento: z.number().int().min(1).max(31).optional(),
       categoria_id: id().optional(),
-      forma: forma().nullable().optional(),
+      forma: formaDaContaFixa(),
       conta_id: id().nullable().optional(),
       cartao_id: id().nullable().optional(),
       motivo: motivo(),
@@ -185,7 +198,7 @@ export const contasFixas = [
           valor: Number(prevista.valor),
           dia_vencimento: diaDaPrevista(prevista.data as string, fixa.dia_vencimento as number),
           categoria_id: prevista.categoria_id as string,
-          forma: prevista.forma as z.infer<ReturnType<typeof forma>> | null,
+          forma: prevista.forma as FormaDaContaFixa | null,
           conta_id: prevista.conta_id as string | null,
           cartao_id: prevista.cartao_id as string | null,
         },
@@ -199,7 +212,7 @@ export const contasFixas = [
           cartao_id: a.cartao_id,
         },
       );
-      if (fixa.direcao === "entrada") c = { ...c, forma: null, cartao_id: null };
+      if (fixa.direcao === "entrada") c = { ...c, cartao_id: null };
       else if (c.forma === "credito") c = { ...c, conta_id: null };
       else c = { ...c, cartao_id: null };
       dado(

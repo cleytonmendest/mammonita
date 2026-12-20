@@ -90,6 +90,8 @@ export const data = () => z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data no forma
 export const mes = () => z.string().regex(/^\d{4}-\d{2}$/, "Mês no formato AAAA-MM");
 export const valor = () => z.number().positive().max(1e9);
 export const forma = () => z.enum(["debito", "pix", "boleto", "credito", "dinheiro", "nenhuma"]);
+/** Como a entrada chegou (issue #29): ted é TED ou depósito. Opcional: null é sem forma. */
+export const formaDaEntrada = () => z.enum(["pix", "ted", "dinheiro"]);
 export const motivo = () =>
   z
     .string()

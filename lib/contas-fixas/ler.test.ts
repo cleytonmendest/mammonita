@@ -36,11 +36,13 @@ describe("lerContaFixa", () => {
     });
   });
 
-  it("na entrada, não manda forma: o banco tira do tipo da conta", () => {
-    const lido = lerContaFixa(
-      formulario({ nome: "Salário", direcao: "entrada", valor: "5000", dia: "5", categoria: "sal", forma: "credito", conta: "itau" }),
-    );
-    expect(lido).toMatchObject({ contaFixa: { direcao: "entrada", forma: null, conta_id: "itau" } });
+  it("na entrada, a forma é Pix, TED ou dinheiro, ou nenhuma", () => {
+    const salario = { nome: "Salário", direcao: "entrada", valor: "5000", dia: "5", categoria: "sal", conta: "itau" };
+    expect(lerContaFixa(formulario({ ...salario, forma: "ted" }))).toMatchObject({
+      contaFixa: { direcao: "entrada", forma: "ted", conta_id: "itau" },
+    });
+    expect(lerContaFixa(formulario({ ...salario, forma: "" }))).toMatchObject({ contaFixa: { forma: null } });
+    expect(lerContaFixa(formulario({ ...salario, forma: "credito" }))).toEqual({ erro: "Escolha a forma de recebimento." });
   });
 
   it("no crédito, o escolhido é o cartão, e a conta fica vazia", () => {

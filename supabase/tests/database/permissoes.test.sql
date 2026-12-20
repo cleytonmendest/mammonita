@@ -11,7 +11,7 @@ select is(
          where p.pronamespace = 'public'::regnamespace
            and has_function_privilege('authenticated', p.oid, 'execute')
          order by 1),
-  array['acertar_pagamento', 'apagar_prevista', 'autorizar_ia', 'bloqueio_do_desfazer', 'conferir_destino_da_conta_fixa', 'conferir_notificacao', 'conta_com_saldo', 'corrigir_datas_fatura', 'criar_conta',
+  array['acertar_pagamento', 'apagar_prevista', 'autorizar_ia', 'bloqueio_do_desfazer', 'conferir_destino_da_conta_fixa', 'conferir_forma_da_entrada', 'conferir_notificacao', 'conta_com_saldo', 'corrigir_datas_fatura', 'criar_conta',
         'definir_acesso_ia', 'definir_saldo_inicial', 'descartar_notificacao', 'desconectar_ia', 'desfazer_operacao', 'desfazer_pagamento', 'dispensar_prevista', 'editar_conta', 'editar_prevista', 'excluir_conta_fixa', 'excluir_despesa', 'excluir_movimento', 'excluir_parcelamento',
         'fatura_da_compra', 'fatura_do_mes', 'faturas_a_pagar', 'fechar_fatura', 'finais_validos', 'fluxo_do_mes', 'gerar_prevista', 'gerar_previstas_da_conta_fixa',
         'hash_do_token', 'hoje', 'lancar_da_notificacao', 'liberar_conexao_ia', 'limites_dos_cartoes', 'marcar_duplicata', 'mover_despesa', 'mudar_previstas_da_conta_fixa', 'operacoes_do_historico', 'orcamento_do_mes', 'pagar_fatura',

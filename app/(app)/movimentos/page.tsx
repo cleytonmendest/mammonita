@@ -3,6 +3,7 @@ import { LINHA_COM_VALOR, MARCA_DO_MOVIMENTO, Marcador, Pagina, Secao, SetasDoMe
 import { exigirLoginCompleto } from "@/lib/acesso/sessao";
 import { formatarValor } from "@/lib/contas/valor";
 import { diaEMes, hojeEmSaoPaulo, lerMes, limitesDoMes, mesCurto } from "@/lib/datas/mes";
+import { rotuloDaForma, type TipoDeConta } from "@/lib/despesas/formas";
 import { EditarMovimento, type MovimentoEditavel } from "./formularios";
 
 type Movimento = Omit<MovimentoEditavel, "tipo"> & {
@@ -23,7 +24,8 @@ type Movimento = Omit<MovimentoEditavel, "tipo"> & {
 // prevista de saída e o boleto a pagar ficam em Despesas.
 const NA_CONTA = "tipo.in.(entrada,transferencia,ajuste,pagamento_fatura),and(tipo.in.(saida,estorno),status.eq.realizada,conta_id.not.is.null)";
 const COLUNAS =
-  "id, tipo, valor, data, data_pagamento, conta_id, conta_destino_id, categoria_id, descricao, estabelecimento, motivo, status, estorno_de, conta_fixa_id, saldo_inicial, criado_em, fatura(mes_referencia, cartao_id)";
+  "id, tipo, valor, data, data_pagamento, forma, conta_id, conta_destino_id, categoria_id, descricao, estabelecimento, motivo, status, estorno_de, conta_fixa_id, saldo_inicial, criado_em, fatura(mes_referencia, cartao_id)";
+type Conta = { id: string; nome: string; tipo: TipoDeConta; arquivada: boolean };
 type Busca = Promise<{ mes?: string | string[] }>;
 
 export default function PaginaMovimentos({ searchParams }: { searchParams: Busca }) {
@@ -63,7 +65,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
       .order("criado_em", { ascending: false })
       .returns<Movimento[]>(),
     // Também as arquivadas, para dar nome aos movimentos antigos delas.
-    supabase.from("conta").select("id, nome, tipo, arquivada").order("nome"),
+    supabase.from("conta").select("id, nome, tipo, arquivada").order("nome").returns<Conta[]>(),
     supabase.from("cartao").select("id, nome"),
     supabase.from("categoria").select("id, nome").eq("tipo", "entrada").order("nome"),
     supabase.from("usuario").select("conta_principal_id").eq("id", id).maybeSingle(),
@@ -107,7 +109,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
   const nomeDoCartao = new Map(cartoes.data.map((c) => [c.id, c.nome]));
   const nomeDaCategoria = new Map(categorias.data.map((c) => [c.id, c.nome]));
   // Cartão de crédito não é conta: o dinheiro dele sai no pagamento da fatura.
-  const comSaldo = contas.data.filter((c) => !c.arquivada).map(({ id, nome }) => ({ id, nome }));
+  const comSaldo = contas.data.filter((c) => !c.arquivada).map(({ id, nome, tipo }) => ({ id, nome, tipo }));
   const cadastros = {
     contas: comSaldo,
     categorias: categorias.data,
@@ -190,6 +192,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
                             <p className="text-sm text-muted-foreground">
                               {[
                                 ROTULO_DO_TIPO[m.tipo],
+                                m.tipo === "entrada" && m.forma ? rotuloDaForma(m.forma) : null,
                                 m.tipo === "transferencia" ? m.descricao : nomeDaConta.get(m.conta_id),
                                 m.tipo === "entrada" && m.categoria_id ? nomeDaCategoria.get(m.categoria_id) : null,
                                 m.tipo === "ajuste" ? m.descricao : null,
