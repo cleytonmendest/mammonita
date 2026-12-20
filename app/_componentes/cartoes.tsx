@@ -20,15 +20,24 @@ function situacao(atual: ResumoDoCartao["atual"]) {
   return { texto: `Vence em ${diaEMes(atual.data!)}`, tom: "text-muted-foreground" };
 }
 
-// Um cartão de crédito na seção Cartões do painel: a fatura do mês no centro,
-// a do mês anterior à esquerda, a do próximo à direita, e o limite embaixo.
+// Um cartão de crédito na seção Cartões do painel: as datas da fatura do mês
+// embaixo do nome; a fatura do mês no centro, a do mês anterior à esquerda e a
+// do próximo à direita; e embaixo o limite usado, a barra e o disponível.
+// "Usado" é o limite menos o disponível (regra 38): todas as faturas não pagas.
 export function CartaoDoMes({ cartao, mes, tom }: { cartao: ResumoDoCartao; mes: string; tom: string }) {
   const { texto, tom: tomDaSituacao } = situacao(cartao.atual);
   return (
     <article className="flex w-full flex-col gap-4 rounded-3xl border border-black/5 bg-card p-4 text-card-foreground @4xl:p-5 dark:border-transparent">
       <div className="flex min-w-0 items-center gap-3">
         <Marcador icone={CreditCard} tom={tom} />
-        <h3 className="min-w-0 flex-1 truncate text-[15px] leading-[22px] font-medium">{cartao.nome}</h3>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <h3 className="truncate text-[15px] leading-[22px] font-medium">{cartao.nome}</h3>
+          {cartao.datas && (
+            <span className="truncate text-[13px] leading-[18px] text-muted-foreground tabular-nums">
+              Fecha {diaEMes(cartao.datas.fechamento)} · Vence {diaEMes(cartao.datas.vencimento)}
+            </span>
+          )}
+        </div>
       </div>
 
       <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-1">
@@ -49,7 +58,13 @@ export function CartaoDoMes({ cartao, mes, tom }: { cartao: ResumoDoCartao; mes:
         </div>
       </div>
 
-      <div className="mt-auto flex flex-col gap-2">
+      <div className="mt-auto flex flex-col gap-2 text-[13px] leading-[18px] whitespace-nowrap text-muted-foreground tabular-nums">
+        <div className="flex flex-wrap justify-between gap-x-2">
+          <span>
+            Usado <strong className="font-medium text-foreground">{formatarValor(cartao.emAberto)}</strong>
+          </span>
+          <span>{cartao.limite !== null ? `Limite ${formatarValor(cartao.limite)}` : "Sem limite"}</span>
+        </div>
         {cartao.usado !== null && (
           <div
             role="img"
@@ -59,26 +74,14 @@ export function CartaoDoMes({ cartao, mes, tom }: { cartao: ResumoDoCartao; mes:
             <div className="h-full rounded-full bg-primary" style={{ width: `${cartao.usado}%` }} />
           </div>
         )}
-        <div className="flex flex-wrap justify-between gap-x-2 text-[13px] leading-[18px] whitespace-nowrap text-muted-foreground tabular-nums">
-          {cartao.limite !== null ? (
-            <>
-              <span>
-                Disponível{" "}
-                <strong className={cn("font-medium text-foreground", cartao.disponivel! < 0 && "text-negativo")}>
-                  {formatarValor(cartao.disponivel!)}
-                </strong>
-              </span>
-              <span>Limite {formatarValor(cartao.limite)}</span>
-            </>
-          ) : (
-            <>
-              <span>
-                Em aberto <strong className="font-medium text-foreground">{formatarValor(cartao.emAberto)}</strong>
-              </span>
-              <span>Sem limite</span>
-            </>
-          )}
-        </div>
+        {cartao.disponivel !== null && (
+          <span>
+            Disponível{" "}
+            <strong className={cn("font-medium text-foreground", cartao.disponivel < 0 && "text-negativo")}>
+              {formatarValor(cartao.disponivel)}
+            </strong>
+          </span>
+        )}
       </div>
     </article>
   );
