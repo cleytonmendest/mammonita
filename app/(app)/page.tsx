@@ -5,9 +5,11 @@ import {
   ArrowUpRight,
   Calendar,
   ChevronRight,
+  CircleCheck,
   CreditCard,
   Inbox,
   Lock,
+  Receipt,
   TriangleAlert,
   Undo2,
 } from "lucide-react";
@@ -26,14 +28,16 @@ import {
   Valor,
 } from "@/app/_componentes/blocos";
 import { MesesDaProjecao } from "@/app/_componentes/projecao";
+import { Rosca } from "@/app/_componentes/rosca";
 import { buttonVariants } from "@/components/ui/button";
 import { exigirLoginCompleto } from "@/lib/acesso/sessao";
 import { formatarValor } from "@/lib/contas/valor";
 import { coresSemRepetir } from "@/lib/cores";
 import { coresDoDono } from "@/lib/cores-do-dono";
-import { diaEMes, hojeEmSaoPaulo, lerMes, mesCurto, nomeDoMes } from "@/lib/datas/mes";
-import type { TipoDeConta } from "@/lib/despesas/formas";
-import { barraDoOrcamento, textoDoOrcamento, totaisDosSaldos } from "@/lib/painel/contas";
+import { diaEMes, hojeEmSaoPaulo, lerMes, limitesDoMes, mesCurto, mesVizinho, nomeDoMes } from "@/lib/datas/mes";
+import { rotuloDaForma, type Forma, type TipoDeConta } from "@/lib/despesas/formas";
+import { textoDoOrcamento, totaisDosSaldos } from "@/lib/painel/contas";
+import { contasAPagar, contasPagas, emFrase, fatiasDoOrcamento } from "@/lib/painel/contas-do-mes";
 import {
   mesesDaProjecao,
   projetar,
@@ -56,6 +60,18 @@ type Fluxo = { entradas: number; saidas: number; estornos: number; resultado: nu
 type Fatura = { fatura_id: string; cartao: string; mes_referencia: string; vencimento: string; status: string; total: number };
 type Prevista = { id: string; valor: number; data: string; conta_fixa_id: string };
 type Busca = Promise<{ mes?: string | string[] }>;
+type DoBanco = {
+  id: string;
+  valor: number;
+  descricao: string | null;
+  estabelecimento: string | null;
+  conta_fixa_id: string | null;
+};
+type PrevistaAPagar = DoBanco & { data: string; mes_conta_fixa: string };
+type DespesaAPagar = DoBanco & { data: string };
+type PagaDaConta = DoBanco & { data: string; data_pagamento: string | null; forma: Forma; conta_id: string | null };
+type CompraDaFatura = DoBanco & { fatura_id: string; cartao_id: string | null };
+type Nome = { id: string; nome: string };
 
 
 const TIPO_DA_CONTA: Record<TipoDeConta, string> = {
@@ -74,34 +90,6 @@ export default function Painel({ searchParams }: { searchParams: Busca }) {
   );
 }
 
-// A barra do orçamento: o gasto, o previsto logo depois e a marca de onde o
-// orçamento termina, quando o total passa dele.
-function Barra({
-  barra,
-  trilho = "bg-muted",
-}: {
-  barra: NonNullable<ReturnType<typeof barraDoOrcamento>>;
-  trilho?: string;
-}) {
-  return (
-    <div aria-hidden className={cn("relative flex h-2.5 overflow-hidden rounded-full", trilho)}>
-      <div className={barra.passou ? "bg-negativo" : "bg-primary"} style={{ width: `${barra.gasto}%` }} />
-      <div className="bg-aviso/60" style={{ width: `${barra.previsto}%` }} />
-      {barra.limite < 100 && <div className="absolute inset-y-0 w-0.5 bg-foreground" style={{ left: `${barra.limite}%` }} />}
-    </div>
-  );
-}
-
-function Porcentagem({ gasto, orcamento }: { gasto: number; orcamento: number | null }) {
-  if (orcamento === null || orcamento <= 0) return null;
-  const passou = gasto > orcamento;
-  return (
-    <span className={cn("text-xs font-medium tabular-nums", passou ? "text-negativo" : "text-muted-foreground")}>
-      {Math.round((gasto / orcamento) * 100)}%
-    </span>
-  );
-}
-
 const ERRO = <Falha>Não deu para carregar o painel. Atualize a página.</Falha>;
 
 async function Conteudo({ searchParams }: { searchParams: Busca }) {
@@ -111,6 +99,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
   const mes = lerMes(typeof pedido === "string" ? pedido : undefined, hoje);
   const primeiroDia = `${mes}-01`;
   const mesesAFrente = mesesDaProjecao(hoje);
+  const { inicio, fim } = limitesDoMes(mes);
 
   const [
     perfil,
@@ -127,6 +116,12 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
     naoAuditadas,
     previstasAFrente,
     cores,
+    previstasAPagar,
+    despesasAPagar,
+    pagasDaConta,
+    pagamentosDoMes,
+    nomesDasContas,
+    nomesDosCartoes,
   ] = await Promise.all([
       supabase.from("usuario").select("nome").eq("id", id).maybeSingle(),
       supabase.rpc("saldos"),
@@ -165,6 +160,41 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
         .lte("mes_conta_fixa", `${mesesAFrente[mesesAFrente.length - 1]}-01`)
         .returns<PrevistaDaProjecao[]>(),
       coresDoDono(supabase),
+      // Contas a pagar: as previstas de saída até o mês seguinte, para achar as atrasadas e as próximas.
+      supabase
+        .from("movimento")
+        .select("id, valor, data, mes_conta_fixa, conta_fixa_id, descricao, estabelecimento")
+        .eq("tipo", "saida")
+        .eq("status", "prevista")
+        .lt("mes_conta_fixa", `${mesVizinho(mes, 2)}-01`)
+        .returns<PrevistaAPagar[]>(),
+      supabase
+        .from("movimento")
+        .select("id, valor, data, conta_fixa_id, descricao, estabelecimento")
+        .eq("tipo", "saida")
+        .eq("status", "a_pagar")
+        .returns<DespesaAPagar[]>(),
+      // Contas pagas: o que saiu direto da conta no mês, pela data em que o dinheiro saiu.
+      supabase
+        .from("movimento")
+        .select("id, valor, data, data_pagamento, forma, conta_id, conta_fixa_id, descricao, estabelecimento")
+        .eq("tipo", "saida")
+        .eq("status", "realizada")
+        .neq("forma", "credito")
+        .or(
+          `and(data_pagamento.gte.${inicio},data_pagamento.lt.${fim}),and(data_pagamento.is.null,data.gte.${inicio},data.lt.${fim})`,
+        )
+        .returns<PagaDaConta[]>(),
+      // E as faturas pagas no mês, pela data do pagamento.
+      supabase
+        .from("movimento")
+        .select("fatura_id, data")
+        .eq("tipo", "pagamento_fatura")
+        .gte("data", inicio)
+        .lt("data", fim)
+        .returns<{ fatura_id: string; data: string }[]>(),
+      supabase.from("conta").select("id, nome").returns<Nome[]>(),
+      supabase.from("cartao").select("id, nome").returns<Nome[]>(),
     ]);
   if (
     perfil.error ||
@@ -179,10 +209,29 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
     entradasAtrasadas.error ||
     duvidas.error ||
     naoAuditadas.error ||
-    previstasAFrente.error
+    previstasAFrente.error ||
+    previstasAPagar.error ||
+    despesasAPagar.error ||
+    pagasDaConta.error ||
+    pagamentosDoMes.error ||
+    nomesDasContas.error ||
+    nomesDosCartoes.error
   ) {
     return ERRO;
   }
+
+  // As compras das faturas pagas no mês, que entram uma a uma em Contas pagas.
+  const faturasPagas = pagamentosDoMes.data.map((p) => p.fatura_id).filter(Boolean);
+  const compras =
+    faturasPagas.length > 0
+      ? await supabase
+          .from("movimento")
+          .select("id, valor, fatura_id, cartao_id, conta_fixa_id, descricao, estabelecimento")
+          .eq("tipo", "saida")
+          .in("fatura_id", faturasPagas)
+          .returns<CompraDaFatura[]>()
+      : { data: [] as CompraDaFatura[], error: null };
+  if (compras.error) return ERRO;
 
   // O cliente não tem os tipos do banco: as funções de leitura voltam como listas.
   const contas = (saldos.data as Saldo[]).map((s) => ({
@@ -221,7 +270,6 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
 
   const temPoupanca = contas.some((c) => c.tipo === "poupanca");
   const totalDoMes = { gasto: gastoDoMes, previsto: previstoDoMes, orcamento: orcado > 0 ? orcado : null };
-  const barraDoMes = barraDoOrcamento(totalDoMes);
   const projecao = projetar(mesesAFrente, previstasAFrente.data, aPagar);
 
   // Saldos: as três contas com mais saldo, e o resto somado numa linha.
@@ -233,43 +281,50 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
   const comGasto = linhas
     .filter((l) => l.gasto > 0)
     .sort((a, b) => b.gasto - a.gasto || a.nome.localeCompare(b.nome, "pt-BR"));
-  const maiorGasto = comGasto[0]?.gasto ?? 0;
   const semOrcamento = linhas.every((l) => l.orcamento === null);
 
-  // Faturas a pagar: o mês mais próximo em aberto, e o resto numa frase.
-  const mesDaFatura = aPagar[0]?.mes_referencia.slice(0, 7);
-  const doMes = aPagar.filter((f) => f.mes_referencia.slice(0, 7) === mesDaFatura);
-  const depois = aPagar.filter((f) => f.mes_referencia.slice(0, 7) !== mesDaFatura);
-  const proximaDepois = depois.map((f) => f.vencimento).sort()[0];
-  const totalDaFatura = doMes.reduce((soma, f) => soma + f.total, 0);
+  const fatias = fatiasDoOrcamento(
+    comGasto.map((l) => ({ chave: l.categoria_id ?? "sem-categoria", nome: l.nome, gasto: l.gasto })),
+  );
 
-  const linhaDoOrcamento = (l: (typeof comGasto)[number]) => {
-    const barra = barraDoOrcamento(l);
-    return (
-      <li key={l.categoria_id ?? "sem-categoria"} className="flex flex-col gap-2">
-        <div className="flex items-center gap-2.5">
-          <span aria-hidden className={cn("size-2.5 shrink-0 rounded-full", PONTO_DA_COR[cores.categoria(l.nome)])} />
-          <span className="min-w-0 flex-1 break-words">{l.nome}</span>
-          {barra ? (
-            <Porcentagem gasto={l.gasto} orcamento={l.orcamento} />
-          ) : (
-            <Valor valor={l.gasto} className="whitespace-nowrap" />
-          )}
-        </div>
-        {barra ? (
-          <Barra barra={barra} />
-        ) : (
-          // Sem orçamento, a barra cinza compara com a categoria que mais gastou.
-          <div aria-hidden className="flex h-2.5 overflow-hidden rounded-full bg-muted">
-            <div className="bg-muted-foreground/45" style={{ width: `${maiorGasto > 0 ? (l.gasto / maiorGasto) * 100 : 0}%` }} />
-          </div>
-        )}
-        <p className={cn("text-[13px] leading-[18px]", barra?.passou ? "text-negativo" : "text-muted-foreground")}>
-          {barra ? textoDoOrcamento(l) : `${Math.round((l.gasto / gastoDoMes) * 100)}% dos gastos do mês`}
-        </p>
-      </li>
-    );
-  };
+  // Contas a pagar e Contas pagas, do mês escolhido.
+  const mesPorExtenso = nomeDoMes(mes).split(" de ")[0].toLowerCase();
+  const nomeDe = (m: DoBanco) =>
+    m.estabelecimento ?? m.descricao ?? (m.conta_fixa_id ? nomeDaFixa.get(m.conta_fixa_id) : undefined) ?? "Despesa sem descrição";
+  const aPagarNoMes = contasAPagar({
+    mes,
+    hoje,
+    faturas: aPagar,
+    previstas: previstasAPagar.data.map((p) => ({
+      id: p.id,
+      nome: (p.conta_fixa_id ? nomeDaFixa.get(p.conta_fixa_id) : undefined) ?? p.descricao ?? "Conta fixa",
+      valor: Number(p.valor),
+      data: p.data,
+      mes_conta_fixa: p.mes_conta_fixa,
+    })),
+    despesas: despesasAPagar.data.map((d) => ({ id: d.id, nome: nomeDe(d), valor: Number(d.valor), data: d.data })),
+  });
+  const nomeDaConta = new Map(nomesDasContas.data.map((c) => [c.id, c.nome]));
+  const nomeDoCartao = new Map(nomesDosCartoes.data.map((c) => [c.id, c.nome]));
+  const pagas = contasPagas({
+    daConta: pagasDaConta.data.map((d) => ({
+      id: d.id,
+      nome: nomeDe(d),
+      valor: Number(d.valor),
+      data: d.data_pagamento ?? d.data,
+      forma: d.forma,
+      conta: (d.conta_id ? nomeDaConta.get(d.conta_id) : undefined) ?? "Conta",
+    })),
+    compras: compras.data.map((c) => ({
+      id: c.id,
+      nome: nomeDe(c),
+      valor: Number(c.valor),
+      fatura_id: c.fatura_id,
+      cartao: (c.cartao_id ? nomeDoCartao.get(c.cartao_id) : undefined) ?? "Cartão",
+    })),
+    pagamentos: pagamentosDoMes.data,
+  });
+  const mesJaChegou = mes <= hoje.slice(0, 7);
 
   return (
     <>
@@ -454,7 +509,151 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
         </div>
       </Secao>
 
+      {/* Duas colunas no computador: o que falta pagar ao lado do que foi pago, e embaixo Orçamento e Previstos. */}
       <div className={GRADE}>
+        <Secao
+          titulo="Contas a pagar"
+          descricao={`Tudo o que falta pagar em ${mesPorExtenso}: faturas, contas fixas e outras despesas, mais as atrasadas.`}
+        >
+          {aPagarNoMes.doMes.length === 0 ? (
+            <div className="flex flex-col gap-4">
+              <div className="flex items-center gap-3 rounded-[22px] bg-muted p-4">
+                <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-full bg-positivo/15 text-positivo">
+                  <CircleCheck className="size-5" />
+                </span>
+                <div className="flex min-w-0 flex-col gap-0.5 text-sm">
+                  <p className="text-[15px] leading-[22px] font-medium">Nada falta pagar em {mesPorExtenso}</p>
+                  <p className="text-muted-foreground">
+                    {mesJaChegou
+                      ? "As faturas e as contas fixas do mês já foram pagas."
+                      : "Nenhuma fatura nem conta fixa para este mês ainda."}
+                  </p>
+                </div>
+              </div>
+              {aPagarNoMes.proximas && (
+                <p className="text-sm text-muted-foreground">
+                  {aPagarNoMes.proximas.nomes.length === 1 ? "A próxima vence" : "As próximas vencem"} em{" "}
+                  {diaEMes(aPagarNoMes.proximas.vencimento)}: {emFrase(aPagarNoMes.proximas.nomes)},{" "}
+                  {formatarValor(aPagarNoMes.proximas.total)}.
+                </p>
+              )}
+            </div>
+          ) : (
+            <div className="flex flex-col gap-4">
+              <ul className="flex flex-col gap-1">
+                {aPagarNoMes.doMes.map((c) => {
+                  const venceu = c.tipo !== "despesa" && c.vencimento < hoje;
+                  const destino =
+                    c.tipo === "fatura"
+                      ? `/faturas?mes=${c.mes}`
+                      : c.tipo === "prevista"
+                        ? `/contas-fixas?mes=${c.mes}`
+                        : `/despesas?mes=${c.mes}`;
+                  const cor = c.tipo === "prevista" ? corDaFixa.get(c.nome) : undefined;
+                  const marcador =
+                    c.tipo === "fatura" ? (
+                      <Marcador icone={CreditCard} tom={TOM_DA_COR[cores.cartao(c.nome)]} />
+                    ) : c.tipo === "prevista" ? (
+                      <Marcador icone={Calendar} tom={cor ? TOM_DA_COR[cor] : undefined} />
+                    ) : (
+                      <Marcador icone={Receipt} />
+                    );
+                  const quando =
+                    c.tipo === "despesa"
+                      ? `de ${diaEMes(c.vencimento)}`
+                      : venceu
+                        ? `venceu em ${diaEMes(c.vencimento)}`
+                        : `vence em ${diaEMes(c.vencimento)}`;
+                  const rotulo = c.tipo === "fatura" ? "Fatura" : c.tipo === "prevista" ? "Prevista" : "A pagar";
+                  return (
+                    <li key={`${c.tipo}-${c.id}`}>
+                      <Link href={destino} className="-mx-2 block rounded-2xl px-2 py-1 transition-colors hover:bg-muted">
+                        <Linha
+                          marcador={marcador}
+                          titulo={c.nome}
+                          detalhe={
+                            <span className={venceu ? "font-medium text-negativo" : undefined}>
+                              {rotulo} · {quando}
+                            </span>
+                          }
+                          valor={
+                            <span className="flex items-center justify-end gap-1.5">
+                              {c.fechada && <Lock aria-label="Fechada" className="size-3.5 text-muted-foreground" />}
+                              <Valor valor={c.valor} />
+                            </span>
+                          }
+                        />
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+              <Destaque className="flex items-center justify-between gap-3 text-sm">
+                <p>Falta pagar</p>
+                <Valor valor={aPagarNoMes.total} className="font-medium" />
+              </Destaque>
+            </div>
+          )}
+        </Secao>
+
+        <Secao
+          titulo="Contas pagas"
+          descricao={`Despesas pagas em ${mesPorExtenso}. As compras de uma fatura paga no mês entram uma a uma.`}
+          acao={
+            <Link href={`/movimentos?mes=${mes}`} className={PILULA}>
+              Ver todas
+            </Link>
+          }
+        >
+          {pagas.quantidade === 0 ? (
+            <Vazio>Nenhuma despesa paga neste mês.</Vazio>
+          ) : (
+            <div className="flex flex-col gap-4">
+              <div className="grid grid-cols-2 gap-4">
+                <Numero
+                  rotulo="Direto da conta"
+                  legenda={pagas.daConta.quantidade === 1 ? "1 pagamento" : `${pagas.daConta.quantidade} pagamentos`}
+                >
+                  <Valor valor={pagas.daConta.total} />
+                </Numero>
+                <Numero
+                  rotulo="Pelo cartão"
+                  legenda={`${pagas.peloCartao.quantidade === 1 ? "1 compra" : `${pagas.peloCartao.quantidade} compras`} em ${
+                    pagas.peloCartao.faturas === 1 ? "1 fatura" : `${pagas.peloCartao.faturas} faturas`
+                  }`}
+                >
+                  <Valor valor={pagas.peloCartao.total} />
+                </Numero>
+              </div>
+              <p className="text-[13px] leading-[18px] text-muted-foreground">Maiores do mês</p>
+              <ul className="flex flex-col gap-3">
+                {pagas.maiores.map((c) => (
+                  <li key={c.id}>
+                    <Linha
+                      marcador={
+                        c.origem === "cartao" ? (
+                          <Marcador icone={CreditCard} tom={TOM_DA_COR[cores.cartao(c.onde)]} />
+                        ) : (
+                          <Marcador icone={ArrowUpRight} tom={TOM_DA_COR[cores.conta(c.onde)]} />
+                        )
+                      }
+                      titulo={c.nome}
+                      detalhe={`${diaEMes(c.data)} · ${
+                        c.origem === "cartao" ? `Fatura ${c.onde}` : rotuloDaForma(c.forma as Forma)
+                      }`}
+                      valor={<Valor valor={c.valor} />}
+                    />
+                  </li>
+                ))}
+              </ul>
+              <Destaque className="flex items-center justify-between gap-3 text-sm">
+                <p>Total pago em {mesPorExtenso}</p>
+                <Valor valor={pagas.total} className="font-medium" />
+              </Destaque>
+            </div>
+          )}
+        </Secao>
+
         <Secao titulo="Orçamento" descricao="O crédito conta no mês do vencimento da fatura.">
           {linhas.length === 0 ? (
             <Vazio>
@@ -474,99 +673,59 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
                   </Link>
                 </div>
               )}
-              {comGasto.length === 0 ? (
+              {fatias.length === 0 ? (
                 <Vazio>Nenhum gasto neste mês.</Vazio>
               ) : (
-                <ul className="flex flex-col gap-4">{comGasto.slice(0, 5).map(linhaDoOrcamento)}</ul>
+                <Rosca
+                  fatias={fatias}
+                  total={gastoDoMes}
+                  rotulo="Gastos do mês"
+                  corDa={(f) => (f.chave === "outras" ? "outras" : cores.categoria(f.nome))}
+                />
               )}
-              {comGasto.length > 5 && (
+              {!semOrcamento && (
+                <Destaque className="text-sm">
+                  <p>Orçamento do mês</p>
+                  <p className="mt-0.5 text-muted-foreground">{textoDoOrcamento(totalDoMes)}</p>
+                </Destaque>
+              )}
+              {(comGasto.length > 5 || !semOrcamento) && comGasto.length > 0 && (
                 <details className="group">
-                  <summary className="flex min-h-11 cursor-pointer list-none items-center text-sm text-primary [&::-webkit-details-marker]:hidden">
-                    <span className="group-open:hidden">Ver as {comGasto.length} categorias</span>
-                    <span className="hidden group-open:inline">Ver só as 5 maiores</span>
+                  <summary className="flex min-h-11 cursor-pointer list-none items-center self-start text-sm text-primary [&::-webkit-details-marker]:hidden">
+                    <span className="group-open:hidden">
+                      {comGasto.length === 1 ? "Ver a categoria" : `Ver as ${comGasto.length} categorias`}
+                    </span>
+                    <span className="hidden group-open:inline">Esconder as categorias</span>
                   </summary>
-                  <ul className="mt-2 flex flex-col gap-4">{comGasto.slice(5).map(linhaDoOrcamento)}</ul>
+                  <ul className="mt-2 flex flex-col gap-3">
+                    {comGasto.map((l) => {
+                      const passou = l.orcamento !== null && l.gasto + l.previsto > l.orcamento;
+                      return (
+                        <li key={l.categoria_id ?? "sem-categoria"} className="flex flex-col gap-0.5">
+                          <div className="flex items-center gap-2.5">
+                            <span aria-hidden className={cn("size-2.5 shrink-0 rounded-full", PONTO_DA_COR[cores.categoria(l.nome)])} />
+                            <span className="min-w-0 flex-1 break-words">{l.nome}</span>
+                            <Valor valor={l.gasto} className="whitespace-nowrap" />
+                          </div>
+                          {l.orcamento !== null && (
+                            <p className={cn("pl-5 text-[13px] leading-[18px]", passou ? "text-negativo" : "text-muted-foreground")}>
+                              {textoDoOrcamento(l)}
+                            </p>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
                 </details>
               )}
-              <Destaque className="text-sm">
-                <div className="flex items-center justify-between gap-3">
-                  <p>Total do mês</p>
-                  <Valor valor={gastoDoMes} className="font-medium" />
-                </div>
-                {barraDoMes && (
-                  <>
-                    <div className="mt-2">
-                      <Barra barra={barraDoMes} trilho="bg-card" />
-                    </div>
-                    <p className="mt-1.5 text-muted-foreground">{textoDoOrcamento(totalDoMes)}</p>
-                  </>
-                )}
-              </Destaque>
             </div>
           )}
         </Secao>
 
-        <div className="flex min-w-0 flex-col gap-5">
           <Secao
-            titulo="Faturas a pagar"
-            descricao="Todas as que ainda não foram pagas, de qualquer mês."
-            acao={
-              <Link href="/faturas" className={PILULA}>
-                Ver faturas
-              </Link>
-            }
+            titulo="Previstos"
+            descricao="Contas fixas do mês ainda sem lançamento, de entrada e de saída. Só contam depois que você confirma."
           >
-            {aPagar.length === 0 || !mesDaFatura ? (
-              <Vazio>Nenhuma fatura a pagar.</Vazio>
-            ) : (
-              <div className="flex flex-col gap-4">
-                <p className="text-[13px] leading-[18px] text-muted-foreground first-letter:uppercase">
-                  {nomeDoMes(mesDaFatura)}
-                </p>
-                <ul className="flex flex-col gap-1">
-                  {doMes.map((f) => {
-                    const vencida = f.vencimento < hoje;
-                    return (
-                      <li key={f.fatura_id}>
-                        <Link
-                          href={`/faturas?mes=${mesDaFatura}`}
-                          className="-mx-2 block rounded-2xl px-2 py-1 transition-colors hover:bg-muted"
-                        >
-                          <Linha
-                            marcador={<Marcador icone={CreditCard} tom={TOM_DA_COR[cores.cartao(f.cartao)]} />}
-                            titulo={f.cartao}
-                            detalhe={
-                              <span className={vencida ? "font-medium text-negativo" : undefined}>
-                                {vencida ? `Venceu em ${diaEMes(f.vencimento)} e não foi paga` : `Vence em ${diaEMes(f.vencimento)}`}
-                              </span>
-                            }
-                            valor={
-                              <span className="flex items-center justify-end gap-1.5">
-                                {f.status === "fechada" && <Lock aria-label="Fechada" className="size-3.5 text-muted-foreground" />}
-                                <Valor valor={f.total} />
-                              </span>
-                            }
-                          />
-                        </Link>
-                      </li>
-                    );
-                  })}
-                </ul>
-                <Destaque className="flex items-center justify-between gap-3 text-sm">
-                  <p>Total de {nomeDoMes(mesDaFatura).split(" de ")[0]}</p>
-                  <Valor valor={totalDaFatura} className="font-medium" />
-                </Destaque>
-                {depois.length > 0 && proximaDepois && (
-                  <p className="text-sm text-muted-foreground">
-                    E mais {depois.length === 1 ? "uma fatura futura" : `${depois.length} faturas futuras`}. A próxima vence
-                    em {diaEMes(proximaDepois)}.
-                  </p>
-                )}
-              </div>
-            )}
-          </Secao>
-
-          <Secao titulo="Previstos" descricao="Contas fixas do mês ainda sem lançamento.">
             {previstas.length === 0 ? (
               <Vazio>
                 {mes > hoje.slice(0, 7)
@@ -607,7 +766,6 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
               </div>
             )}
           </Secao>
-        </div>
       </div>
     </>
   );

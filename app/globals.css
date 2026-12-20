@@ -17,6 +17,7 @@
   --color-serie-faturas: var(--serie-faturas);
   --color-serie-fixas: var(--serie-fixas);
   --color-serie-sobra: var(--serie-sobra);
+  --color-serie-outras: var(--serie-outras);
   --color-marcador-sky: #0ea5e9;
   --color-marcador-sky-icone: var(--marcador-sky-icone);
   --color-marcador-violet: #8b5cf6;
@@ -98,6 +99,7 @@
   --serie-faturas: #e08a3c;
   --serie-fixas: var(--primary);
   --serie-sobra: #9fd8b4;
+  --serie-outras: #a1a1aa;
   /* Ícone dos marcadores: no claro, um tom mais escuro da cor; no escuro, a própria cor. */
   --marcador-sky-icone: #0369a1;
   --marcador-violet-icone: #6d28d9;
@@ -147,6 +149,7 @@
     --negativo: #f08a80;
     --aviso: #f2c46d;
     --serie-fixas: var(--primary);
+    --serie-outras: #5b5b63;
     --marcador-sky-icone: #0ea5e9;
     --marcador-violet-icone: #8b5cf6;
     --marcador-orange-icone: #f97316;
