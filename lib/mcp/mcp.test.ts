@@ -202,6 +202,32 @@ describe("servidor MCP", () => {
     ]);
   });
 
+  it("o orçamento traz a porcentagem e a situação das categorias com limite", async () => {
+    const { ctx } = contextoFalso({
+      data: [
+        { categoria_id: "t", nome: "Transporte", orcamento: 1800, gasto: 2079.28, previsto: 0 },
+        { categoria_id: "a", nome: "Assinaturas", orcamento: 1600, gasto: 1510.54, previsto: 0 },
+        { categoria_id: "c", nome: "Casa", orcamento: 1200, gasto: 824.49, previsto: 900 },
+        { categoria_id: "l", nome: "Lazer", orcamento: null, gasto: 50, previsto: 0 },
+      ],
+      error: null,
+    });
+    const { result } = await chamar(ctx, {
+      method: "tools/call",
+      params: { name: "gastos_por_categoria", arguments: { meses: 1, ate: "2026-12" } },
+    });
+    const { categorias } = JSON.parse((result?.content as { text: string }[])[0].text) as {
+      categorias: { nome: string; por_mes: Record<string, { porcentagem: number | null; situacao: string | null }> }[];
+    };
+    expect(categorias.map((c) => [c.nome, c.por_mes["2026-12"].porcentagem, c.por_mes["2026-12"].situacao])).toEqual([
+      ["Transporte", 116, "passou"],
+      ["Assinaturas", 94, "perto"],
+      // O previsto não muda a situação.
+      ["Casa", 69, "dentro"],
+      ["Lazer", null, null],
+    ]);
+  });
+
   it("a recusa do banco volta como erro da ferramenta, em português", async () => {
     const { ctx } = contextoFalso({ data: null, error: erro("22023", "Algo feito depois depende desta operação") });
     const { result } = await chamar(ctx, {

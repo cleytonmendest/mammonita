@@ -7,6 +7,7 @@ import {
   ChevronRight,
   CircleCheck,
   CreditCard,
+  Gauge,
   Inbox,
   Lock,
   Receipt,
@@ -45,7 +46,15 @@ import {
   type LimiteDoCartao,
   type PagamentoDaFatura,
 } from "@/lib/painel/cartoes";
-import { textoDoOrcamento, totaisDosSaldos } from "@/lib/painel/contas";
+import {
+  avisoDoOrcamento,
+  barraDoOrcamento,
+  categoriasComLimite,
+  textoDaBarra,
+  textoDoOrcamento,
+  totaisDosSaldos,
+  totalComLimite,
+} from "@/lib/painel/contas";
 import { contasAPagar, contasPagas, fatiasDoOrcamento } from "@/lib/painel/contas-do-mes";
 import {
   mesesDaProjecao,
@@ -109,6 +118,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
   const mes = lerMes(typeof pedido === "string" ? pedido : undefined, hoje);
   const primeiroDia = `${mes}-01`;
   const mesesAFrente = mesesDaProjecao(hoje);
+  const mesDeHoje = hoje.slice(0, 7);
   const { inicio, fim } = limitesDoMes(mes);
 
   const [
@@ -135,6 +145,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
     cartoesAtivos,
     limitesDosCartoes,
     faturasDosCartoes,
+    orcamentoDeHoje,
   ] = await Promise.all([
       supabase.from("usuario").select("nome").eq("id", id).maybeSingle(),
       supabase.rpc("saldos"),
@@ -217,6 +228,8 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
         .gte("mes_referencia", `${mesVizinho(mes, -1)}-01`)
         .lte("mes_referencia", `${mesVizinho(mes, 1)}-01`)
         .returns<FaturaDoCartao[]>(),
+      // O aviso do orçamento é sempre do mês de hoje.
+      mes === mesDeHoje ? null : supabase.rpc("orcamento_do_mes", { mes: `${mesDeHoje}-01` }),
     ]);
   if (
     perfil.error ||
@@ -240,7 +253,8 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
     nomesDosCartoes.error ||
     cartoesAtivos.error ||
     limitesDosCartoes.error ||
-    faturasDosCartoes.error
+    faturasDosCartoes.error ||
+    orcamentoDeHoje?.error
   ) {
     return ERRO;
   }
@@ -304,16 +318,11 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
     .map((f) => ({ ...f, total: Number(f.total) }))
     .sort((a, b) => a.mes_referencia.localeCompare(b.mes_referencia) || a.vencimento.localeCompare(b.vencimento));
   const totais = totaisDosSaldos(contas);
-  const linhas = (orcamento.data as Orcamento[]).map((o) => ({
-    ...o,
-    nome: o.nome ?? "Sem categoria",
-    gasto: Number(o.gasto),
-    previsto: Number(o.previsto),
-    orcamento: o.orcamento === null ? null : Number(o.orcamento),
-  }));
+  const linhas = linhasDoOrcamento(orcamento.data as Orcamento[]);
   const gastoDoMes = linhas.reduce((soma, l) => soma + l.gasto, 0);
-  const previstoDoMes = linhas.reduce((soma, l) => soma + l.previsto, 0);
-  const orcado = linhas.reduce((soma, l) => soma + (l.orcamento ?? 0), 0);
+  const avisoDoMes = avisoDoOrcamento(
+    orcamentoDeHoje ? linhasDoOrcamento(orcamentoDeHoje.data as Orcamento[]) : linhas,
+  );
   const caixa = (fluxo.data as Fluxo[])[0] ?? { entradas: 0, saidas: 0, estornos: 0, resultado: 0 };
   const nomeDaFixa = new Map(fixas.data.map((f) => [f.id, f.nome]));
   const corDaFixa = coresSemRepetir(fixas.data.map((f) => f.nome));
@@ -328,7 +337,6 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
   const aConferir = naoAuditadas.count ?? 0;
 
   const temPoupanca = contas.some((c) => c.tipo === "poupanca");
-  const totalDoMes = { gasto: gastoDoMes, previsto: previstoDoMes, orcamento: orcado > 0 ? orcado : null };
   const projecao = projetar(mesesAFrente, previstasAFrente.data, aPagar);
 
   // Saldos: as três contas com mais saldo, e o resto somado numa linha.
@@ -336,11 +344,14 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
   const outras = porSaldo.slice(3);
   const somaDasOutras = Math.round(outras.reduce((soma, c) => soma + c.saldo, 0) * 100) / 100;
 
-  // Orçamento: as categorias com gasto no mês, da maior para a menor.
+  // Orçamento: as barras das categorias com limite, das mais apertadas para as
+  // mais folgadas, e a lista de todas as categorias com gasto no mês.
+  const comLimite = categoriasComLimite(linhas);
+  const totalDosLimites = totalComLimite(linhas);
   const comGasto = linhas
     .filter((l) => l.gasto > 0)
     .sort((a, b) => b.gasto - a.gasto || a.nome.localeCompare(b.nome, "pt-BR"));
-  const semOrcamento = linhas.every((l) => l.orcamento === null);
+  const semOrcamento = comLimite.length === 0;
 
   const fatias = fatiasDoOrcamento(
     comGasto.map((l) => ({ chave: l.categoria_id ?? "sem-categoria", nome: l.nome, gasto: l.gasto })),
@@ -413,6 +424,20 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
               ? `${negativas[0].nome} está com saldo negativo`
               : `${negativas.length} contas estão com saldo negativo`}
             {negativas.every((c) => c.disponivel >= 0) ? ", dentro do cheque especial." : "."}
+          </span>
+          <ChevronRight className="size-5 shrink-0 text-muted-foreground" />
+        </Link>
+      )}
+
+      {avisoDoMes && (
+        <Link
+          href="/#orcamento"
+          className="flex items-center gap-3 rounded-3xl bg-aviso/10 p-4 transition-colors hover:bg-aviso/15"
+        >
+          <Marcador icone={Gauge} tom="bg-aviso/20 text-aviso" />
+          <span className="min-w-0 flex-1">
+            <strong className="font-medium">{avisoDoMes.destaque}</strong>
+            {avisoDoMes.resto}
           </span>
           <ChevronRight className="size-5 shrink-0 text-muted-foreground" />
         </Link>
@@ -755,7 +780,18 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
 
       {/* Embaixo, Orçamento e Previstos. */}
       <div className={GRADE}>
-        <Secao titulo="Orçamento" descricao="O crédito conta no mês do vencimento da fatura.">
+        <Secao
+          id="orcamento"
+          titulo="Orçamento"
+          descricao="Quanto cada categoria já gastou do limite do mês. O crédito conta no mês do vencimento da fatura."
+          acao={
+            !semOrcamento && (
+              <Link href="/categorias" className={PILULA}>
+                Definir limites
+              </Link>
+            )
+          }
+        >
           {linhas.length === 0 ? (
             <Vazio>
               Nenhuma categoria de gasto ainda. Cadastre em{" "}
@@ -766,30 +802,48 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
             </Vazio>
           ) : (
             <div className="flex flex-col gap-4">
-              {semOrcamento && (
+              {semOrcamento ? (
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-[22px] border border-dashed border-border px-4 py-3">
-                  <span className="text-sm">Nenhuma categoria tem orçamento ainda.</span>
+                  <span className="min-w-0 flex-[1_1_240px] text-sm">
+                    Nenhuma categoria tem limite ainda. Com um limite, a categoria ganha uma barra do mês, e o painel
+                    avisa quando ela chega perto e quando passa.
+                  </span>
                   <Link href="/categorias" className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-8 rounded-full px-3 text-[13px]")}>
-                    Definir orçamentos
+                    Definir limites
                   </Link>
                 </div>
-              )}
-              {fatias.length === 0 ? (
-                <Vazio>Nenhum gasto neste mês.</Vazio>
               ) : (
-                <Rosca
-                  fatias={fatias}
-                  total={gastoDoMes}
-                  rotulo="Gastos do mês"
-                  corDa={(f) => (f.chave === "outras" ? "outras" : cores.categoria(f.chave === "sem-categoria" ? null : f.chave))}
-                />
+                <>
+                  <Destaque className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
+                    <span>
+                      {totalDosLimites.quantas === 1 ? "1 categoria com limite" : `${totalDosLimites.quantas} categorias com limite`}
+                    </span>
+                    <span className="font-medium whitespace-nowrap tabular-nums">
+                      {formatarValor(totalDosLimites.gasto)} de {formatarValor(totalDosLimites.orcamento)}
+                    </span>
+                  </Destaque>
+                  <ul className="flex flex-col gap-4">
+                    {comLimite.map((l) => (
+                      <li key={l.categoria_id ?? "sem-categoria"}>
+                        <BarraDaCategoria linha={l} ponto={PONTO_DA_COR[cores.categoria(l.categoria_id)]} />
+                      </li>
+                    ))}
+                  </ul>
+                </>
               )}
-              {!semOrcamento && (
-                <Destaque className="text-sm">
-                  <p>Orçamento do mês</p>
-                  <p className="mt-0.5 text-muted-foreground">{textoDoOrcamento(totalDoMes)}</p>
-                </Destaque>
-              )}
+              <div className="flex flex-col gap-4 border-t border-border pt-4">
+                <p className="text-[13px] leading-[18px] text-muted-foreground">Todos os gastos do mês</p>
+                {fatias.length === 0 ? (
+                  <Vazio>Nenhum gasto neste mês.</Vazio>
+                ) : (
+                  <Rosca
+                    fatias={fatias}
+                    total={gastoDoMes}
+                    rotulo="Gastos do mês"
+                    corDa={(f) => (f.chave === "outras" ? "outras" : cores.categoria(f.chave === "sem-categoria" ? null : f.chave))}
+                  />
+                )}
+              </div>
               {(comGasto.length > 5 || !semOrcamento) && comGasto.length > 0 && (
                 <details className="group">
                   <summary className="flex min-h-11 cursor-pointer list-none items-center self-start text-sm text-primary [&::-webkit-details-marker]:hidden">
@@ -878,6 +932,51 @@ const GRADE = "grid items-start gap-5 grid-cols-[repeat(auto-fit,minmax(min(100%
 const GRADE_IGUAL = "grid items-stretch gap-5 grid-cols-[repeat(auto-fit,minmax(min(100%,380px),1fr))]";
 
 const PILULA = cn(buttonVariants({ variant: "outline", size: "sm" }), "shrink-0 rounded-full px-3");
+
+// O cliente não tem os tipos do banco: os números voltam como texto.
+function linhasDoOrcamento(dados: Orcamento[]) {
+  return dados.map((o) => ({
+    ...o,
+    nome: o.nome ?? "Sem categoria",
+    gasto: Number(o.gasto),
+    previsto: Number(o.previsto),
+    orcamento: o.orcamento === null ? null : Number(o.orcamento),
+  }));
+}
+
+const COR_DA_BARRA = { passou: "bg-negativo", perto: "bg-aviso", dentro: "bg-primary" } as const;
+const COR_DO_TEXTO = { passou: "text-negativo", perto: "text-aviso", dentro: "text-muted-foreground" } as const;
+
+// Uma categoria com limite: o gasto na barra, o previsto mais claro depois dele
+// e, quando passou, a marca de onde o limite termina.
+function BarraDaCategoria({
+  linha,
+  ponto,
+}: {
+  linha: { nome: string; gasto: number; previsto: number; orcamento: number };
+  ponto: string;
+}) {
+  const barra = barraDoOrcamento(linha)!;
+  const { situacao, texto } = textoDaBarra(linha);
+  const rotulo =
+    `${linha.nome}: ${formatarValor(linha.gasto)} gastos de ${formatarValor(linha.orcamento)}` +
+    (linha.previsto !== 0 ? `, mais ${formatarValor(linha.previsto)} previsto` : "");
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center gap-2.5">
+        <span aria-hidden className={cn("size-2.5 shrink-0 rounded-full", ponto)} />
+        <span className="min-w-0 flex-1 break-words">{linha.nome}</span>
+        <Valor valor={linha.gasto} className="whitespace-nowrap" />
+      </div>
+      <div role="img" aria-label={rotulo} className="relative flex h-2.5 overflow-hidden rounded-full bg-muted">
+        <span className={cn("h-full", COR_DA_BARRA[situacao])} style={{ width: `${barra.gasto}%` }} />
+        {barra.previsto > 0 && <span className="h-full bg-aviso/60" style={{ width: `${barra.previsto}%` }} />}
+        {barra.passou && <span className="absolute inset-y-0 w-0.5 bg-foreground" style={{ left: `${barra.limite}%` }} />}
+      </div>
+      <p className={cn("text-[13px] leading-[18px]", COR_DO_TEXTO[situacao])}>{texto}</p>
+    </div>
+  );
+}
 
 // Linha com marcador: título e detalhe à esquerda, o valor à direita.
 function Linha({
