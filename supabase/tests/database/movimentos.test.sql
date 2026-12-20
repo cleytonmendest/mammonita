@@ -138,7 +138,7 @@ select throws_ok(format($$select public.excluir_movimento(%L)$$, pg_temp.id('saq
 reset role;
 select is((select count(*) from public.movimento where id = pg_temp.id('saque')), 1::bigint, 'e o saque do dono continua lá');
 
-select is(has_function_privilege('anon', 'public.salvar_movimento(uuid, public.tipo_movimento, numeric, date, uuid, uuid, uuid, text, text)', 'execute'),
+select is(has_function_privilege('anon', 'public.salvar_movimento(uuid, public.tipo_movimento, numeric, date, uuid, uuid, uuid, text, text, public.forma_pagamento)', 'execute'),
           false, 'a chave pública não lança movimento');
 select is(has_function_privilege('anon', 'public.excluir_movimento(uuid)', 'execute'),
           false, 'nem exclui');

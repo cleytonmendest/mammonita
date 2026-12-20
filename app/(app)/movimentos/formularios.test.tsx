@@ -22,8 +22,9 @@ function abrir() {
   render(
     <NovoMovimento
       contas={[
-        { id: "nubank", nome: "Nubank conta" },
-        { id: "carteira", nome: "Carteira" },
+        { id: "nubank", nome: "Nubank conta", tipo: "corrente" },
+        { id: "reserva", nome: "Reserva", tipo: "poupanca" },
+        { id: "carteira", nome: "Carteira", tipo: "dinheiro" },
       ]}
       categorias={[{ id: "salario", nome: "Salário" }]}
       principalId="nubank"
@@ -50,6 +51,38 @@ describe("NovoMovimento", () => {
     expect(screen.getByLabelText("O ajuste")).toBeDefined();
     expect(screen.getByLabelText("Motivo")).toBeDefined();
     expect(screen.queryByLabelText("Vai para")).toBeNull();
+  });
+
+  it("a entrada começa no Pix, e a forma escolhe as contas que recebem", async () => {
+    abrir();
+    const forma = screen.getByLabelText<HTMLSelectElement>("Forma de recebimento");
+    const contas = () => [...screen.getByLabelText<HTMLSelectElement>("Conta que recebeu").options].map((o) => o.value);
+    expect(forma.value).toBe("pix");
+    expect(contas()).toEqual(["", "nubank", "reserva"]);
+
+    // Dinheiro, só na conta de dinheiro: a única já vem escolhida.
+    fireEvent.change(forma, { target: { value: "dinheiro" } });
+    expect(contas()).toEqual(["", "carteira"]);
+    expect(screen.getByLabelText<HTMLSelectElement>("Conta que recebeu").value).toBe("carteira");
+
+    // Sem forma, qualquer conta.
+    fireEvent.change(forma, { target: { value: "" } });
+    expect(contas()).toEqual(["", "nubank", "reserva", "carteira"]);
+
+    fireEvent.change(forma, { target: { value: "ted" } });
+    fireEvent.change(screen.getByLabelText("Valor"), { target: { value: "5.000,00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Lançar movimento" }));
+    await waitFor(() => expect(salvarMovimento).toHaveBeenCalledOnce());
+    const [, , dados] = salvarMovimento.mock.calls[0];
+    expect([dados.get("tipo"), dados.get("forma"), dados.get("conta")]).toEqual(["entrada", "ted", "nubank"]);
+  });
+
+  it("transferência e ajuste não têm forma", () => {
+    abrir();
+    tipo("transferencia");
+    expect(screen.queryByLabelText("Forma de recebimento")).toBeNull();
+    tipo("ajuste");
+    expect(screen.queryByLabelText("Forma de recebimento")).toBeNull();
   });
 
   it("envia o ajuste com o sentido e mantém o tipo depois de lançar", async () => {

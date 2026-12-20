@@ -41,7 +41,7 @@ export async function LancarComCadastros() {
       }}
       movimento={{
         // Cartão de crédito não é conta: o dinheiro dele sai no pagamento da fatura.
-        contas: contas.data.map(({ id, nome }) => ({ id, nome })),
+        contas: contas.data.map(({ id, nome, tipo }) => ({ id, nome, tipo })),
         categorias: doTipo("entrada"),
         principalId,
         hoje,

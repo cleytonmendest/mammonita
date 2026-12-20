@@ -120,6 +120,16 @@ describe("ferramentas", () => {
     expect(desfazer.entrada.safeParse({ historico_id: 1 }).success).toBe(false);
     expect(desfazer.entrada.safeParse({ historico_id: 1, motivo: "Você pediu: desfazer" }).success).toBe(true);
   });
+
+  it("a entrada aceita a forma de recebimento, e a despesa não aceita TED", () => {
+    const aceita = (nome: string, forma: string | null) =>
+      FERRAMENTAS.find((f) => f.nome === nome)!.entrada.safeParse({ forma, motivo: "Você pediu: lançar" }).success;
+    expect(aceita("salvar_movimento", "ted")).toBe(true);
+    expect(aceita("salvar_movimento", null)).toBe(true);
+    expect(aceita("salvar_movimento", "debito")).toBe(false);
+    expect(aceita("salvar_conta_fixa", "ted")).toBe(true);
+    expect(aceita("salvar_despesa", "ted")).toBe(false);
+  });
 });
 
 // Um Contexto de mentira: grava o motivo de cada escrita e as funções chamadas.

@@ -33,6 +33,7 @@ type Movimento = {
   id: string;
   valor: number;
   data: string;
+  forma: Forma | null;
   conta_id: string;
   categoria_id: string | null;
   descricao: string | null;
@@ -80,7 +81,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
         .returns<Despesa[]>(),
       supabase
         .from("movimento")
-        .select("id, valor, data, conta_id, categoria_id, descricao, status, conta_fixa_id")
+        .select("id, valor, data, forma, conta_id, categoria_id, descricao, status, conta_fixa_id")
         .eq("tipo", "entrada")
         .eq("mes_conta_fixa", primeiroDia)
         .returns<Movimento[]>(),
@@ -132,7 +133,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
   const entradas = categorias.data.filter((c) => c.tipo === "entrada").map(({ id, nome }) => ({ id, nome }));
   const cadastrosDaDespesa = { contas: abertas, categorias: gastos, principal, hoje };
   const cadastrosDoMovimento = {
-    contas: abertas.filter((c) => c.tipo !== "cartao").map(({ id, nome }) => ({ id, nome })),
+    contas: abertas.flatMap(({ id, nome, tipo }) => (tipo === "cartao" ? [] : [{ id, nome, tipo }])),
     categorias: entradas,
     principalId,
     hoje,
@@ -267,6 +268,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
             categoria_id: m.categoria_id,
             descricao: m.descricao,
             motivo: null,
+            forma: m.forma,
           }}
           contaFixaId={m.conta_fixa_id}
           mes={primeiroDia}
@@ -276,7 +278,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
             {
               valor_estimado: m.valor,
               categoria_id: m.categoria_id ?? f?.categoria_id ?? "",
-              forma: f?.forma ?? "pix",
+              forma: m.forma,
               // Na conta padrão do momento, a prevista continua sem conta própria.
               conta_id: f?.conta_id === null && m.conta_id === principalId ? null : m.conta_id,
               cartao_id: null,
@@ -294,7 +296,9 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
         {linha(
           m.valor,
           nome,
-          [`Recebida em ${diaEMes(m.data)}`, nomeDaConta.get(m.conta_id)].filter(Boolean).join(" · "),
+          [`Recebida em ${diaEMes(m.data)}`, m.forma ? rotuloDaForma(m.forma) : null, nomeDaConta.get(m.conta_id)]
+            .filter(Boolean)
+            .join(" · "),
           false,
         )}
         <Link href={`/movimentos?mes=${m.data.slice(0, 7)}`} className="shrink-0 text-xs text-muted-foreground underline">
@@ -314,7 +318,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
             {[
               f.direcao === "saida" ? "Saída" : "Entrada",
               `todo dia ${f.dia_vencimento}`,
-              f.direcao === "saida" ? rotuloDaForma(f.forma) : null,
+              f.forma ? rotuloDaForma(f.forma) : null,
               conta,
               nomeDaCategoria.get(f.categoria_id),
               f.termina_em ? `${f.termina_em < `${mesAtual}-01` ? "terminou em" : "até"} ${mesCurto(f.termina_em)}` : null,

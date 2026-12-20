@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { centavos, dado, talvez, data, forma, id, mesclar, motivo, Recusa, valor, type Contexto } from "../base";
+import { centavos, dado, talvez, data, forma, formaDaEntrada, id, mesclar, motivo, Recusa, valor, type Contexto } from "../base";
 import { ferramenta } from "../ferramenta";
 
 // Lançar, editar e excluir: compras (à vista ou parceladas), parcelas,
@@ -231,8 +231,9 @@ export const lancamentos = [
     titulo: "Lançar ou editar entrada, transferência ou ajuste",
     descricao:
       "Lança (sem id) ou edita (com id) uma entrada de dinheiro, uma transferência entre contas ou um ajuste de saldo. " +
-      "No ajuste o valor pode ser negativo e o motivo vira a explicação dele. Com o id de uma entrada prevista de conta fixa, " +
-      "confirma a entrada do mês. Compras e estornos não passam por aqui. " +
+      "No ajuste o valor pode ser negativo e o motivo vira a explicação dele. Na entrada, a forma (opcional) diz como o " +
+      "dinheiro chegou: dinheiro só na conta de dinheiro; pix e ted (TED ou depósito), numa conta do banco. Com o id de uma " +
+      "entrada prevista de conta fixa, confirma a entrada do mês. Compras e estornos não passam por aqui. " +
       NA_EDICAO,
     entrada: z.object({
       id: id().optional(),
@@ -242,6 +243,7 @@ export const lancamentos = [
       conta_id: id().optional().describe("A conta que recebe, ou de onde sai na transferência"),
       conta_destino_id: id().nullable().optional().describe("Só na transferência: a conta que recebe"),
       categoria_id: id().nullable().optional().describe("Categoria de entrada, na entrada"),
+      forma: formaDaEntrada().nullable().optional().describe("Só na entrada: pix, ted ou dinheiro; null é sem forma"),
       descricao: z.string().trim().max(200).nullable().optional(),
       motivo: motivo(),
     }),
@@ -254,11 +256,12 @@ export const lancamentos = [
         conta_id: a.conta_id,
         conta_destino_id: a.conta_destino_id,
         categoria_id: a.categoria_id,
+        forma: a.forma,
         descricao: a.descricao,
       };
       let c;
       if (a.id) {
-        const atual = await movimento(ctx, a.id, "tipo, valor, data, conta_id, conta_destino_id, categoria_id, descricao");
+        const atual = await movimento(ctx, a.id, "tipo, valor, data, conta_id, conta_destino_id, categoria_id, forma, descricao");
         c = mesclar(
           {
             tipo: atual.tipo as "entrada" | "transferencia" | "ajuste",
@@ -267,6 +270,7 @@ export const lancamentos = [
             conta_id: atual.conta_id as string,
             conta_destino_id: atual.conta_destino_id as string | null,
             categoria_id: atual.categoria_id as string | null,
+            forma: atual.forma as "pix" | "ted" | "dinheiro" | null,
             descricao: atual.descricao as string | null,
           },
           novos,
@@ -282,6 +286,7 @@ export const lancamentos = [
           conta_id: a.conta_id,
           conta_destino_id: a.conta_destino_id ?? null,
           categoria_id: a.categoria_id ?? null,
+          forma: a.forma ?? null,
           descricao: a.descricao ?? null,
         };
       }
@@ -291,6 +296,7 @@ export const lancamentos = [
           ...c,
           valor: centavos(c.valor),
           conta_destino_id: c.tipo === "transferencia" ? c.conta_destino_id : null,
+          forma: c.tipo === "entrada" ? c.forma : null,
           motivo: a.motivo,
         }),
       ) as string;

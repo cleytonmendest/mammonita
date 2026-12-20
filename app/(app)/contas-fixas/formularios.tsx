@@ -12,7 +12,15 @@ import { CamposDoMovimento, type CadastrosDoMovimento, type MovimentoEditavel } 
 import { ALCANCES, type Direcao } from "@/lib/contas-fixas/ler";
 import { valorParaDigitar } from "@/lib/contas/valor";
 import type { OpcaoDeDestino } from "@/lib/contas/destinos";
-import { FORMAS, destinoDaForma, type Forma } from "@/lib/despesas/formas";
+import {
+  FORMAS,
+  FORMAS_DA_ENTRADA,
+  contaRecebe,
+  destinoDaForma,
+  lerFormaDaEntrada,
+  type Forma,
+  type FormaDaEntrada,
+} from "@/lib/despesas/formas";
 import { apagarPrevista, editarPrevista, excluirContaFixa, salvarContaFixa } from "./acoes";
 
 type Opcao = { id: string; nome: string };
@@ -23,7 +31,7 @@ export type ContaFixaEditavel = {
   valor_estimado: number;
   dia_vencimento: number;
   categoria_id: string;
-  forma: Forma;
+  forma: Forma | null; // obrigatória na saída; opcional na entrada
   conta_id: string | null;
   cartao_id: string | null; // só no crédito
   ativa: boolean;
@@ -54,12 +62,22 @@ function CamposDaContaFixa({
   principal,
 }: CadastrosDaContaFixa & { prefixo: string; modo: Modo; contaFixa?: ContaFixaEditavel }) {
   const [direcao, setDirecao] = useState<Direcao>(contaFixa?.direcao ?? "saida");
-  const [forma, setForma] = useState<Forma>(contaFixa?.direcao === "saida" ? contaFixa.forma : "boleto");
+  const [forma, setForma] = useState<Forma>(contaFixa?.direcao === "saida" && contaFixa.forma ? contaFixa.forma : "boleto");
+  // A entrada nova começa no Pix; a que já existe, na forma dela ou sem forma.
+  const [formaDaEntrada, setFormaDaEntrada] = useState<FormaDaEntrada | "">(
+    contaFixa?.direcao === "entrada" ? (lerFormaDaEntrada(contaFixa.forma ?? "") ?? "") : "pix",
+  );
   const tipo = destinoDaForma(forma);
-  // Saída: conta do tipo da forma. Entrada: qualquer conta com saldo. Vazio é
-  // a conta principal do momento, que só vale para conta corrente.
-  const opcoes = direcao === "saida" ? contas.filter((c) => c.tipo === tipo) : contas.filter((c) => c.tipo !== "cartao");
-  const aceitaPrincipal = direcao === "entrada" || tipo === "corrente";
+  // Saída: conta do tipo da forma. Entrada: conta com saldo que recebe na forma
+  // escolhida. Vazio é a conta principal do momento, que é corrente: vale na
+  // saída do banco e na entrada que não é em dinheiro.
+  const opcoes =
+    direcao === "saida"
+      ? contas.filter((c) => c.tipo === tipo)
+      : contas.filter((c) => c.tipo !== "cartao" && contaRecebe(formaDaEntrada || null, c.tipo));
+  const aceitaPrincipal = direcao === "entrada" ? formaDaEntrada !== "dinheiro" : tipo === "corrente";
+  const grupo =
+    direcao === "saida" ? tipo : formaDaEntrada === "dinheiro" ? "dinheiro" : formaDaEntrada ? "banco" : "todas";
   const escolhida = direcao === "saida" && tipo === "cartao" ? contaFixa?.cartao_id : contaFixa?.conta_id;
   const contaInicial = escolhida && opcoes.some((c) => c.id === escolhida) ? escolhida : "";
   const categorias = direcao === "saida" ? gastos : entradas;
@@ -152,9 +170,25 @@ function CamposDaContaFixa({
           ))}
         </Selecao>
       )}
+      {direcao === "entrada" && (
+        <Selecao
+          id={`${prefixo}-forma`}
+          rotulo="Forma de recebimento"
+          name="forma"
+          value={formaDaEntrada}
+          onChange={(e) => setFormaDaEntrada(e.target.value as FormaDaEntrada | "")}
+        >
+          {FORMAS_DA_ENTRADA.map((f) => (
+            <option key={f.forma} value={f.forma}>
+              {f.rotulo}
+            </option>
+          ))}
+          <option value="">Sem forma</option>
+        </Selecao>
+      )}
       <Selecao
         // Trocar o tipo de conta recomeça a escolha.
-        key={`conta-${direcao}-${tipo}`}
+        key={`conta-${direcao}-${grupo}`}
         id={`${prefixo}-conta`}
         rotulo={rotuloDaConta}
         name="conta"

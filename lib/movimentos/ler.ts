@@ -1,4 +1,5 @@
 import { lerValor } from "@/lib/contas/valor";
+import { lerFormaDaEntrada, type FormaDaEntrada } from "@/lib/despesas/formas";
 
 // Movimentos que se lançam à mão. Saída e estorno nascem da despesa.
 export type TipoManual = "entrada" | "transferencia" | "ajuste";
@@ -18,6 +19,7 @@ export type MovimentoLido = {
   categoria_id: string | null;
   descricao: string | null;
   motivo: string | null;
+  forma: FormaDaEntrada | null; // só na entrada, e opcional
 };
 
 const DATA = /^\d{4}-\d{2}-\d{2}$/;
@@ -43,6 +45,13 @@ export function lerMovimento(dados: FormData): { movimento: MovimentoLido } | { 
     if (sentido === "diminui") sinal = -1;
   }
 
+  // Vazio é "sem forma"; o que não é Pix, TED ou dinheiro não vem do formulário.
+  let forma: FormaDaEntrada | null = null;
+  if (tipo === "entrada" && campo(dados, "forma")) {
+    forma = lerFormaDaEntrada(campo(dados, "forma"));
+    if (!forma) return { erro: "Escolha a forma de recebimento." };
+  }
+
   return {
     movimento: {
       tipo,
@@ -53,6 +62,7 @@ export function lerMovimento(dados: FormData): { movimento: MovimentoLido } | { 
       categoria_id: tipo === "entrada" ? campo(dados, "categoria") || null : null,
       descricao: campo(dados, "descricao") || null,
       motivo: tipo === "ajuste" ? campo(dados, "motivo") || null : null,
+      forma,
     },
   };
 }

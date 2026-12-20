@@ -77,8 +77,8 @@ describe("NovaContaFixa", () => {
     });
   });
 
-  it("no crédito, pede o cartão; na entrada, troca as categorias e não pede forma", () => {
-    render(<NovaContaFixa {...cadastros} />);
+  it("no crédito, pede o cartão; na entrada, troca as categorias e a forma escolhe a conta", () => {
+    render(<NovaContaFixa {...cadastros} contas={[...cadastros.contas, { id: "carteira", nome: "Carteira", tipo: "dinheiro" }]} />);
     preencher("Forma de pagamento", "credito");
     const cartao = screen.getByLabelText<HTMLSelectElement>("Cartão");
     expect(cartao.required).toBe(true);
@@ -86,14 +86,18 @@ describe("NovaContaFixa", () => {
 
     preencher("Tipo", "entrada");
     expect(screen.queryByLabelText("Forma de pagamento")).toBeNull();
+    expect(screen.getByLabelText<HTMLSelectElement>("Forma de recebimento").value).toBe("pix");
     expect([...screen.getByLabelText<HTMLSelectElement>("Categoria").options].map((o) => o.value)).toEqual(["", "salario"]);
-    // Recebe em qualquer conta com saldo, poupança inclusive, e vazio é a padrão.
-    expect([...screen.getByLabelText<HTMLSelectElement>("Conta que recebe").options].map((o) => o.value)).toEqual([
-      "",
-      "nubank",
-      "itau",
-      "reserva",
-    ]);
+    const contas = () => [...screen.getByLabelText<HTMLSelectElement>("Conta que recebe").options].map((o) => o.value);
+    // Pix e TED caem numa conta do banco, poupança inclusive, e vazio é a padrão.
+    expect(contas()).toEqual(["", "nubank", "itau", "reserva"]);
+    // Dinheiro, só na conta de dinheiro, escolhida.
+    preencher("Forma de recebimento", "dinheiro");
+    expect(contas()).toEqual(["", "carteira"]);
+    expect(screen.getByLabelText<HTMLSelectElement>("Conta que recebe").required).toBe(true);
+    // Sem forma, qualquer conta com saldo.
+    preencher("Forma de recebimento", "");
+    expect(contas()).toEqual(["", "nubank", "itau", "reserva", "carteira"]);
   });
 });
 
@@ -267,10 +271,11 @@ describe("Confirmar a prevista", () => {
           categoria_id: "salario",
           descricao: "Salário",
           motivo: null,
+          forma: "ted",
         }}
         contaFixaId="salario"
         mes="2027-01-01"
-        contas={[{ id: "nubank", nome: "Nubank conta" }]}
+        contas={[{ id: "nubank", nome: "Nubank conta", tipo: "corrente" }]}
         categorias={cadastros.entradas}
         principalId="nubank"
         hoje="2027-01-09"
@@ -283,11 +288,12 @@ describe("Confirmar a prevista", () => {
 
     await waitFor(() => expect(movimentos.salvarMovimento).toHaveBeenCalledOnce());
     const [id, , dados] = movimentos.salvarMovimento.mock.calls[0];
-    expect([id, dados.get("tipo"), dados.get("data"), dados.get("valor"), dados.get("conta")]).toEqual([
+    expect([id, dados.get("tipo"), dados.get("data"), dados.get("valor"), dados.get("forma"), dados.get("conta")]).toEqual([
       "m1",
       "entrada",
       "2027-01-09",
       "5.000,00",
+      "ted",
       "nubank",
     ]);
   });

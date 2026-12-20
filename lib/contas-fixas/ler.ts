@@ -1,5 +1,5 @@
 import { lerDia, lerValor } from "@/lib/contas/valor";
-import { lerForma, type Forma } from "@/lib/despesas/formas";
+import { lerForma, lerFormaDaEntrada, type Forma } from "@/lib/despesas/formas";
 
 // Conta fixa de saída (aluguel, escola) ou de entrada (salário, benefícios).
 export type Direcao = "saida" | "entrada";
@@ -10,7 +10,7 @@ export type ContaFixaLida = {
   valor_estimado: number;
   dia_vencimento: number;
   categoria_id: string;
-  forma: Forma | null; // só na saída; na entrada, o banco tira do tipo da conta
+  forma: Forma | null; // obrigatória na saída; na entrada, Pix, TED, dinheiro ou nenhuma
   conta_id: string | null; // vazio = conta principal
   cartao_id: string | null; // só no crédito, no lugar da conta
   ativa: boolean;
@@ -71,6 +71,10 @@ export function lerContaFixa(dados: FormData): { contaFixa: ContaFixaLida } | { 
   if (direcao === "saida") {
     forma = lerForma(campo(dados, "forma"));
     if (!forma || forma === "nenhuma") return { erro: "Escolha a forma de pagamento." };
+  } else if (campo(dados, "forma")) {
+    // Vazio é "sem forma".
+    forma = lerFormaDaEntrada(campo(dados, "forma"));
+    if (!forma) return { erro: "Escolha a forma de recebimento." };
   }
 
   const termina = lerUltimoMes(campo(dados, "termina"));

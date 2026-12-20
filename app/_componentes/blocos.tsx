@@ -7,6 +7,7 @@ import {
   ArrowUpRight,
   Banknote,
   Barcode,
+  Building2,
   ChevronLeft,
   ChevronRight,
   CreditCard,
@@ -172,6 +173,7 @@ export const TOM_NEUTRO = TOM_DA_COR.neutro;
 export const ICONE_DA_FORMA: Record<Forma, LucideIcon> = {
   debito: Landmark,
   pix: Zap,
+  ted: Building2,
   credito: CreditCard,
   boleto: Barcode,
   dinheiro: Banknote,
