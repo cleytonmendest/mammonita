@@ -80,6 +80,15 @@ const MODELOS: Modelo[] = [
     ),
     ler: (m) => ({ valor: paraValor(m[1]), estabelecimento: m[2], final: m[3], forma: "credito", carteira: false }),
   },
+  {
+    // Compra no débito aprovada
+    // Compra de R$ 12,34 em LOJA
+    // Sem final: a compra sai da conta corrente do Nubank, a instituição do app.
+    nome: "nubank-debito",
+    pacote: "com.nu.production",
+    padrao: new RegExp(String.raw`^Compra no débito aprovada\nCompra de ${VALOR} em (.+?)\.?$`),
+    ler: (m) => ({ valor: paraValor(m[1]), estabelecimento: m[2], final: null, forma: "debito", carteira: false }),
+  },
 ];
 
 function semAcento(texto: string) {

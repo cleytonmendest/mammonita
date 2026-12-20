@@ -58,6 +58,35 @@ describe("textos reais", () => {
     });
   });
 
+  it("compra no débito do Nubank, sem final", () => {
+    expect(lerNotificacao(NUBANK, "Compra no débito aprovada\nCompra de R$ 41,00 em PADARIA EXEMPLO")).toEqual({
+      tipo: "compra",
+      modelo: "nubank-debito",
+      valor: "41.00",
+      estabelecimento: "PADARIA EXEMPLO",
+      final: null,
+      forma: "debito",
+      carteira: false,
+    });
+  });
+
+  it("compra no débito do Nubank com loja em caixa mista", () => {
+    expect(lerNotificacao(NUBANK, "Compra no débito aprovada\nCompra de R$ 6,50 em LojinhaExemplo")).toMatchObject({
+      tipo: "compra",
+      modelo: "nubank-debito",
+      valor: "6.50",
+      estabelecimento: "LojinhaExemplo",
+      forma: "debito",
+    });
+  });
+
+  it("o texto do débito do Nubank vindo de outro app não vira compra", () => {
+    expect(lerNotificacao(ITAU, "Compra no débito aprovada\nCompra de R$ 19,90 em MERCADO EXEMPLO")).toMatchObject({
+      tipo: "desconhecido",
+      valor: "19.90",
+    });
+  });
+
   it("compra negada no Nubank é descartada", () => {
     expect(
       lerNotificacao(
