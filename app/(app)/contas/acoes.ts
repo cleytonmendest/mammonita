@@ -6,7 +6,7 @@ import type { PostgrestError } from "@supabase/supabase-js";
 import type { EstadoDoFormulario as Estado } from "@/app/_componentes/estado-do-formulario";
 import { exigirLoginCompleto } from "@/lib/acesso/sessao";
 import { lerTipoDeConta } from "@/lib/contas/tipos";
-import { lerValor } from "@/lib/contas/valor";
+import { lerFinais, lerValor } from "@/lib/contas/valor";
 import { lerCor, type Cor } from "@/lib/cores";
 import type { TipoDeConta } from "@/lib/despesas/formas";
 
@@ -38,6 +38,7 @@ type DadosDaConta = {
   saldo: number | null;
   padrao: boolean;
   cor: Cor | null;
+  finais: string[];
 };
 
 function lerConta(dados: FormData): DadosDaConta | Estado {
@@ -55,6 +56,12 @@ function lerConta(dados: FormData): DadosDaConta | Estado {
   }
   const cor = lerCor(campo(dados, "cor"));
   if (cor === undefined) return { erro: "Escolha uma das cores." };
+  // Fora da corrente o campo só aparece na conta que ainda tem finais; vazio,
+  // nenhum. O banco recusa finais fora da corrente.
+  const finais = lerFinais(campo(dados, "finais"));
+  if (finais === null) {
+    return { erro: "Cada final tem 4 dígitos, como aparece na notificação. Separe um do outro por vírgula." };
+  }
   return {
     nome,
     tipo,
@@ -63,6 +70,7 @@ function lerConta(dados: FormData): DadosDaConta | Estado {
     saldo,
     padrao: tipo === "corrente" && dados.get("padrao") === "on",
     cor,
+    finais,
   };
 }
 
@@ -79,6 +87,7 @@ export async function criarConta(_anterior: Estado, dados: FormData): Promise<Es
     cheque_especial: conta.cheque,
     padrao: conta.padrao,
     cor: conta.cor,
+    finais: conta.finais,
   });
   if (error) return erroDoBanco(error, { "23505": "Já existe uma conta com esse nome." });
   redirect("/contas");
@@ -99,6 +108,7 @@ export async function editarConta(contaId: string, _anterior: Estado, dados: For
     saldo_inicial: conta.saldo ?? 0,
     padrao: conta.padrao,
     cor: conta.cor,
+    finais: conta.finais,
   });
   if (error) {
     return erroDoBanco(error, {

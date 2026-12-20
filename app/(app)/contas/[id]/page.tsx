@@ -1,7 +1,6 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Colunas, Destaque, Falha, ICONE_DO_TIPO_DE_CONTA, Marcador, Pagina, Secao, TOM_DA_COR, Vazio, Valor } from "@/app/_componentes/blocos";
-import type { CorUsada } from "@/app/_componentes/campo-de-cor";
 import { Voltar } from "@/app/_componentes/voltar";
 import { exigirLoginCompleto } from "@/lib/acesso/sessao";
 import { ehUuid } from "@/lib/contas/ids";
@@ -19,7 +18,9 @@ type Conta = {
   cheque_especial: number;
   arquivada: boolean;
   cor: Cor;
+  finais: string[];
 };
+type OutraConta = { nome: string; cor: Cor; instituicao_id: string | null; finais: string[]; arquivada: boolean };
 type Parametros = Promise<{ id: string }>;
 
 export default function EditarConta({ params }: { params: Parametros }) {
@@ -43,7 +44,7 @@ async function Conteudo({ params }: { params: Parametros }) {
   const [conta, saldos, inicial, perfil, instituicoes, compras, fixas, cartoes, outras] = await Promise.all([
     supabase
       .from("conta")
-      .select("id, nome, tipo, instituicao_id, cheque_especial, arquivada, cor")
+      .select("id, nome, tipo, instituicao_id, cheque_especial, arquivada, cor, finais")
       .eq("id", contaId)
       .maybeSingle<Conta>(),
     supabase.rpc("saldos").eq("conta_id", contaId),
@@ -53,7 +54,7 @@ async function Conteudo({ params }: { params: Parametros }) {
     supabase.from("movimento").select("id", { count: "exact", head: true }).in("tipo", ["saida", "estorno"]).eq("conta_id", contaId),
     supabase.from("conta_fixa").select("id", { count: "exact", head: true }).eq("conta_id", contaId),
     supabase.from("cartao").select("nome, arquivado").eq("conta_pagadora_id", contaId).order("nome"),
-    supabase.from("conta").select("nome, cor").neq("id", contaId).returns<CorUsada[]>(),
+    supabase.from("conta").select("nome, cor, instituicao_id, finais, arquivada").neq("id", contaId).returns<OutraConta[]>(),
   ]);
 
   const falhou = [conta, saldos, inicial, perfil, instituicoes, compras, fixas, cartoes, outras].some((r) => r.error);
@@ -147,9 +148,11 @@ async function Conteudo({ params }: { params: Parametros }) {
               saldo_inicial: inicial.data ? valorParaDigitar(Number(inicial.data.valor)) : "",
               padrao,
               cor: c.cor,
+              finais: c.finais.join(", "),
             }}
             instituicoes={instituicoes.data ?? []}
             usadas={outras.data ?? []}
+            finaisDasOutras={(outras.data ?? []).filter((o) => !o.arquivada)}
             travaDoTipo={travaDoTipo}
           />
         </Secao>

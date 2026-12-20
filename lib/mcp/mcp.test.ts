@@ -130,6 +130,15 @@ describe("ferramentas", () => {
     expect(aceita("salvar_conta_fixa", "ted")).toBe(true);
     expect(aceita("salvar_despesa", "ted")).toBe(false);
   });
+
+  it("a conta aceita os finais de 4 dígitos, nunca o número inteiro", () => {
+    const conta = FERRAMENTAS.find((f) => f.nome === "salvar_conta")!;
+    const aceita = (finais: unknown) => conta.entrada.safeParse({ finais, motivo: "Você pediu: cadastrar o final" }).success;
+    expect(aceita(["4821"])).toBe(true);
+    expect(aceita([])).toBe(true);
+    expect(aceita(["4821", "123"])).toBe(false);
+    expect(aceita(["1234567812345678"])).toBe(false);
+  });
 });
 
 // Um Contexto de mentira: grava o motivo de cada escrita e as funções chamadas.

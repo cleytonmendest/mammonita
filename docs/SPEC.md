@@ -127,6 +127,7 @@ Não é produto. Não será vendido nem lançado.
 25. Benefícios são tratados como dinheiro real: limitado, mas dinheiro.
 26. Cada saldo de benefício (alimentação, auxílio home office etc.) é uma conta corrente própria, porque o dinheiro de um não serve para o outro. Não existe tipo de conta nem forma de pagamento "benefício": a compra com o benefício é débito na conta dele.
    - A notificação do iFood não diz de qual saldo saiu a compra, e o cartão tem o mesmo final para todos. Se a instituição tem mais de uma conta corrente, a compra vai para dúvida, já com valor e estabelecimento lidos, e a auditoria escolhe o saldo. Com uma conta só, a compra entra direto nela.
+   - O final do cartão do benefício fica nas contas dele (regra 32), o mesmo final em cada saldo. É por ele que o Google Wallet da compra acha o aviso do iFood.
 27. O usuário sempre usa o benefício antes do dinheiro da conta. O planejamento deve considerar isso: um gasto compatível sai primeiro do saldo do benefício.
 
 ### Cadastros
@@ -146,7 +147,11 @@ Não é produto. Não será vendido nem lançado.
 ### Finais de cartão
 
 32. Cada cartão guarda seus finais numa lista no próprio cadastro (4 dígitos cada, nunca o número completo): físico, virtual e adicional, sem repetir no mesmo cartão. Todos caem no mesmo cartão. Os finais só dizem qual cartão foi usado: servem para reconhecer o cartão na notificação e para cruzar duplicatas com o app de origem. O mesmo final em dois cartões deixa a compra em dúvida.
-33. O que separa débito de crédito é a forma de pagamento que a notificação escreve, nunca o final. No crédito, a compra vai para o cartão do final. No débito, com o final de um cartão, sai da conta corrente do mesmo banco; com um final que não está em nenhum cartão, vale a instituição do app que notificou, como numa notificação sem final: uma conta corrente lá, a compra entra nela; mais de uma, fica em dúvida.
+   - O cartão que não é de crédito, como o de débito ou o de benefício, guarda os finais na conta corrente de onde o dinheiro sai, numa lista como a do cartão. Só a conta corrente tem finais: para mudar o tipo de uma conta com finais, apagam-se os finais antes. O cartão múltiplo (crédito e débito com o mesmo final) não precisa do final na conta: a regra 33 já leva o débito para a corrente do mesmo banco.
+   - O mesmo final em mais de uma conta é aceito: é o caso dos saldos do iFood (regra 26). A compra no débito com ele fica em dúvida até a auditoria escolher o saldo. O cadastro avisa quando o final já está em outra conta e, se a outra é de outro banco, pede para conferir a digitação.
+   - O final de uma conta arquivada fica fora da escolha, como o do cartão arquivado.
+33. O que separa débito de crédito é a forma de pagamento que a notificação escreve, nunca o final. No crédito, a compra vai para o cartão do final. No débito, com o final de uma conta (regra 32), sai dela; com o final de um cartão, sai da conta corrente do mesmo banco; com um final que não está em nenhum cartão nem conta, vale a instituição do app que notificou, como numa notificação sem final: uma conta corrente lá, a compra entra nela; mais de uma, fica em dúvida.
+   - No crédito, o final de uma conta não vale: a compra fica em dúvida, pedindo o final no cartão de crédito.
 
 ### Histórico
 
@@ -184,7 +189,7 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
 4. **Filtro 3, dúvida.** Qualquer coisa que não seja claramente transação nem claramente descarte fica fora das somas até ser decidida.
 5. **Débito ou crédito.** Deve ser identificado pela notificação do banco sempre que possível. Se não der, vai para dúvida.
 6. **Duplicatas.** O Google Wallet e o app do banco notificam a mesma compra. As duas notificações ficam ligadas à mesma despesa: a do banco prevalece, porque costuma dizer se foi débito ou crédito, e a outra fica marcada como duplicata (não é apagada). O critério é mesmo valor, mesmo cartão e até 30 minutos de diferença, em qualquer ordem de chegada (numa compra real, o Google Wallet chegou 11 minutos depois do banco). Duas compras reais iguais em poucos minutos não são decididas pela regra: vão para auditoria.
-   - O cruzamento usa os finais do cartão (regra 32) e o app de origem de cada notificação. Ex.: Itaú e Google Wallet notificam R$ 30 no mesmo cartão no mesmo momento. Quando o banco não manda o final, como o iFood, vale a instituição do app de origem.
+   - O cruzamento usa os finais do cartão e da conta (regra 32) e o app de origem de cada notificação. Ex.: Itaú e Google Wallet notificam R$ 30 no mesmo cartão no mesmo momento. Quando um dos dois avisos não manda o final, como o do iFood, vale a instituição: a do app de origem no aviso do banco e a do cartão ou das contas do final no Google Wallet. É o que liga o Wallet ao aviso do iFood que ficou em dúvida entre dois saldos. Com o final nos dois avisos, finais diferentes não se ligam.
    - O Google Wallet sozinho não diz se foi débito ou crédito: sem a notificação do banco, vai para dúvida e não entra nas somas. Quando a notificação do banco da mesma compra aparece, antes ou depois, o Wallet vira duplicata dela.
    - Reenvio da mesma notificação (falta de internet) não é duplicata: não cria linha nova, por causa da chave de idempotência gerada no celular. Notificação atualizada com o mesmo texto também não cria linha nova; com texto diferente, vira linha nova, porque o banco pode reusar a mesma notificação para outra compra.
 7. **Auditoria pela IA.** A IA, via MCP, audita tudo que está "não auditada" e "dúvida": aprova, descarta, corrige ou marca como duplicata/transferência. Toda decisão registra quem decidiu (`regra`, `ia` ou `voce`) e o motivo, e é reversível.
@@ -218,7 +223,7 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
   - lançamentos: compra à vista ou parcelada (e a confirmação da prevista), parcela, entrada, transferência, ajuste, estorno e exclusão;
   - faturas: fechar, pagar, desfazer o pagamento, corrigir as datas e mudar a compra de fatura;
   - contas fixas: cadastro, exclusão, editar e apagar a prevista do mês com o alcance;
-  - cadastros: categorias, contas (saldo inicial, cheque especial, principal, arquivar), cartões (finais, limite, arquivar), instituições e apps de notificação;
+  - cadastros: categorias, contas (saldo inicial, cheque especial, finais, principal, arquivar), cartões (finais, limite, arquivar), instituições e apps de notificação;
   - caixa de entrada: lançar, descartar, marcar duplicata, conferir e reabrir;
   - metas e desfazer pelo histórico.
 - Na edição, a ferramenta muda só os campos que a IA mandou; o resto fica como está.
@@ -248,7 +253,7 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
 - Lançar e editar despesas, entradas, contas fixas e parcelamentos.
   - Despesa, entrada, transferência e ajuste se lançam pelo botão + no canto de toda tela, num modal, sem sair da tela em que você está.
   - Em Contas fixas e em Categorias, o mesmo + também cadastra a conta fixa ou a categoria, no mesmo tipo de modal.
-- Contas e Cartões têm telas próprias, cada uma com a lista, o cadastro e a edição. Na conta: saldo de hoje, disponível, saldo inicial, cheque especial e arquivar. No cartão: limite disponível, os finais no próprio cadastro e arquivar.
+- Contas e Cartões têm telas próprias, cada uma com a lista, o cadastro e a edição. Na conta: saldo de hoje, disponível, saldo inicial, cheque especial, os finais (na corrente) e arquivar. No cartão: limite disponível, os finais no próprio cadastro e arquivar. Nas duas listas, os finais aparecem junto do nome.
 - Instalável no Android. Sem internet, mostra o último estado salvo, só para leitura.
   - Cada tela aberta com internet fica salva no aparelho como estava da última vez (cada mês e cada página do histórico contam), até as 60 mais recentes. A cópia se atualiza ao abrir a tela, ao trocar de tela e quando o app vai para segundo plano. Tela nunca aberta mostra que não foi salva.
   - Sem internet, uma faixa mostra a hora da cópia, e lançar, editar, pagar e desfazer ficam desligados. Com a internet de volta, a faixa oferece "Atualizar".
@@ -275,7 +280,7 @@ Todas as tabelas têm dono (usuário) e permissões por usuário. O schema compl
 | usuario | nome, conta_principal (a conta padrão), acesso_ia |
 | instituicao | nome |
 | app_origem | pacote_android, nome, instituicao (opcional), ativo |
-| conta | instituicao (não no dinheiro), nome, tipo (corrente, poupanca, dinheiro), cheque_especial (só corrente), arquivada |
+| conta | instituicao (não no dinheiro), nome, tipo (corrente, poupanca, dinheiro), cheque_especial (só corrente), finais (lista de 4 dígitos, só corrente), arquivada |
 | cartao | instituicao, nome, bandeira, limite, dia_fechamento, dia_vencimento, conta_pagadora (corrente; vazio = a padrão), finais (lista de 4 dígitos), arquivado |
 | categoria | nome, tipo (gasto, entrada), orcamento_mensal |
 | fatura | cartao, mes_referencia (mês do vencimento), data_fechamento, vencimento, status |

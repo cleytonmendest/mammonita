@@ -51,7 +51,8 @@ export const leitura = [
     nome: "ver_cadastros",
     titulo: "Ver cadastros",
     descricao:
-      "Tudo o que está cadastrado, com os ids que as outras ferramentas pedem: contas (com saldo e o disponível com o cheque especial), " +
+      "Tudo o que está cadastrado, com os ids que as outras ferramentas pedem: contas (com saldo, o disponível com o cheque especial " +
+      "e os finais do cartão de débito ou de benefício), " +
       "cartões (com limite, em aberto e finais), categorias (gasto ou entrada, com orçamento mensal), contas fixas, metas, " +
       "instituições e os apps que mandam notificação. Conta, cartão e categoria trazem a cor do marcador nas telas. " +
       "Comece por aqui antes de lançar ou editar.",
@@ -62,7 +63,7 @@ export const leitura = [
         await Promise.all([
           ctx.ler.from("usuario").select("nome, conta_principal_id").maybeSingle(),
           ctx.ler.rpc("saldos"),
-          ctx.ler.from("conta").select("id, nome, tipo, instituicao_id, cheque_especial, arquivada, cor").order("nome"),
+          ctx.ler.from("conta").select("id, nome, tipo, instituicao_id, cheque_especial, arquivada, cor, finais").order("nome"),
           ctx.ler
             .from("cartao")
             .select("id, nome, instituicao_id, bandeira, limite, dia_fechamento, dia_vencimento, conta_pagadora_id, finais, arquivado, cor")
