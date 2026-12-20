@@ -5,7 +5,9 @@ import {
   maiorAlivio,
   mesesDaProjecao,
   parcelamentosQueTerminam,
+  parteDaSobra,
   projetar,
+  quantidadesDoMes,
   semNadaPrevisto,
   type MesDaProjecao,
 } from "./projecao";
@@ -134,5 +136,34 @@ describe("parcelamentosQueTerminam", () => {
       { parcelamento_id: "c", numero_parcela: 4, num_parcelas: 4, nome: "Loja C", mes: "2027-03-01" },
     ];
     expect(parcelamentosQueTerminam(parcelas, "2027-02")).toEqual(["Loja A"]);
+  });
+});
+
+describe("quantidadesDoMes", () => {
+  it("conta as entradas fixas, as faturas e as contas fixas do mês", () => {
+    const previstas = [
+      { tipo: "entrada" as const, valor: 3000, mes_conta_fixa: "2027-01-01" },
+      { tipo: "saida" as const, valor: 100, mes_conta_fixa: "2027-01-01" },
+      { tipo: "saida" as const, valor: 50, mes_conta_fixa: "2027-01-01" },
+      { tipo: "saida" as const, valor: 70, mes_conta_fixa: "2027-02-01" },
+    ];
+    const faturas = [
+      { mes_referencia: "2027-01-01", total: 400 },
+      { mes_referencia: "2027-02-01", total: 200 },
+    ];
+    expect(quantidadesDoMes("2027-01", previstas, faturas)).toEqual({ entradas: 1, faturas: 1, contasFixas: 2 });
+  });
+});
+
+describe("parteDaSobra", () => {
+  const mes = (entradas: number, sobra: number) => ({ mes: "2027-01", entradas, faturas: 0, contasFixas: 0, sobra });
+
+  it("dá a sobra em porcentagem das entradas fixas", () => {
+    expect(parteDaSobra(mes(7000, 4000))).toBe(57);
+    expect(parteDaSobra(mes(1000, -250))).toBe(-25);
+  });
+
+  it("sem entrada fixa, não há parte", () => {
+    expect(parteDaSobra(mes(0, -300))).toBeNull();
   });
 });

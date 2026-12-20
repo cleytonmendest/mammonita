@@ -27,7 +27,8 @@ import {
   Vazio,
   Valor,
 } from "@/app/_componentes/blocos";
-import { MesesDaProjecao } from "@/app/_componentes/projecao";
+import { Carrossel } from "@/app/_componentes/carrossel";
+import { MesesDaProjecao, ProximoMes } from "@/app/_componentes/projecao";
 import { Rosca } from "@/app/_componentes/rosca";
 import { buttonVariants } from "@/components/ui/button";
 import { exigirLoginCompleto } from "@/lib/acesso/sessao";
@@ -37,10 +38,11 @@ import { coresDoDono } from "@/lib/cores-do-dono";
 import { diaEMes, hojeEmSaoPaulo, lerMes, limitesDoMes, mesCurto, mesVizinho, nomeDoMes } from "@/lib/datas/mes";
 import { rotuloDaForma, type Forma, type TipoDeConta } from "@/lib/despesas/formas";
 import { textoDoOrcamento, totaisDosSaldos } from "@/lib/painel/contas";
-import { contasAPagar, contasPagas, emFrase, fatiasDoOrcamento } from "@/lib/painel/contas-do-mes";
+import { contasAPagar, contasPagas, fatiasDoOrcamento } from "@/lib/painel/contas-do-mes";
 import {
   mesesDaProjecao,
   projetar,
+  quantidadesDoMes,
   semNadaPrevisto,
   type PrevistaDaProjecao,
 } from "@/lib/painel/projecao";
@@ -160,13 +162,13 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
         .lte("mes_conta_fixa", `${mesesAFrente[mesesAFrente.length - 1]}-01`)
         .returns<PrevistaDaProjecao[]>(),
       coresDoDono(supabase),
-      // Contas a pagar: as previstas de saída até o mês seguinte, para achar as atrasadas e as próximas.
+      // Contas a pagar: as previstas de saída até o mês, para achar também as atrasadas.
       supabase
         .from("movimento")
         .select("id, valor, data, mes_conta_fixa, conta_fixa_id, descricao, estabelecimento")
         .eq("tipo", "saida")
         .eq("status", "prevista")
-        .lt("mes_conta_fixa", `${mesVizinho(mes, 2)}-01`)
+        .lt("mes_conta_fixa", `${mesVizinho(mes, 1)}-01`)
         .returns<PrevistaAPagar[]>(),
       supabase
         .from("movimento")
@@ -434,18 +436,11 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
           </div>
         </Secao>
 
-        <Secao
-          titulo="Próximos meses"
-          descricao="Quanto sobra das entradas fixas depois das faturas e contas fixas. Gastos do dia a dia ficam de fora."
-          acao={
-            semNadaPrevisto(projecao) ? undefined : (
-              <Link href="/proximos-meses" className={PILULA}>
-                Ver detalhes
-              </Link>
-            )
-          }
-        >
-          {semNadaPrevisto(projecao) ? (
+        {semNadaPrevisto(projecao) ? (
+          <Secao
+            titulo="Próximos meses"
+            descricao="Quanto sobra das entradas fixas depois das faturas e contas fixas. Gastos do dia a dia ficam de fora."
+          >
             <Vazio>
               Nenhuma conta fixa nem fatura nos próximos meses. Cadastre em{" "}
               <Link href="/contas-fixas" className="underline">
@@ -453,10 +448,38 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
               </Link>
               .
             </Vazio>
-          ) : (
-            <MesesDaProjecao meses={projecao} />
-          )}
-        </Secao>
+          </Secao>
+        ) : (
+          <Carrossel
+            rotulo="Próximo mês e próximos meses"
+            slides={[
+              {
+                rotulo: "Próximo mês",
+                conteudo: (
+                  <div className="flex flex-col gap-4">
+                    <CabecalhoDoSlide
+                      titulo="Próximo mês"
+                      descricao={`${maiuscula(nomeDoMes(projecao[0].mes))}. O que entra fixo, o que já está comprometido e quanto sobra.`}
+                    />
+                    <ProximoMes mes={projecao[0]} quantidades={quantidadesDoMes(projecao[0].mes, previstasAFrente.data, aPagar)} />
+                  </div>
+                ),
+              },
+              {
+                rotulo: "Próximos meses",
+                conteudo: (
+                  <div className="flex flex-col gap-4">
+                    <CabecalhoDoSlide
+                      titulo="Próximos meses"
+                      descricao="Quanto sobra das entradas fixas depois das faturas e contas fixas. Gastos do dia a dia ficam de fora."
+                    />
+                    <MesesDaProjecao meses={projecao} />
+                  </div>
+                ),
+              },
+            ]}
+          />
+        )}
       </div>
 
       {/* O seletor vira o título da parte de baixo, que mostra só o mês escolhido. */}
@@ -530,13 +553,6 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
                   </p>
                 </div>
               </div>
-              {aPagarNoMes.proximas && (
-                <p className="text-sm text-muted-foreground">
-                  {aPagarNoMes.proximas.nomes.length === 1 ? "A próxima vence" : "As próximas vencem"} em{" "}
-                  {diaEMes(aPagarNoMes.proximas.vencimento)}: {emFrase(aPagarNoMes.proximas.nomes)},{" "}
-                  {formatarValor(aPagarNoMes.proximas.total)}.
-                </p>
-              )}
             </div>
           ) : (
             <div className="flex flex-col gap-4">
@@ -801,6 +817,23 @@ function Linha({
         {valor}
         {abaixoDoValor && <p className="text-xs text-muted-foreground">{abaixoDoValor}</p>}
       </div>
+    </div>
+  );
+}
+
+const maiuscula = (texto: string) => texto.charAt(0).toUpperCase() + texto.slice(1);
+
+// O título de um slide do carrossel, com o "Ver detalhes" dos próximos meses.
+function CabecalhoDoSlide({ titulo, descricao }: { titulo: string; descricao: string }) {
+  return (
+    <div className="flex items-start justify-between gap-3">
+      <div className="min-w-0">
+        <h2 className="text-lg font-medium">{titulo}</h2>
+        <p className="mt-1 text-sm text-muted-foreground">{descricao}</p>
+      </div>
+      <Link href="/proximos-meses" className={PILULA}>
+        Ver detalhes
+      </Link>
     </div>
   );
 }

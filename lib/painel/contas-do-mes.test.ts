@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arcosDaRosca, contasAPagar, contasPagas, emFrase, fatiasDoOrcamento } from "./contas-do-mes";
+import { arcosDaRosca, contasAPagar, contasPagas, fatiasDoOrcamento } from "./contas-do-mes";
 
 const fatura = (id: string, mes: string, vencimento: string, total: number, status = "aberta") => ({
   fatura_id: id,
@@ -37,36 +37,6 @@ describe("contasAPagar", () => {
       despesas: [],
     });
     expect(r.doMes.map((c) => c.id)).toEqual(["velha"]);
-  });
-
-  it("sem nada no mês, diz quais vencem primeiro depois dele", () => {
-    const r = contasAPagar({
-      mes: "2027-01",
-      hoje: "2027-01-02",
-      faturas: [fatura("fev", "2027-02", "2027-02-10", 300)],
-      previstas: [
-        { id: "p1", nome: "Seguro", valor: 150, data: "2027-02-01", mes_conta_fixa: "2027-02-01" },
-        { id: "p2", nome: "Aluguel", valor: 500, data: "2027-02-01", mes_conta_fixa: "2027-02-01" },
-      ],
-      despesas: [],
-    });
-    expect(r.doMes).toEqual([]);
-    expect(r.total).toBe(0);
-    expect(r.proximas).toEqual({ vencimento: "2027-02-01", nomes: ["Aluguel", "Seguro"], total: 650 });
-  });
-
-  it("sem nada depois, não há próximas", () => {
-    const r = contasAPagar({ mes: "2027-01", hoje: "2027-01-02", faturas: [], previstas: [], despesas: [] });
-    expect(r.proximas).toBeNull();
-  });
-});
-
-describe("emFrase", () => {
-  it("junta os nomes com vírgula e 'e'", () => {
-    expect(emFrase([])).toBe("");
-    expect(emFrase(["a"])).toBe("a");
-    expect(emFrase(["a", "b"])).toBe("a e b");
-    expect(emFrase(["a", "b", "c"])).toBe("a, b e c");
   });
 });
 

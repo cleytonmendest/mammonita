@@ -48,6 +48,22 @@ export function projetar(
   });
 }
 
+// Quantas entradas fixas, faturas e contas fixas de saída caem no mês.
+export function quantidadesDoMes(mes: string, previstas: PrevistaDaProjecao[], faturas: FaturaDaProjecao[]) {
+  const doMes = previstas.filter((p) => p.mes_conta_fixa.slice(0, 7) === mes);
+  return {
+    entradas: doMes.filter((p) => p.tipo === "entrada").length,
+    faturas: faturas.filter((f) => f.mes_referencia.slice(0, 7) === mes).length,
+    contasFixas: doMes.filter((p) => p.tipo === "saida").length,
+  };
+}
+
+// A sobra como parte das entradas fixas, em porcentagem inteira; sem entrada, não há parte.
+export function parteDaSobra({ entradas, sobra }: MesDaProjecao): number | null {
+  if (entradas <= 0) return null;
+  return Math.round((sobra / entradas) * 100);
+}
+
 export function semNadaPrevisto(meses: MesDaProjecao[]) {
   return meses.every((m) => m.entradas === 0 && m.faturas === 0 && m.contasFixas === 0);
 }
