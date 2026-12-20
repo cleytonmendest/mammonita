@@ -107,9 +107,9 @@ describe("fraseDoBanco", () => {
 });
 
 describe("ferramentas", () => {
-  it("são as 35 aprovadas, cada uma com um nome", () => {
-    expect(FERRAMENTAS).toHaveLength(35);
-    expect(new Set(FERRAMENTAS.map((f) => f.nome)).size).toBe(35);
+  it("são as 36 aprovadas, cada uma com um nome", () => {
+    expect(FERRAMENTAS).toHaveLength(36);
+    expect(new Set(FERRAMENTAS.map((f) => f.nome)).size).toBe(36);
   });
 
   it("toda escrita pede motivo, e a leitura não", () => {
@@ -170,7 +170,7 @@ describe("servidor MCP", () => {
     const { ctx } = contextoFalso({ data: null, error: null });
     const { result } = await chamar(ctx, { method: "tools/list", params: {} });
     const ferramentas = result?.tools as { name: string; inputSchema: { required?: string[] }; annotations: { readOnlyHint: boolean } }[];
-    expect(ferramentas).toHaveLength(35);
+    expect(ferramentas).toHaveLength(36);
     const desfazer = ferramentas.find((f) => f.name === "desfazer_operacao")!;
     expect(desfazer.inputSchema.required).toEqual(expect.arrayContaining(["historico_id", "motivo"]));
     expect(desfazer.annotations.readOnlyHint).toBe(false);
@@ -201,6 +201,58 @@ describe("servidor MCP", () => {
     });
     expect(result?.isError).toBe(true);
     expect(result?.content).toEqual([{ type: "text", text: "Algo feito depois depende desta operação." }]);
+  });
+});
+
+describe("ligar à prevista", () => {
+  const fixa = "0b0e3c1a-5d1f-4c55-9a3e-2f1d7c9b8a01";
+  const lancamento = "6c2d9e4b-1a7f-4b3c-8d2e-9f0a1b2c3d04";
+
+  it("manda o mês no dia 1º, com o motivo, e a recusa do banco volta em português", async () => {
+    const { ctx, chamadas } = contextoFalso({ data: null, error: erro("22023", "Escolha um lançamento do mesmo mês da prevista") });
+    const { result } = await chamar(ctx, {
+      method: "tools/call",
+      params: {
+        name: "ligar_a_prevista",
+        arguments: { conta_fixa_id: fixa, mes: "2027-01", movimento_id: lancamento, motivo: "Você pediu: o Pix de ontem é o aluguel" },
+      },
+    });
+    expect(chamadas).toEqual([
+      {
+        motivo: "Você pediu: o Pix de ontem é o aluguel",
+        funcao: "ligar_a_prevista",
+        args: { conta_fixa_id: fixa, mes: "2027-01-01", movimento_id: lancamento },
+      },
+    ]);
+    expect(result?.isError).toBe(true);
+    expect(result?.content).toEqual([{ type: "text", text: "Escolha um lançamento do mesmo mês da prevista." }]);
+  });
+
+  it("criar a conta fixa só pede este mês quando a IA escolhe", async () => {
+    const criar = (extra: object) => ({
+      method: "tools/call",
+      params: {
+        name: "salvar_conta_fixa",
+        arguments: {
+          nome: "Escola",
+          direcao: "saida",
+          valor_estimado: 900,
+          dia_vencimento: 5,
+          categoria_id: fixa,
+          forma: "pix",
+          motivo: "Você pediu: cadastrar a escola",
+          ...extra,
+        },
+      },
+    });
+    // O banco recusa para a ferramenta não ler a conta fixa salva: aqui só importa o que foi mandado.
+    const recusa = { data: null, error: erro("22023", "Recusado no teste") };
+    const sem = contextoFalso(recusa);
+    await chamar(sem.ctx, criar({}));
+    expect(sem.chamadas[0].args).not.toHaveProperty("incluir_mes_atual");
+    const com = contextoFalso(recusa);
+    await chamar(com.ctx, criar({ comecar_neste_mes: true }));
+    expect(com.chamadas[0].args).toMatchObject({ incluir_mes_atual: true, dia_vencimento: 5 });
   });
 });
 

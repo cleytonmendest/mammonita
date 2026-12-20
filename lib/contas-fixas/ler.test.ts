@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diaDoVencimento, lerAlcance, lerContaFixa, lerUltimoMes } from "./ler";
+import { diaDoVencimento, lerAlcance, lerContaFixa, lerUltimoMes, venceuEsteMes, vencimentoNoMes } from "./ler";
 
 function formulario(campos: Record<string, string>) {
   const dados = new FormData();
@@ -24,7 +24,13 @@ describe("lerContaFixa", () => {
         ativa: true,
         termina_em: null,
       },
+      comecaNesteMes: false,
     });
+  });
+
+  it("lê a escolha de começar neste mês, que só vale quando é este", () => {
+    expect(lerContaFixa(formulario({ ...aluguel, comeca: "este" }))).toMatchObject({ comecaNesteMes: true });
+    expect(lerContaFixa(formulario({ ...aluguel, comeca: "proximo" }))).toMatchObject({ comecaNesteMes: false });
   });
 
   it("lê o último mês do campo de mês ou digitado", () => {
@@ -83,5 +89,25 @@ describe("diaDoVencimento", () => {
   it("o dia mudado só naquele mês fica como está", () => {
     expect(diaDoVencimento(15, "2027-03-20")).toBe(20);
     expect(diaDoVencimento(31, "2027-04-29")).toBe(29);
+  });
+});
+
+describe("venceuEsteMes", () => {
+  it("diz se o vencimento deste mês já passou, e no dia ainda não", () => {
+    expect(venceuEsteMes(5, "2027-01-10")).toBe(true);
+    expect(venceuEsteMes(10, "2027-01-10")).toBe(false);
+    expect(venceuEsteMes(15, "2027-01-10")).toBe(false);
+  });
+
+  it("o dia 31 vence no último dia dos meses curtos", () => {
+    expect(vencimentoNoMes(31, "2027-02")).toBe("2027-02-28");
+    expect(venceuEsteMes(31, "2027-02-28")).toBe(false);
+    expect(venceuEsteMes(30, "2027-04-30")).toBe(false);
+  });
+
+  it("sem dia válido, não pergunta", () => {
+    expect(venceuEsteMes(null, "2027-01-10")).toBe(false);
+    expect(venceuEsteMes(0, "2027-01-10")).toBe(false);
+    expect(venceuEsteMes(32, "2027-01-10")).toBe(false);
   });
 });

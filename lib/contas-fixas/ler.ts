@@ -49,13 +49,29 @@ export function diaDoVencimento(diaDaContaFixa: number, data: string): number {
   return dia === Math.min(diaDaContaFixa, ultimo) ? diaDaContaFixa : dia;
 }
 
+// A data do vencimento da conta fixa num mês ("2027-01"): o dia 31 cai no
+// último dia dos meses mais curtos, como no banco.
+export function vencimentoNoMes(dia: number, mes: string): string {
+  const [ano, numero] = mes.split("-").map(Number);
+  const ultimo = new Date(Date.UTC(ano, numero, 0)).getUTCDate();
+  return `${mes}-${String(Math.min(dia, ultimo)).padStart(2, "0")}`;
+}
+
+// Cadastrada depois do vencimento deste mês, a conta fixa pergunta se começa
+// neste mês ou no próximo (issue #28). No dia do vencimento, ainda não venceu.
+export function venceuEsteMes(dia: number | null, hoje: string): boolean {
+  if (dia === null || !Number.isInteger(dia) || dia < 1 || dia > 31) return false;
+  return vencimentoNoMes(dia, hoje.slice(0, 7)) < hoje;
+}
+
 function campo(dados: FormData, nome: string) {
   return String(dados.get(nome) ?? "").trim();
 }
 
 // Lê o formulário da conta fixa. O cadastro novo nasce ativo; a edição traz o
 // seletor "ativa" (sim ou não). A prevista de um mês usa o mesmo formulário.
-export function lerContaFixa(dados: FormData): { contaFixa: ContaFixaLida } | { erro: string } {
+// Depois do vencimento, o cadastro diz se começa neste mês ("comeca": "este").
+export function lerContaFixa(dados: FormData): { contaFixa: ContaFixaLida; comecaNesteMes: boolean } | { erro: string } {
   const nome = campo(dados, "nome");
   if (!nome) return { erro: "Informe o nome." };
   const direcao = campo(dados, "direcao");
@@ -95,5 +111,6 @@ export function lerContaFixa(dados: FormData): { contaFixa: ContaFixaLida } | { 
       ativa: campo(dados, "ativa") !== "nao",
       termina_em: termina,
     },
+    comecaNesteMes: campo(dados, "comeca") === "este",
   };
 }

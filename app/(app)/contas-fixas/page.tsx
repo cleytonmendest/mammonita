@@ -4,7 +4,7 @@ import { LINHA_COM_VALOR, Pagina, Secao, SetasDoMes, TituloDoMes } from "@/app/_
 import { exigirLoginCompleto } from "@/lib/acesso/sessao";
 import { formatarValor } from "@/lib/contas/valor";
 import { diaDoVencimento, type Direcao } from "@/lib/contas-fixas/ler";
-import { diaEMes, hojeEmSaoPaulo, lerMes, mesCurto, mesVizinho } from "@/lib/datas/mes";
+import { diaEMes, hojeEmSaoPaulo, lerMes, limitesDoMes, mesCurto, mesVizinho } from "@/lib/datas/mes";
 import { juntarDestinos } from "@/lib/contas/destinos";
 import { rotuloDaForma, type Forma, type TipoDeConta } from "@/lib/despesas/formas";
 import {
@@ -13,6 +13,7 @@ import {
   EditarContaFixa,
   type AcoesDaPrevista,
   type ContaFixaEditavel,
+  type LancamentoSolto,
 } from "./formularios";
 
 type ContaFixa = ContaFixaEditavel;
@@ -41,6 +42,19 @@ type Movimento = {
   conta_fixa_id: string;
 };
 type Atrasada = { conta_fixa_id: string; mes_conta_fixa: string; vencimento: string };
+// Lançamento à vista do mês, sem conta fixa: pode ser o de uma prevista ("Já lancei").
+type Solto = {
+  id: string;
+  tipo: "saida" | "entrada";
+  valor: number;
+  data: string;
+  descricao: string | null;
+  estabelecimento: string | null;
+  conta_id: string | null;
+  cartao_id: string | null;
+};
+// Quantos lançamentos o "Já lancei" mostra, dos mais perto do valor da prevista.
+const SOLTOS_NA_ESCOLHA = 8;
 type Busca = Promise<{ mes?: string | string[] }>;
 
 export default function PaginaContasFixas({ searchParams }: { searchParams: Busca }) {
@@ -65,8 +79,9 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
   const hoje = hojeEmSaoPaulo();
   const mes = lerMes(typeof pedido === "string" ? pedido : undefined, hoje);
   const primeiroDia = `${mes}-01`;
+  const { fim: inicioDoProximo } = limitesDoMes(mes);
 
-  const [fixas, despesas, movimentos, despesasAtrasadas, entradasAtrasadas, contas, cartoes, categorias, perfil] =
+  const [fixas, despesas, movimentos, despesasAtrasadas, entradasAtrasadas, soltos, contas, cartoes, categorias, perfil] =
     await Promise.all([
       supabase
         .from("conta_fixa")
@@ -100,6 +115,16 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
         .eq("status", "prevista")
         .lt("data", hoje)
         .returns<Atrasada[]>(),
+      supabase
+        .from("movimento")
+        .select("id, tipo, valor, data, descricao, estabelecimento, conta_id, cartao_id")
+        .in("tipo", ["saida", "entrada"])
+        .neq("status", "prevista")
+        .is("conta_fixa_id", null)
+        .is("parcelamento_id", null)
+        .gte("data", primeiroDia)
+        .lt("data", inicioDoProximo)
+        .returns<Solto[]>(),
       // Também as arquivadas, para dar nome aos lançamentos antigos.
       supabase.from("conta").select("id, nome, tipo, arquivada").order("nome"),
       supabase.from("cartao").select("id, nome, arquivado").order("nome"),
@@ -112,6 +137,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
     movimentos.error ||
     despesasAtrasadas.error ||
     entradasAtrasadas.error ||
+    soltos.error ||
     contas.error ||
     cartoes.error ||
     categorias.error ||
@@ -120,6 +146,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
     return ERRO;
   }
 
+  const soltosDoMes = soltos.data;
   const fixa = new Map(fixas.data.map((f) => [f.id, f]));
   const nomeDaConta = new Map([...contas.data, ...cartoes.data].map((c) => [c.id, c.nome]));
   const nomeDaCategoria = new Map(categorias.data.map((c) => [c.id, c.nome]));
@@ -177,6 +204,22 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
     };
   }
 
+  // Os lançamentos deste mês que podem ser o da prevista, do valor mais perto ao
+  // mais longe.
+  function lancamentosPara(tipo: "saida" | "entrada", valor: number): LancamentoSolto[] {
+    return soltosDoMes
+      .filter((l) => l.tipo === tipo)
+      .sort((a, b) => Math.abs(Number(a.valor) - valor) - Math.abs(Number(b.valor) - valor) || a.data.localeCompare(b.data))
+      .slice(0, SOLTOS_NA_ESCOLHA)
+      .map((l) => ({
+        id: l.id,
+        data: l.data,
+        valor: Number(l.valor),
+        nome: l.descricao ?? l.estabelecimento ?? (tipo === "entrada" ? "Entrada" : "Despesa"),
+        onde: nomeDaConta.get(l.cartao_id ?? l.conta_id ?? "") ?? null,
+      }));
+  }
+
   function prazo(vencimento: string) {
     return vencimento < hoje ? (
       <span className="font-medium text-destructive">Venceu em {diaEMes(vencimento)} e não chegou</span>
@@ -221,6 +264,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
             },
             d.data_compra,
           )}
+          lancamentos={lancamentosPara("saida", Number(d.valor))}
           {...cadastrosDaDespesa}
         >
           {linha(d.valor, nome, prazo(d.data_compra), true)}
@@ -285,6 +329,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
             },
             m.data,
           )}
+          lancamentos={lancamentosPara("entrada", Number(m.valor))}
           {...cadastrosDoMovimento}
         >
           {linha(m.valor, nome, prazo(m.data), true)}

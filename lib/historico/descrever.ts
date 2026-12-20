@@ -378,6 +378,16 @@ export function resumoDaOperacao(registros: Registro[], nomes: Nomes): string {
   const contaEditada = de("conta").find((r) => r.operacao === "UPDATE" && !mudou(r, "arquivada"));
   if (contaEditada) return `Conta editada: ${String(linha(contaEditada).nome)}`;
 
+  // "Já lancei": o lançamento solto passa a ser o do mês da conta fixa, e a
+  // prevista daquele mês sai na mesma operação (issue #28).
+  const ligado = de("movimento").find(
+    (r) => r.operacao === "UPDATE" && !r.antes?.conta_fixa_id && Boolean(r.depois?.conta_fixa_id),
+  );
+  if (ligado) {
+    const fixa = nomes.get(String(ligado.depois?.conta_fixa_id)) ?? "conta fixa";
+    return `Lançamento ligado à conta fixa: ${fixa} · ${valor(ligado)}`;
+  }
+
   for (const tabela of ["despesa", "movimento"]) {
     const r = de(tabela)[0];
     if (!r) continue;

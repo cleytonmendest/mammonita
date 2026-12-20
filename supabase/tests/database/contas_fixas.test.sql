@@ -423,7 +423,7 @@ select throws_ok($$select public.excluir_conta_fixa(pg_temp.id('escola'))$$,
                  'P0002', 'Conta fixa não encontrada', 'sem MFA verificado, nem a conta fixa aparece');
 reset role;
 
-select ok(not has_function_privilege('anon', 'public.salvar_conta_fixa(uuid, text, public.direcao, numeric, integer, uuid, public.forma_pagamento, uuid, uuid, boolean, date)', 'execute'),
+select ok(not has_function_privilege('anon', 'public.salvar_conta_fixa(uuid, text, public.direcao, numeric, integer, uuid, public.forma_pagamento, uuid, uuid, boolean, date, boolean)', 'execute'),
           'quem não está logado não cadastra conta fixa');
 select ok(not has_function_privilege('anon', 'public.editar_prevista(uuid, date, text, text, numeric, integer, uuid, public.forma_pagamento, uuid, uuid)', 'execute')
           and not has_function_privilege('anon', 'public.apagar_prevista(uuid, date, text)', 'execute'),

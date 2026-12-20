@@ -86,7 +86,7 @@ Não é produto. Não será vendido nem lançado.
 17. Uma conta fixa de saída gera, todo mês, uma despesa `prevista`.
 18. Uma conta fixa de entrada gera, todo mês, uma entrada prevista.
    - As previstas existem do mês atual até 11 meses à frente (12 meses), com o valor estimado e a data de vencimento de cada mês. Vencimento no dia 31 cai no último dia dos meses mais curtos.
-   - Ao cadastrar, os 12 meses nascem na hora. O mês atual fica de fora se o vencimento dele já passou: a conta fixa começa no mês seguinte.
+   - Ao cadastrar, os 12 meses nascem na hora. Se o vencimento do mês atual já passou, o cadastro pergunta "Começa neste mês ou no próximo?": no próximo, o mês atual fica de fora; neste, a prevista dele nasce já atrasada. Sem a escolha (pela IA ou ao reativar), começa no próximo (decidido em 2026-12-20, issue #28).
    - Uma rotina diária do banco, às 3h de Brasília, mantém a janela: em geral, só gera o mês que entra no fim dela.
    - A conta fixa pode ter um último mês ("Termina em"). Depois dele, não nascem previstas. Mudar o último mês apaga as previstas pendentes que passam dele ou gera as que faltam até ele.
    - Mudar ou apagar a prevista de um mês pergunta até onde vale, como no Google Agenda: só este mês, este e os próximos, ou todos. O que já foi confirmado nunca muda nem some por aqui.
@@ -101,6 +101,7 @@ Não é produto. Não será vendido nem lançado.
 19. Quando o lançamento real chega, ele é casado com o previsto: a própria prevista vira o lançamento real.
    - Confirmar, em qualquer mês, abre o lançamento preenchido com os dados da prevista e a data de hoje. A prevista segue a regra da forma de pagamento: débito e Pix nascem pagos, crédito vai para a fatura, boleto fica a pagar (ou pago, com a data). A entrada vira entrada realizada.
    - Depois de confirmado, é um lançamento comum: edita-se ou exclui-se em Despesas ou Movimentos e continua ligado à conta fixa e ao mês. Excluí-lo não traz a prevista de volta.
+   - "Já lancei": quando a conta do mês já foi lançada solta, sem conta fixa, a prevista pendente daquele mês se liga a esse lançamento. A prevista sai e o lançamento passa a ser o do mês, do jeito que está (valor, data, conta e categoria não mudam). Vale um lançamento do mesmo mês, da mesma direção (despesa na saída, entrada na entrada), à vista e ainda sem conta fixa. Desfaz-se pelo histórico (decidido em 2026-12-20, issue #28).
 20. Se o lançamento real não chegar até a data de vencimento, isso vira alerta.
    - A prevista vencida aparece como atrasada na tela de contas fixas e num aviso no painel. A prevista de um mês futuro não é alerta.
    - Saldos, fluxo de caixa, total do mês em Despesas, faturas e limite do cartão contam só o realizado. A prevista no crédito só entra na fatura e no limite depois de confirmada. Em Despesas e Movimentos, ela aparece marcada como prevista e fora do total, em qualquer mês.
@@ -217,7 +218,7 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
   - leitura: cadastros com saldos e limites, resumo do mês, busca de movimentos, gastos por categoria mês a mês, faturas, caixa de entrada e histórico;
   - lançamentos: compra à vista ou parcelada (e a confirmação da prevista), parcela, entrada, transferência, ajuste, estorno e exclusão;
   - faturas: fechar, pagar, desfazer o pagamento, corrigir as datas e mudar a compra de fatura;
-  - contas fixas: cadastro, exclusão, editar e apagar a prevista do mês com o alcance;
+  - contas fixas: cadastro (com a escolha de começar neste mês), exclusão, editar e apagar a prevista do mês com o alcance, e ligar à prevista o lançamento já feito;
   - cadastros: categorias, contas (saldo inicial, cheque especial, principal, arquivar), cartões (finais, limite, arquivar), instituições e apps de notificação;
   - caixa de entrada: lançar, descartar, marcar duplicata, conferir e reabrir;
   - metas e desfazer pelo histórico.
