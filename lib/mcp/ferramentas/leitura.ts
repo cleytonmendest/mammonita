@@ -1,7 +1,18 @@
 import { z } from "zod";
 import { mesVizinho } from "@/lib/datas/mes";
+import { porcentagemDoOrcamento, situacaoDoOrcamento } from "@/lib/painel/contas";
 import { dado, data, id, inicioDoMes, mes, talvez, type Contexto } from "../base";
 import { ferramenta } from "../ferramenta";
+
+// A porcentagem do limite já gasta e a situação da categoria, como no painel:
+// passou (acima do limite), perto (80% ou mais) ou dentro. Sem limite, nulas.
+function situacao(gasto: number | string, orcamento: number | string | null) {
+  if (orcamento === null) return { porcentagem: null, situacao: null };
+  return {
+    porcentagem: porcentagemDoOrcamento(Number(gasto), Number(orcamento)),
+    situacao: situacaoDoOrcamento(Number(gasto), Number(orcamento)),
+  };
+}
 
 // Leitura: o que a IA consulta para responder, auditar e analisar. Nenhuma
 // grava nada.
@@ -111,8 +122,9 @@ export const leitura = [
     nome: "resumo_do_mes",
     titulo: "Resumo do mês",
     descricao:
-      "O painel de um mês: saldo de cada conta, orçamento por categoria (gasto e previsto), entradas e saídas do mês, " +
-      "faturas a pagar e limite dos cartões. No crédito, a compra conta no orçamento do mês do vencimento da fatura.",
+      "O painel de um mês: saldo de cada conta, orçamento por categoria (gasto, previsto e, nas que têm limite, a porcentagem " +
+      "gasta e a situação: passou, perto ou dentro), entradas e saídas do mês, faturas a pagar e limite dos cartões. " +
+      "No crédito, a compra conta no orçamento do mês do vencimento da fatura.",
     entrada: z.object({ mes: mes().optional().describe("AAAA-MM; sem ele, o mês de hoje") }),
     escreve: false,
     rodar: async (ctx, { mes: pedido }) => {
@@ -127,7 +139,10 @@ export const leitura = [
       return {
         mes: alvo.slice(0, 7),
         saldos: dado(saldos),
-        orcamento: dado(orcamento),
+        orcamento: (dado(orcamento) as { gasto: number; orcamento: number | null }[]).map((l) => ({
+          ...l,
+          ...situacao(l.gasto, l.orcamento),
+        })),
         fluxo: dado(fluxo)?.[0] ?? null,
         faturas_a_pagar: dado(faturas),
         limites_dos_cartoes: dado(limites),
@@ -199,6 +214,7 @@ export const leitura = [
     titulo: "Gastos por categoria, mês a mês",
     descricao:
       "Quanto foi gasto em cada categoria em cada mês, com o orçamento e o previsto, pela mesma conta do painel. " +
+      "Nas categorias com limite, cada mês traz a porcentagem gasta e a situação (passou, perto ou dentro). " +
       "Serve para comparar meses, achar gasto fora do normal e planejar.",
     entrada: z.object({
       meses: z.number().int().min(1).max(24).default(6),
@@ -210,7 +226,7 @@ export const leitura = [
       const lista = Array.from({ length: meses }, (_, i) => mesVizinho(ultimo, i - meses + 1));
       const porMes = await Promise.all(lista.map((m) => ctx.ler.rpc("orcamento_do_mes", { mes: inicioDoMes(m) })));
       type Linha = { categoria_id: string; nome: string; orcamento: number | null; gasto: number; previsto: number };
-      const categorias = new Map<string, { categoria_id: string; nome: string; orcamento: number | null; por_mes: Record<string, { gasto: number; previsto: number }> }>();
+      const categorias = new Map<string, { categoria_id: string; nome: string; orcamento: number | null; por_mes: Record<string, { gasto: number; previsto: number } & ReturnType<typeof situacao>> }>();
       porMes.forEach((r, i) => {
         for (const linha of dado(r) as Linha[]) {
           const atual = categorias.get(linha.categoria_id) ?? {
@@ -219,7 +235,7 @@ export const leitura = [
             orcamento: linha.orcamento,
             por_mes: {},
           };
-          atual.por_mes[lista[i]] = { gasto: linha.gasto, previsto: linha.previsto };
+          atual.por_mes[lista[i]] = { gasto: linha.gasto, previsto: linha.previsto, ...situacao(linha.gasto, linha.orcamento) };
           categorias.set(linha.categoria_id, atual);
         }
       });

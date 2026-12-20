@@ -214,7 +214,7 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
 - O conector fica autorizado até ser desconectado no app, para a auditoria agendada funcionar sem o usuário presente.
 - Tela IA, no menu: liga e desliga o `acesso_ia`, lista as conexões e desconecta. Desligar ou desconectar corta o acesso na hora; desconectar também apaga o consentimento, e a próxima conexão pede autorização de novo.
 - A IA pode fazer tudo o que o app faz, menos login, celular e o próprio acesso. As ferramentas, em `lib/mcp/ferramentas/`:
-  - leitura: cadastros com saldos e limites, resumo do mês, busca de movimentos, gastos por categoria mês a mês, faturas, caixa de entrada e histórico;
+  - leitura: cadastros com saldos e limites, resumo do mês, busca de movimentos, gastos por categoria mês a mês, faturas, caixa de entrada e histórico. No resumo do mês e nos gastos por categoria, cada categoria com limite traz a porcentagem gasta e a situação (passou, perto ou dentro), pelo mesmo critério do painel;
   - lançamentos: compra à vista ou parcelada (e a confirmação da prevista), parcela, entrada, transferência, ajuste, estorno e exclusão;
   - faturas: fechar, pagar, desfazer o pagamento, corrigir as datas e mudar a compra de fatura;
   - contas fixas: cadastro, exclusão, editar e apagar a prevista do mês com o alcance;
@@ -226,6 +226,7 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
   - consultas ("quanto gastei com X")
   - auditoria da caixa de entrada
   - avisar gasto fora do normal: é análise da IA sobre os gastos por categoria, sem critério fixo nem tabela no app
+  - dizer onde o mês está apertando e onde dá para cortar, pela situação do orçamento (issue #41)
   - planejamento com metas (reserva, quitar dívida, juntar para uma compra)
   - sugerir onde cortar
   - projeção do mês e dos próximos meses, considerando contas fixas e parcelas futuras
@@ -237,7 +238,9 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
   - Cartões, do mês escolhido, para cada cartão não arquivado: a fatura que vence no mês (regra 13), paga ou não, em destaque, com a data do pagamento ou do vencimento, e as datas de fechamento e de vencimento dela embaixo do nome; a do mês anterior e a do próximo, menores, ao lado; e o limite usado (o limite menos o disponível), o disponível (regra 38) e o limite. No computador cabem 3 lado a lado; com mais, ou com mais de 1 no celular, vira slider (decidido em 2026-12-20).
   - Contas a pagar, do mês escolhido: as faturas não pagas do mês da fatura (regra 13), as contas fixas de saída ainda previstas, marcadas como previstas, e as despesas a pagar, mais as atrasadas de meses anteriores. Nada de meses seguintes (decidido em 2026-12-20).
   - Contas pagas, do mês escolhido: só despesas pagas no mês. A paga direto da conta conta na data em que o dinheiro saiu (a do pagamento, no boleto). Quando uma fatura é paga no mês, cada compra dela entra uma a uma, com a data do pagamento da fatura, e o pagamento da fatura em si fica de fora. Estornos ficam de fora (decidido em 2026-12-20).
-  - Orçamento em rosca, com o total no meio: as 5 categorias com mais gasto e o resto somado em "Outras" (decidido em 2026-12-20).
+  - Orçamento, do mês escolhido: uma barra para cada categoria com limite, com o gasto, o previsto mais claro na mesma barra e quanto falta ou passou. Perto do limite é a partir de 80% do gasto; passou é acima do limite. O previsto aparece, mas não muda a situação. As que passaram vêm primeiro, depois as perto do limite, depois as outras, cada grupo da maior porcentagem para a menor. O destaque soma só as categorias com limite. Sem nenhum limite, a seção convida a definir os limites em Categorias (decidido em 2026-12-20, issue #41).
+  - Embaixo das barras, a rosca com todos os gastos do mês e o total no meio: as 5 categorias com mais gasto e o resto somado em "Outras" (decidido em 2026-12-20).
+  - Quando alguma categoria do mês de hoje passa do limite ou chega a 80% dele, um aviso no topo do painel diz quais e leva até o Orçamento. O aviso é sempre do mês de hoje, qualquer que seja o mês escolhido. O limite é um só por categoria: mudar o valor vale para todos os meses, inclusive os passados. Aviso no celular fica para depois, porque pede notificação push (decidido em 2026-12-20, issue #41).
   - Próximos meses, logo abaixo dos saldos e fora do seletor de mês: para cada um dos 6 meses seguintes, as entradas das contas fixas menos as faturas ainda não pagas do mês (o mês da fatura, regra 13) e as contas fixas de saída, contando só as previstas. Os gastos do dia a dia ficam de fora até haver histórico. "Ver detalhes" abre uma página com destaques, um gráfico por mês e a tabela (decidido em 2026-12-19).
   - O mesmo cartão tem dois slides do mesmo tamanho, trocados pelos pontos embaixo ou deslizando no celular. O primeiro é o Próximo mês: a sobra prevista do mês seguinte e a parte dela nas entradas fixas, a barra e as entradas fixas, faturas e contas fixas, cada uma com quantidade e valor. O segundo são os próximos meses, uma linha por mês (decidido em 2026-12-20).
 - Caixa de entrada, com três listas: dúvidas, não auditadas (aprovadas pela regra) e descartadas pela regra.
