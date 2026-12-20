@@ -41,6 +41,7 @@ const opcoesDoMenu = () =>
 function abrir() {
   render(
     <BotaoDeLancar
+      categorias={[{ nome: "Mercado", tipo: "gasto", cor: "amber" }]}
       despesa={{
         contas: [
           { id: "nubank", nome: "Nubank conta", tipo: "corrente" },

@@ -31,7 +31,7 @@ const campo = (rotulo: string) => screen.getByLabelText<HTMLInputElement>(rotulo
 
 describe("FormularioDaConta", () => {
   it("cheque especial e conta padrão só aparecem na corrente", () => {
-    render(<FormularioDaConta instituicoes={[]} />);
+    render(<FormularioDaConta instituicoes={[]} usadas={[]} />);
     expect(screen.queryByLabelText("Cheque especial (opcional)")).not.toBeNull();
     expect(screen.queryByText("Conta padrão")).not.toBeNull();
 
@@ -47,7 +47,7 @@ describe("FormularioDaConta", () => {
   // Bug corrigido no PR #7: o formulário não pode voltar o tipo enquanto os
   // campos seguem outro. Agora ele também guarda o que foi digitado no erro.
   it("no erro, mantém o tipo escolhido e o que foi digitado", async () => {
-    render(<FormularioDaConta instituicoes={[]} />);
+    render(<FormularioDaConta instituicoes={[]} usadas={[]} />);
     fireEvent.change(screen.getByLabelText("Tipo"), { target: { value: "poupanca" } });
     fireEvent.change(campo("Nome"), { target: { value: "Reserva" } });
     fireEvent.click(screen.getByRole("button", { name: "Criar conta" }));
@@ -69,8 +69,10 @@ describe("FormularioDaConta", () => {
           cheque_especial: "500,00",
           saldo_inicial: "1.000,00",
           padrao: true,
+          cor: "violet",
         }}
         instituicoes={[]}
+        usadas={[{ nome: "Inter", cor: "violet" }]}
         travaDoTipo="O tipo não muda: esta conta tem compras lançadas."
       />,
     );
@@ -87,5 +89,34 @@ describe("FormularioDaConta", () => {
     expect(enviado.get("padrao")).toBe("on");
     expect(enviado.get("saldo_inicial")).toBe("1.000,00");
     expect(enviado.get("cheque_especial")).toBe("500,00");
+  });
+
+  it("na edição, a cor é a guardada e não acompanha o nome; avisa quando repete", async () => {
+    editarConta.mockClear();
+    render(
+      <FormularioDaConta
+        conta={{
+          id: "c2",
+          nome: "Reserva",
+          tipo: "poupanca",
+          instituicao_id: null,
+          cheque_especial: "",
+          saldo_inicial: "",
+          padrao: false,
+          cor: "violet",
+        }}
+        instituicoes={[]}
+        usadas={[{ nome: "Inter", cor: "violet" }]}
+      />,
+    );
+    fireEvent.change(campo("Nome"), { target: { value: "Viagens" } });
+    expect(screen.getByRole<HTMLInputElement>("radio", { name: "Violeta" }).checked).toBe(true);
+    expect(screen.getByText("Violeta. Também é a cor de Inter.")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("radio", { name: "Azul" }));
+    expect(screen.getByText("Azul. Nenhuma outra conta usa esta cor.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Salvar conta" }));
+    await waitFor(() => expect(editarConta).toHaveBeenCalled());
+    expect(editarConta.mock.calls[0][2].get("cor")).toBe("blue");
   });
 });

@@ -34,6 +34,18 @@
   --color-marcador-teal-icone: var(--marcador-teal-icone);
   --color-marcador-indigo: #6366f1;
   --color-marcador-indigo-icone: var(--marcador-indigo-icone);
+  --color-marcador-lime: #65a30d;
+  --color-marcador-lime-icone: var(--marcador-lime-icone);
+  --color-marcador-cyan: #0891b2;
+  --color-marcador-cyan-icone: var(--marcador-cyan-icone);
+  --color-marcador-fuchsia: #d946ef;
+  --color-marcador-fuchsia-icone: var(--marcador-fuchsia-icone);
+  --color-marcador-rose: #f43f5e;
+  --color-marcador-rose-icone: var(--marcador-rose-icone);
+  --color-marcador-yellow: #ca8a04;
+  --color-marcador-yellow-icone: var(--marcador-yellow-icone);
+  --color-marcador-blue: #3b82f6;
+  --color-marcador-blue-icone: var(--marcador-blue-icone);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -100,7 +112,8 @@
   --serie-fixas: var(--primary);
   --serie-sobra: #9fd8b4;
   --serie-outras: #a1a1aa;
-  /* Ícone dos marcadores: no claro, um tom mais escuro da cor; no escuro, a própria cor. */
+  /* Ícone dos marcadores: no claro, um tom mais escuro da cor; no escuro, a própria cor, ou um tom mais
+     claro quando a cor é escura demais no fundo escuro (lime, cyan e yellow). */
   --marcador-sky-icone: #0369a1;
   --marcador-violet-icone: #6d28d9;
   --marcador-orange-icone: #c2410c;
@@ -109,6 +122,12 @@
   --marcador-amber-icone: #b45309;
   --marcador-teal-icone: #0f766e;
   --marcador-indigo-icone: #4338ca;
+  --marcador-lime-icone: #3f6212;
+  --marcador-cyan-icone: #155e75;
+  --marcador-fuchsia-icone: #a21caf;
+  --marcador-rose-icone: #be123c;
+  --marcador-yellow-icone: #854d0e;
+  --marcador-blue-icone: #1d4ed8;
   --border: #e4e4e7;
   --input: #d4d4d8;
   --ring: #2f5bd3;
@@ -158,6 +177,12 @@
     --marcador-amber-icone: #f59e0b;
     --marcador-teal-icone: #14b8a6;
     --marcador-indigo-icone: #6366f1;
+    --marcador-lime-icone: #84cc16;
+    --marcador-cyan-icone: #06b6d4;
+    --marcador-fuchsia-icone: #d946ef;
+    --marcador-rose-icone: #f43f5e;
+    --marcador-yellow-icone: #eab308;
+    --marcador-blue-icone: #3b82f6;
     --border: rgb(255 255 255 / 8%);
     --input: rgb(255 255 255 / 14%);
     --ring: #a8c7fa;

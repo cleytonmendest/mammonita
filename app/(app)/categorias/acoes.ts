@@ -4,10 +4,12 @@ import { refresh } from "next/cache";
 import type { EstadoDoFormulario as Estado } from "@/app/_componentes/estado-do-formulario";
 import { exigirLoginCompleto } from "@/lib/acesso/sessao";
 import { lerValor } from "@/lib/contas/valor";
+import { lerCor, type Cor } from "@/lib/cores";
 
 const FALHOU = "Não deu para salvar agora. Atualize a página e tente de novo.";
 const OK: Estado = { erro: null, ok: true };
 const NOME_REPETIDO = "Já existe uma categoria desse tipo com esse nome.";
+const COR_INVALIDA = "Escolha uma das cores.";
 
 function campo(dados: FormData, nome: string) {
   return String(dados.get(nome) ?? "").trim();
@@ -36,9 +38,13 @@ export async function criarCategoria(_anterior: Estado, dados: FormData): Promis
     if ("erro" in lido) return { erro: lido.erro };
     orcamento = lido.valor;
   }
+  const cor = lerCor(campo(dados, "cor"));
+  if (cor === undefined) return { erro: COR_INVALIDA };
 
   const { supabase } = await exigirLoginCompleto();
-  const { error } = await supabase.from("categoria").insert({ nome, tipo, orcamento_mensal: orcamento });
+  const { error } = await supabase
+    .from("categoria")
+    .insert({ nome, tipo, orcamento_mensal: orcamento, ...(cor && { cor }) });
   if (error) return { erro: error.code === "23505" ? NOME_REPETIDO : FALHOU };
   refresh();
   return OK;
@@ -55,7 +61,10 @@ export async function editarCategoria(
   const nome = campo(dados, "nome");
   if (!nome) return { erro: "Dê um nome à categoria." };
 
-  const mudancas: { nome: string; orcamento_mensal?: number | null } = { nome };
+  const cor = lerCor(campo(dados, "cor"));
+  if (cor === undefined) return { erro: COR_INVALIDA };
+
+  const mudancas: { nome: string; orcamento_mensal?: number | null; cor?: Cor } = { nome, ...(cor && { cor }) };
   if (tipo === "gasto") {
     const lido = lerOrcamento(dados);
     if ("erro" in lido) return { erro: lido.erro };

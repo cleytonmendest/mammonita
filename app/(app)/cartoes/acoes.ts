@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import type { EstadoDoFormulario as Estado } from "@/app/_componentes/estado-do-formulario";
 import { exigirLoginCompleto } from "@/lib/acesso/sessao";
 import { lerBandeira } from "@/lib/contas/tipos";
+import { lerCor } from "@/lib/cores";
 import { lerDia, lerFinais, lerValor } from "@/lib/contas/valor";
 
 const FALHOU = "Não deu para salvar agora. Atualize a página e tente de novo.";
@@ -32,6 +33,8 @@ export async function salvarCartao(cartaoId: string | null, _anterior: Estado, d
   if (textoDoLimite && (limite === null || limite <= 0)) {
     return { erro: "Limite inválido. Escreva como 5.000,00, ou deixe vazio." };
   }
+  const cor = lerCor(campo(dados, "cor"));
+  if (cor === undefined) return { erro: "Escolha uma das cores." };
 
   const { supabase } = await exigirLoginCompleto();
   const { error } = await supabase.rpc("salvar_cartao", {
@@ -45,6 +48,7 @@ export async function salvarCartao(cartaoId: string | null, _anterior: Estado, d
     // Vazio: a fatura é paga pela conta padrão do momento (regra 12).
     conta_pagadora_id: campo(dados, "conta_pagadora") || null,
     finais,
+    cor,
   });
   if (error) {
     if (error.code === "22023") return { erro: error.message };

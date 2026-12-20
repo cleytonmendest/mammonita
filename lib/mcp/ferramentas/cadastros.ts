@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CORES } from "@/lib/cores";
 import { centavos, dado, id, mesclar, motivo, Recusa, talvez, type Contexto, type Resposta } from "../base";
 import { ferramenta } from "../ferramenta";
 
@@ -6,6 +7,14 @@ import { ferramenta } from "../ferramenta";
 // notificação. As mesmas escritas que as telas fazem.
 
 const nome = () => z.string().trim().min(1).max(80);
+
+// A cor do marcador nas telas. Ao criar sem ela, o banco escolhe a do nome, ou a primeira
+// livre na lista; na edição, sem ela, fica a que está.
+const cor = () =>
+  z
+    .enum(CORES)
+    .optional()
+    .describe("Cor do marcador nas telas. Sem ela: ao criar, uma que nenhum outro da lista usa; ao editar, fica a atual.");
 
 function linha<T>(resposta: Resposta<T>, faltou: string): NonNullable<T> {
   const valor = talvez(resposta);
@@ -21,7 +30,7 @@ function semRepetir<T>(resposta: Resposta<T>, frase: string): NonNullable<T> {
 
 async function conta(ctx: Contexto, contaId: string) {
   const [resposta, saldo, perfil] = await Promise.all([
-    ctx.ler.from("conta").select("id, nome, tipo, instituicao_id, cheque_especial, arquivada").eq("id", contaId).maybeSingle(),
+    ctx.ler.from("conta").select("id, nome, tipo, instituicao_id, cheque_especial, arquivada, cor").eq("id", contaId).maybeSingle(),
     ctx.ler.from("movimento").select("valor").eq("conta_id", contaId).eq("saldo_inicial", true).maybeSingle(),
     ctx.ler.from("usuario").select("conta_principal_id").maybeSingle(),
   ]);
@@ -37,7 +46,7 @@ async function cartao(ctx: Contexto, cartaoId: string) {
   return linha(
     await ctx.ler
       .from("cartao")
-      .select("id, nome, instituicao_id, bandeira, limite, dia_fechamento, dia_vencimento, conta_pagadora_id, finais, arquivado")
+      .select("id, nome, instituicao_id, bandeira, limite, dia_fechamento, dia_vencimento, conta_pagadora_id, finais, arquivado, cor")
       .eq("id", cartaoId)
       .maybeSingle(),
     "Cartão não encontrado. Confira o id com ver_cadastros.",
@@ -56,6 +65,7 @@ export const cadastros = [
       nome: nome().optional(),
       tipo: z.enum(["gasto", "entrada"]).optional().describe("Só ao criar"),
       orcamento_mensal: z.number().min(0).max(1e9).nullable().optional(),
+      cor: cor(),
       motivo: motivo(),
     }),
     escreve: true,
@@ -71,8 +81,9 @@ export const cadastros = [
         if (a.tipo && a.tipo !== atual.tipo) {
           throw new Recusa("O tipo da categoria não muda depois de criada: crie outra e passe os lançamentos para ela.");
         }
-        const mudancas: { nome?: string; orcamento_mensal?: number | null } = {};
+        const mudancas: { nome?: string; orcamento_mensal?: number | null; cor?: string } = {};
         if (a.nome !== undefined) mudancas.nome = a.nome;
+        if (a.cor !== undefined) mudancas.cor = a.cor;
         if (a.orcamento_mensal !== undefined) {
           if (atual.tipo !== "gasto" && a.orcamento_mensal !== null) throw new Recusa("Orçamento é só de categoria de gasto.");
           mudancas.orcamento_mensal = a.orcamento_mensal === null ? null : centavos(a.orcamento_mensal);
@@ -86,14 +97,19 @@ export const cadastros = [
         const criada = semRepetir(
           await banco
             .from("categoria")
-            .insert({ nome: a.nome, tipo: a.tipo, orcamento_mensal: a.orcamento_mensal == null ? null : centavos(a.orcamento_mensal) })
+            .insert({
+              nome: a.nome,
+              tipo: a.tipo,
+              orcamento_mensal: a.orcamento_mensal == null ? null : centavos(a.orcamento_mensal),
+              ...(a.cor && { cor: a.cor }),
+            })
             .select("id")
             .single(),
           repetido,
         );
         categoriaId = criada.id as string;
       }
-      return dado(await ctx.ler.from("categoria").select("id, nome, tipo, orcamento_mensal").eq("id", categoriaId).single());
+      return dado(await ctx.ler.from("categoria").select("id, nome, tipo, orcamento_mensal, cor").eq("id", categoriaId).single());
     },
   }),
 
@@ -132,6 +148,7 @@ export const cadastros = [
       cheque_especial: z.number().min(0).max(1e9).optional(),
       principal: z.literal(true).optional(),
       arquivada: z.boolean().optional(),
+      cor: cor(),
       motivo: motivo(),
     }),
     escreve: true,
@@ -141,7 +158,7 @@ export const cadastros = [
       let contaId = a.id;
       if (contaId) {
         const atual = await conta(ctx, contaId);
-        const mudouCadastro = [a.nome, a.tipo, a.instituicao_id, a.saldo_inicial, a.cheque_especial, a.principal].some(
+        const mudouCadastro = [a.nome, a.tipo, a.instituicao_id, a.saldo_inicial, a.cheque_especial, a.principal, a.cor].some(
           (v) => v !== undefined,
         );
         // Arquivar primeiro ao reativar, para a conta poder virar a principal.
@@ -165,6 +182,7 @@ export const cadastros = [
               cheque_especial: centavos(c.cheque_especial),
               saldo_inicial: a.saldo_inicial === undefined ? null : centavos(a.saldo_inicial),
               padrao: a.principal ?? false,
+              cor: a.cor ?? null,
             }),
             repetido,
           );
@@ -182,6 +200,7 @@ export const cadastros = [
             saldo_inicial: a.saldo_inicial === undefined ? null : centavos(a.saldo_inicial),
             cheque_especial: centavos(a.cheque_especial ?? 0),
             padrao: a.principal ?? false,
+            cor: a.cor ?? null,
           }),
           repetido,
         ) as string;
@@ -209,6 +228,7 @@ export const cadastros = [
       conta_pagadora_id: id().nullable().optional(),
       finais: z.array(z.string().regex(/^\d{4}$/, "Cada final tem 4 dígitos")).max(10).optional(),
       arquivado: z.boolean().optional(),
+      cor: cor(),
       motivo: motivo(),
     }),
     escreve: true,
@@ -223,6 +243,7 @@ export const cadastros = [
         limite: a.limite,
         conta_pagadora_id: a.conta_pagadora_id,
         finais: a.finais,
+        cor: a.cor,
       };
       let cartaoId = a.id;
       if (cartaoId) {
@@ -238,6 +259,7 @@ export const cadastros = [
               limite: atual.limite === null ? null : Number(atual.limite),
               conta_pagadora_id: atual.conta_pagadora_id as string | null,
               finais: (atual.finais as string[] | null) ?? [],
+              cor: atual.cor as typeof a.cor,
             },
             novos,
           );
@@ -268,6 +290,7 @@ export const cadastros = [
             limite: a.limite == null ? null : centavos(a.limite),
             conta_pagadora_id: a.conta_pagadora_id ?? null,
             finais: a.finais ?? [],
+            cor: a.cor ?? null,
           }),
           "Já existe um cartão com esse nome.",
         ) as string;

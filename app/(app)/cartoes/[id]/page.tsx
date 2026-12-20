@@ -1,11 +1,14 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { Colunas, Destaque, Falha, Pagina, Secao, Vazio, Valor } from "@/app/_componentes/blocos";
+import { CreditCard } from "lucide-react";
+import { Colunas, Destaque, Falha, Marcador, Pagina, Secao, TOM_DA_COR, Vazio, Valor } from "@/app/_componentes/blocos";
+import type { CorUsada } from "@/app/_componentes/campo-de-cor";
 import { Voltar } from "@/app/_componentes/voltar";
 import { exigirLoginCompleto } from "@/lib/acesso/sessao";
 import { ehUuid } from "@/lib/contas/ids";
 import type { Bandeira } from "@/lib/contas/tipos";
 import { valorParaDigitar } from "@/lib/contas/valor";
+import type { Cor } from "@/lib/cores";
 import { ArquivarCartao, FormularioDoCartao } from "../formularios";
 
 type Cartao = {
@@ -19,6 +22,7 @@ type Cartao = {
   conta_pagadora_id: string | null;
   arquivado: boolean;
   finais: string[];
+  cor: Cor;
 };
 type Limite = { cartao_id: string; limite: number | null; em_aberto: number; disponivel: number | null };
 type Parametros = Promise<{ id: string }>;
@@ -41,19 +45,20 @@ async function Conteudo({ params }: { params: Parametros }) {
   const { id: cartaoId } = await params;
   if (!ehUuid(cartaoId)) notFound();
   const { supabase } = await exigirLoginCompleto();
-  const [cartao, limites, instituicoes, contas] = await Promise.all([
+  const [cartao, limites, instituicoes, contas, outros] = await Promise.all([
     supabase
       .from("cartao")
       .select(
-        "id, nome, instituicao_id, bandeira, limite, dia_fechamento, dia_vencimento, conta_pagadora_id, arquivado, finais",
+        "id, nome, instituicao_id, bandeira, limite, dia_fechamento, dia_vencimento, conta_pagadora_id, arquivado, finais, cor",
       )
       .eq("id", cartaoId)
       .maybeSingle<Cartao>(),
     supabase.rpc("limites_dos_cartoes").eq("cartao_id", cartaoId),
     supabase.from("instituicao").select("id, nome").order("nome"),
     supabase.from("conta").select("id, nome, arquivada").eq("tipo", "corrente").order("nome"),
+    supabase.from("cartao").select("nome, cor").neq("id", cartaoId).returns<CorUsada[]>(),
   ]);
-  if (cartao.error || limites.error || instituicoes.error || contas.error) {
+  if (cartao.error || limites.error || instituicoes.error || contas.error || outros.error) {
     return (
       <Pagina titulo="Cartão" acoes={<Voltar href="/cartoes" rotulo="Cartões" />}>
         <Falha>Não deu para carregar o cartão. Atualize a página.</Falha>
@@ -74,6 +79,7 @@ async function Conteudo({ params }: { params: Parametros }) {
   return (
     <Pagina
       titulo={k.nome}
+      marcador={<Marcador icone={CreditCard} tom={TOM_DA_COR[k.cor]} />}
       descricao={k.arquivado ? "Cartão de crédito · arquivado" : "Cartão de crédito"}
       acoes={<Voltar href="/cartoes" rotulo="Cartões" />}
     >
@@ -131,9 +137,11 @@ async function Conteudo({ params }: { params: Parametros }) {
               dia_vencimento: k.dia_vencimento,
               conta_pagadora_id: k.conta_pagadora_id,
               finais: k.finais.join(", "),
+              cor: k.cor,
             }}
             instituicoes={instituicoes.data}
             correntes={correntes}
+            usadas={outros.data}
           />
         </Secao>
       </Colunas>

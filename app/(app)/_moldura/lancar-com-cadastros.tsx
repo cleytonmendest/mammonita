@@ -1,11 +1,12 @@
 import { juntarDestinos } from "@/lib/contas/destinos";
 import { hojeEmSaoPaulo } from "@/lib/datas/mes";
+import type { Cor } from "@/lib/cores";
 import type { TipoDeConta } from "@/lib/despesas/formas";
 import { criarClienteServidor } from "@/lib/supabase/servidor";
 import { BotaoDeLancar } from "./lancar";
 
 type Conta = { id: string; nome: string; tipo: TipoDeConta };
-type Categoria = { id: string; nome: string; tipo: "gasto" | "entrada" };
+type Categoria = { id: string; nome: string; tipo: "gasto" | "entrada"; cor: Cor };
 
 // Os cadastros que os formulários do botão + usam, em qualquer tela. Depois de
 // salvar, as ações chamam refresh(), e eles chegam atualizados. Sem o login
@@ -19,7 +20,7 @@ export async function LancarComCadastros() {
   const [contas, cartoes, categorias, perfil] = await Promise.all([
     supabase.from("conta").select("id, nome, tipo").eq("arquivada", false).order("nome").returns<Conta[]>(),
     supabase.from("cartao").select("id, nome").eq("arquivado", false).order("nome"),
-    supabase.from("categoria").select("id, nome, tipo").order("nome").returns<Categoria[]>(),
+    supabase.from("categoria").select("id, nome, tipo, cor").order("nome").returns<Categoria[]>(),
     supabase.from("usuario").select("conta_principal_id").eq("id", claims.sub).maybeSingle(),
   ]);
   if (contas.error || cartoes.error || categorias.error || perfil.error) return null;
@@ -31,6 +32,7 @@ export async function LancarComCadastros() {
 
   return (
     <BotaoDeLancar
+      categorias={categorias.data.map(({ nome, tipo, cor }) => ({ nome, tipo, cor }))}
       despesa={{
         contas: juntarDestinos(contas.data, cartoes.data),
         categorias: doTipo("gasto"),

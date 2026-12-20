@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { CampoDeCor, useCorDoCadastro, type CorUsada } from "@/app/_componentes/campo-de-cor";
 import { Botao, Campo, Erro, Selecao } from "@/app/_componentes/campos";
 import { useFormulario } from "@/app/_componentes/usar-formulario";
 import { TIPOS_DE_CONTA } from "@/lib/contas/tipos";
+import type { Cor } from "@/lib/cores";
 import type { TipoDeConta } from "@/lib/despesas/formas";
 import { arquivarConta, criarConta, criarInstituicao, editarConta, ligarApp } from "./acoes";
 
@@ -18,6 +20,7 @@ export type ContaEditavel = {
   cheque_especial: string;
   saldo_inicial: string;
   padrao: boolean;
+  cor: Cor;
 };
 
 const botaoPequeno =
@@ -36,19 +39,23 @@ export function NovaInstituicao() {
 
 // Cadastro (sem `conta`) e edição. `travaDoTipo` explica por que o tipo não
 // pode mudar; o banco confere de novo ao salvar.
+// `usadas` são as outras contas, para sugerir uma cor livre e avisar quando repete.
 export function FormularioDaConta({
   conta,
   instituicoes,
+  usadas,
   travaDoTipo,
 }: {
   conta?: ContaEditavel;
   instituicoes: Opcao[];
+  usadas: CorUsada[];
   travaDoTipo?: string | null;
 }) {
   const acao = conta ? editarConta.bind(null, conta.id) : criarConta;
   const { estado, enviar, pendente, ref } = useFormulario(acao, { limpar: false });
   const [tipo, setTipo] = useState<TipoDeConta>(conta?.tipo ?? "corrente");
   const exemplo = TIPOS_DE_CONTA.find((t) => t.tipo === tipo)?.exemplo;
+  const cor = useCorDoCadastro({ usadas, guardada: conta?.cor, estado });
 
   return (
     <form ref={ref} onSubmit={enviar} className="flex flex-col gap-4">
@@ -73,7 +80,16 @@ export function FormularioDaConta({
       </Selecao>
       {/* Seletor desligado não vai no formulário. */}
       {travaDoTipo && <input type="hidden" name="tipo" value={tipo} />}
-      <Campo id="conta-nome" rotulo="Nome" name="nome" defaultValue={conta?.nome} placeholder={exemplo} required />
+      <Campo
+        id="conta-nome"
+        rotulo="Nome"
+        name="nome"
+        defaultValue={conta?.nome}
+        placeholder={exemplo}
+        required
+        onChange={(e) => cor.aoDigitarNome(e.target.value)}
+      />
+      <CampoDeCor {...cor} usadas={usadas} semRepetir="Nenhuma outra conta usa esta cor." />
       {tipo !== "dinheiro" && (
         <Selecao
           rotulo="Instituição"

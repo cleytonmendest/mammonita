@@ -781,7 +781,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
                   fatias={fatias}
                   total={gastoDoMes}
                   rotulo="Gastos do mês"
-                  corDa={(f) => (f.chave === "outras" ? "outras" : cores.categoria(f.nome))}
+                  corDa={(f) => (f.chave === "outras" ? "outras" : cores.categoria(f.chave === "sem-categoria" ? null : f.chave))}
                 />
               )}
               {!semOrcamento && (
@@ -804,7 +804,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
                       return (
                         <li key={l.categoria_id ?? "sem-categoria"} className="flex flex-col gap-0.5">
                           <div className="flex items-center gap-2.5">
-                            <span aria-hidden className={cn("size-2.5 shrink-0 rounded-full", PONTO_DA_COR[cores.categoria(l.nome)])} />
+                            <span aria-hidden className={cn("size-2.5 shrink-0 rounded-full", PONTO_DA_COR[cores.categoria(l.categoria_id)])} />
                             <span className="min-w-0 flex-1 break-words">{l.nome}</span>
                             <Valor valor={l.gasto} className="whitespace-nowrap" />
                           </div>

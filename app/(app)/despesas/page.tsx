@@ -161,7 +161,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
         : null;
     const linha = (
       <div className="flex min-w-0 flex-1 items-start gap-3">
-        <Marcador icone={ICONE_DA_FORMA.credito} tom={categorias.size > 1 ? tomDoNome("Várias") : TOM_DA_COR[cores.categoria((primeira.categoria_id ? nomeDaCategoria.get(primeira.categoria_id) : null) ?? "Sem categoria")]} />
+        <Marcador icone={ICONE_DA_FORMA.credito} tom={categorias.size > 1 ? tomDoNome("Várias") : TOM_DA_COR[cores.categoria(primeira.categoria_id)]} />
         <div className={LINHA_COM_VALOR}>
           <div className="min-w-0">
             <p className="break-words">{compra.estabelecimento ?? compra.descricao ?? "Sem descrição"}</p>
@@ -267,7 +267,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
                       : (d.estabelecimento ?? d.descricao ?? "Sem descrição");
                     const linha = (
                       <div className="flex min-w-0 flex-1 items-start gap-3">
-                        <Marcador icone={d.estorno_de ? Undo2 : ICONE_DA_FORMA[d.forma]} tom={TOM_DA_COR[cores.categoria((d.categoria_id ? nomeDaCategoria.get(d.categoria_id) : null) ?? "Sem categoria")]} />
+                        <Marcador icone={d.estorno_de ? Undo2 : ICONE_DA_FORMA[d.forma]} tom={TOM_DA_COR[cores.categoria(d.categoria_id)]} />
                         <div className={LINHA_COM_VALOR}>
                           <div className="min-w-0">
                             <p className="break-words">

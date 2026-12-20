@@ -1,10 +1,10 @@
 import { formatarValor } from "@/lib/contas/valor";
-import type { Cor } from "@/lib/cores";
+import type { Tom } from "@/lib/cores";
 import { arcosDaRosca, type Fatia } from "@/lib/painel/contas-do-mes";
 import { cn } from "@/lib/utils";
 
 // As classes ficam escritas por inteiro para o Tailwind encontrá-las.
-export const TRACO_DA_COR: Record<Cor | "outras", string> = {
+export const TRACO_DA_COR: Record<Tom | "outras", string> = {
   sky: "stroke-marcador-sky",
   violet: "stroke-marcador-violet",
   orange: "stroke-marcador-orange",
@@ -13,10 +13,17 @@ export const TRACO_DA_COR: Record<Cor | "outras", string> = {
   amber: "stroke-marcador-amber",
   teal: "stroke-marcador-teal",
   indigo: "stroke-marcador-indigo",
+  lime: "stroke-marcador-lime",
+  cyan: "stroke-marcador-cyan",
+  fuchsia: "stroke-marcador-fuchsia",
+  rose: "stroke-marcador-rose",
+  yellow: "stroke-marcador-yellow",
+  blue: "stroke-marcador-blue",
+  neutro: "stroke-muted-foreground",
   outras: "stroke-serie-outras",
 };
 
-export const PONTO_DA_FATIA: Record<Cor | "outras", string> = {
+export const PONTO_DA_FATIA: Record<Tom | "outras", string> = {
   sky: "bg-marcador-sky",
   violet: "bg-marcador-violet",
   orange: "bg-marcador-orange",
@@ -25,6 +32,13 @@ export const PONTO_DA_FATIA: Record<Cor | "outras", string> = {
   amber: "bg-marcador-amber",
   teal: "bg-marcador-teal",
   indigo: "bg-marcador-indigo",
+  lime: "bg-marcador-lime",
+  cyan: "bg-marcador-cyan",
+  fuchsia: "bg-marcador-fuchsia",
+  rose: "bg-marcador-rose",
+  yellow: "bg-marcador-yellow",
+  blue: "bg-marcador-blue",
+  neutro: "bg-muted-foreground",
   outras: "bg-serie-outras",
 };
 
@@ -46,7 +60,7 @@ export function Rosca({
   fatias: Fatia[];
   total: number;
   rotulo: string;
-  corDa: (fatia: Fatia) => Cor | "outras";
+  corDa: (fatia: Fatia) => Tom | "outras";
 }) {
   const arcos = arcosDaRosca(
     fatias.map((f) => f.parte),
