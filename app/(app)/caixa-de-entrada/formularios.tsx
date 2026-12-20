@@ -6,6 +6,7 @@ import { PainelDeEdicao } from "@/app/_componentes/painel-de-edicao";
 import { useFormulario } from "@/app/_componentes/usar-formulario";
 import type { DespesaPreenchida } from "@/lib/caixa/notificacao";
 import { CamposDaDespesa, type Cadastros } from "../despesas/formularios";
+import { desfazerOperacao } from "../historico/acoes";
 import {
   conferirNotificacao,
   descartarNotificacao,
@@ -167,8 +168,48 @@ export function VerDescartada({ id, texto, motivo, children }: { id: string; tex
   );
 }
 
+// No que a IA decidiu sozinha: desfazer pelo histórico, que volta a
+// notificação e a compra ao que eram antes. Sem a operação no histórico (a IA
+// decidiu e outra coisa mudou depois), fica só o texto.
+export function ResolvidaPelaIa({
+  texto,
+  motivo,
+  historicoId,
+  children,
+}: {
+  texto: string;
+  motivo: string | null;
+  historicoId: number | null;
+  children: ReactNode;
+}) {
+  return (
+    <PainelDeEdicao resumo={children} rotulo="Ver">
+      <TextoOriginal texto={texto} motivo={motivo} />
+      {historicoId !== null && (
+        <Confirmar
+          acao={async () => desfazerOperacao(historicoId)}
+          rotulo="Desfazer o que a IA decidiu"
+          pergunta="Desfazer o que a IA decidiu? A notificação e a compra voltam a ser como eram antes."
+        />
+      )}
+    </PainelDeEdicao>
+  );
+}
+
 function Reabrir({ id, rotulo, pergunta }: { id: string; rotulo: string; pergunta: string }) {
-  const { estado, enviar, pendente, aguardando, ref } = useFormulario(async () => reabrirNotificacao(id));
+  return <Confirmar acao={async () => reabrirNotificacao(id)} rotulo={rotulo} pergunta={pergunta} />;
+}
+
+function Confirmar({
+  acao,
+  rotulo,
+  pergunta,
+}: {
+  acao: () => ReturnType<typeof reabrirNotificacao>;
+  rotulo: string;
+  pergunta: string;
+}) {
+  const { estado, enviar, pendente, aguardando, ref } = useFormulario(acao);
   return (
     <form
       ref={ref}

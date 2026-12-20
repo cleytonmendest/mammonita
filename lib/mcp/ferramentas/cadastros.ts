@@ -30,7 +30,7 @@ function semRepetir<T>(resposta: Resposta<T>, frase: string): NonNullable<T> {
 
 async function conta(ctx: Contexto, contaId: string) {
   const [resposta, saldo, perfil] = await Promise.all([
-    ctx.ler.from("conta").select("id, nome, tipo, instituicao_id, cheque_especial, arquivada, cor").eq("id", contaId).maybeSingle(),
+    ctx.ler.from("conta").select("id, nome, tipo, instituicao_id, cheque_especial, arquivada, cor, finais").eq("id", contaId).maybeSingle(),
     ctx.ler.from("movimento").select("valor").eq("conta_id", contaId).eq("saldo_inicial", true).maybeSingle(),
     ctx.ler.from("usuario").select("conta_principal_id").maybeSingle(),
   ]);
@@ -138,7 +138,10 @@ export const cadastros = [
     descricao:
       "Cria (sem id) ou edita (com id) uma conta: corrente, poupança ou dinheiro. Saldo inicial vira um ajuste no dia da " +
       "criação (0 apaga). Cheque especial só na corrente. principal: true torna a conta a principal (só corrente). " +
-      "arquivada: true tira a conta das listas de escolha; o que já foi lançado continua. Na edição, campo que não vier fica como está.",
+      "arquivada: true tira a conta das listas de escolha; o que já foi lançado continua. finais (só na corrente): os 4 últimos dígitos " +
+      "do cartão de débito ou de benefício da conta, como o do iFood, nunca o número inteiro; a lista substitui a atual, e [] apaga. " +
+      "Com eles, a compra no débito com esse final entra na conta. O cartão de crédito guarda os finais em salvar_cartao. " +
+      "Na edição, campo que não vier fica como está.",
     entrada: z.object({
       id: id().optional(),
       nome: nome().optional(),
@@ -148,6 +151,7 @@ export const cadastros = [
       cheque_especial: z.number().min(0).max(1e9).optional(),
       principal: z.literal(true).optional(),
       arquivada: z.boolean().optional(),
+      finais: z.array(z.string().regex(/^\d{4}$/, "Cada final tem 4 dígitos")).max(10).optional(),
       cor: cor(),
       motivo: motivo(),
     }),
@@ -158,7 +162,7 @@ export const cadastros = [
       let contaId = a.id;
       if (contaId) {
         const atual = await conta(ctx, contaId);
-        const mudouCadastro = [a.nome, a.tipo, a.instituicao_id, a.saldo_inicial, a.cheque_especial, a.principal, a.cor].some(
+        const mudouCadastro = [a.nome, a.tipo, a.instituicao_id, a.saldo_inicial, a.cheque_especial, a.principal, a.cor, a.finais].some(
           (v) => v !== undefined,
         );
         // Arquivar primeiro ao reativar, para a conta poder virar a principal.
@@ -183,6 +187,7 @@ export const cadastros = [
               saldo_inicial: a.saldo_inicial === undefined ? null : centavos(a.saldo_inicial),
               padrao: a.principal ?? false,
               cor: a.cor ?? null,
+              finais: a.finais ?? null,
             }),
             repetido,
           );
@@ -201,6 +206,7 @@ export const cadastros = [
             cheque_especial: centavos(a.cheque_especial ?? 0),
             padrao: a.principal ?? false,
             cor: a.cor ?? null,
+            finais: a.finais ?? [],
           }),
           repetido,
         ) as string;

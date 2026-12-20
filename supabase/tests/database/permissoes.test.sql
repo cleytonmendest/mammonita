@@ -11,10 +11,10 @@ select is(
          where p.pronamespace = 'public'::regnamespace
            and has_function_privilege('authenticated', p.oid, 'execute')
          order by 1),
-  array['acertar_pagamento', 'apagar_prevista', 'autorizar_ia', 'bloqueio_do_desfazer', 'conferir_destino_da_conta_fixa', 'conferir_forma_da_entrada', 'conferir_notificacao', 'conta_com_saldo', 'corrigir_datas_fatura', 'criar_conta',
+  array['acertar_pagamento', 'apagar_prevista', 'autorizar_ia', 'bloqueio_do_desfazer', 'categorias_do_estabelecimento', 'conferir_destino_da_conta_fixa', 'conferir_forma_da_entrada', 'conferir_notificacao', 'conta_com_saldo', 'corrigir_datas_fatura', 'criar_conta',
         'definir_acesso_ia', 'definir_saldo_inicial', 'descartar_notificacao', 'desconectar_ia', 'desfazer_operacao', 'desfazer_pagamento', 'dispensar_prevista', 'editar_conta', 'editar_prevista', 'excluir_conta_fixa', 'excluir_despesa', 'excluir_movimento', 'excluir_parcelamento',
         'fatura_da_compra', 'fatura_do_mes', 'faturas_a_pagar', 'fechar_fatura', 'finais_validos', 'fluxo_do_mes', 'gerar_prevista', 'gerar_previstas_da_conta_fixa',
-        'hash_do_token', 'hoje', 'lancar_da_notificacao', 'liberar_conexao_ia', 'ligar_a_prevista', 'limites_dos_cartoes', 'marcar_duplicata', 'mover_despesa', 'mudar_previstas_da_conta_fixa', 'operacoes_do_historico', 'orcamento_do_mes', 'pagar_fatura',
+        'hash_do_token', 'hoje', 'lancar_da_notificacao', 'liberar_conexao_ia', 'ligar_a_prevista', 'limites_dos_cartoes', 'limpar_finais', 'marcar_duplicata', 'mover_despesa', 'mudar_previstas_da_conta_fixa', 'nome_do_estabelecimento', 'operacoes_do_historico', 'orcamento_do_mes', 'pagar_fatura',
         'parear_celular',
         'pode_acessar', 'reabrir_notificacao', 'revogar_celular', 'saldos', 'salvar_cartao', 'salvar_conta_fixa', 'salvar_despesa', 'salvar_estorno',
         'salvar_movimento', 'salvar_parcela', 'salvar_parcelamento', 'tipo_conta_da_forma', 'vencimento_no_mes'],

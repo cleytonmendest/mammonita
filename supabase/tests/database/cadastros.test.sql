@@ -130,7 +130,7 @@ select throws_ok(
 reset role;
 
 select is(
-  has_function_privilege('anon', 'public.criar_conta(text, public.tipo_conta, uuid, numeric, numeric, boolean, public.cor_marcador)', 'execute'),
+  has_function_privilege('anon', 'public.criar_conta(text, public.tipo_conta, uuid, numeric, numeric, boolean, public.cor_marcador, text[])', 'execute'),
   false, 'a chave pública não cria conta');
 select is(has_table_privilege('anon', 'public.cartao', 'select'), false, 'a chave pública não lê cartão');
 

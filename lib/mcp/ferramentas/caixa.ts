@@ -102,15 +102,28 @@ export const caixa = [
     nome: "conferir_notificacao",
     titulo: "Conferir compra lançada pela regra",
     descricao:
-      "Dá como auditada uma compra que a regra lançou sozinha, escolhendo a categoria. Para corrigir outros campos, edite " +
-      "a compra com salvar_despesa antes de conferir.",
-    entrada: z.object({ notificacao_id: id(), categoria_id: id().nullable().optional(), motivo: motivo() }),
+      "Dá como auditada uma compra que a regra lançou sozinha, com a categoria. Sem categoria_id, fica a categoria que a " +
+      "compra já tem (a que a regra pôs pelo histórico do estabelecimento); com null, a compra fica sem categoria. Para " +
+      "corrigir outros campos, edite a compra com salvar_despesa antes de conferir.",
+    entrada: z.object({
+      notificacao_id: id(),
+      categoria_id: id().nullable().optional().describe("Omita para manter a categoria atual; null tira a categoria"),
+      motivo: motivo(),
+    }),
     escreve: true,
     rodar: async (ctx, a) => {
+      let categoria = a.categoria_id;
+      if (categoria === undefined) {
+        const atual = await notificacao(ctx, a.notificacao_id);
+        const compra = atual.movimento_id
+          ? talvez(await ctx.ler.from("movimento").select("categoria_id").eq("id", atual.movimento_id as string).maybeSingle())
+          : null;
+        categoria = (compra?.categoria_id as string | null | undefined) ?? null;
+      }
       dado(
         await ctx.escrever(a.motivo).rpc("conferir_notificacao", {
           notificacao_id: a.notificacao_id,
-          categoria_id: a.categoria_id ?? null,
+          categoria_id: categoria,
           motivo: a.motivo,
         }),
       );

@@ -70,6 +70,7 @@ describe("FormularioDaConta", () => {
           saldo_inicial: "1.000,00",
           padrao: true,
           cor: "violet",
+          finais: "",
         }}
         instituicoes={[]}
         usadas={[{ nome: "Inter", cor: "violet" }]}
@@ -104,6 +105,7 @@ describe("FormularioDaConta", () => {
           saldo_inicial: "",
           padrao: false,
           cor: "violet",
+          finais: "",
         }}
         instituicoes={[]}
         usadas={[{ nome: "Inter", cor: "violet" }]}
@@ -118,5 +120,54 @@ describe("FormularioDaConta", () => {
     fireEvent.click(screen.getByRole("button", { name: "Salvar conta" }));
     await waitFor(() => expect(editarConta).toHaveBeenCalled());
     expect(editarConta.mock.calls[0][2].get("cor")).toBe("blue");
+  });
+
+  it("os finais só aparecem na corrente e avisam quando outro saldo já tem o final", async () => {
+    render(
+      <FormularioDaConta
+        instituicoes={[{ id: "ifood", nome: "iFood" }]}
+        usadas={[]}
+        finaisDasOutras={[{ nome: "iFood Home office", instituicao_id: "ifood", finais: ["4821"] }]}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("Instituição"), { target: { value: "ifood" } });
+    fireEvent.change(campo("Finais (opcional)"), { target: { value: "4821" } });
+    expect(screen.getByRole("note").textContent).toBe(
+      "O final 4821 também está em iFood Home office. É o mesmo cartão para os dois saldos: a compra com ele fica em dúvida até a auditoria escolher o saldo.",
+    );
+
+    fireEvent.change(screen.getByLabelText("Tipo"), { target: { value: "poupanca" } });
+    expect(screen.queryByLabelText("Finais (opcional)")).toBeNull();
+    expect(screen.queryByRole("note")).toBeNull();
+  });
+
+  it("a conta que já tem finais mantém o campo para apagar antes de mudar o tipo", async () => {
+    editarConta.mockClear();
+    render(
+      <FormularioDaConta
+        conta={{
+          id: "c3",
+          nome: "iFood Alimentação",
+          tipo: "corrente",
+          instituicao_id: null,
+          cheque_especial: "",
+          saldo_inicial: "",
+          padrao: false,
+          cor: "rose",
+          finais: "4821",
+        }}
+        instituicoes={[]}
+        usadas={[]}
+      />,
+    );
+    expect(campo("Finais (opcional)").value).toBe("4821");
+    fireEvent.change(screen.getByLabelText("Tipo"), { target: { value: "poupanca" } });
+    expect(screen.queryByText("Só a conta corrente tem finais. Apague-os para mudar o tipo.")).not.toBeNull();
+
+    fireEvent.change(campo("Finais (opcional)"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar conta" }));
+    await waitFor(() => expect(editarConta).toHaveBeenCalled());
+    expect(editarConta.mock.calls[0][2].get("finais")).toBe("");
+    expect(editarConta.mock.calls[0][2].get("tipo")).toBe("poupanca");
   });
 });
