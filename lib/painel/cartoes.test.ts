@@ -5,6 +5,7 @@ const fatura = (id: string, cartao_id: string, mes: string, vencimento: string, 
   id,
   cartao_id,
   mes_referencia: `${mes}-01`,
+  data_fechamento: `${mes}-03`,
   vencimento,
   status,
 });
@@ -43,6 +44,7 @@ describe("resumoDosCartoes", () => {
     expect(alfa).toEqual({
       id: "a",
       nome: "Cartão Alfa",
+      datas: { fechamento: "2027-03-03", vencimento: "2027-03-10" },
       anterior: 100.1,
       atual: { total: 330.1, situacao: "paga", data: "2027-03-08" },
       proximo: 500,
@@ -66,6 +68,6 @@ describe("resumoDosCartoes", () => {
 
   it("sem fatura no mês nem limite, deixa os campos vazios", () => {
     const [, beta] = resumoDosCartoes({ ...base, faturas: [], itens: [], pagamentos: [] });
-    expect(beta).toMatchObject({ anterior: null, atual: null, proximo: null, limite: null, disponivel: null, usado: null });
+    expect(beta).toMatchObject({ datas: null, anterior: null, atual: null, proximo: null, limite: null, disponivel: null, usado: null });
   });
 });

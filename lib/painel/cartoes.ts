@@ -9,6 +9,7 @@ export type FaturaDoCartao = {
   id: string;
   cartao_id: string;
   mes_referencia: string;
+  data_fechamento: string;
   vencimento: string;
   status: "aberta" | "fechada" | "paga";
 };
@@ -25,6 +26,8 @@ export type FaturaDoMes = {
 export type ResumoDoCartao = {
   id: string;
   nome: string;
+  // Datas da fatura que vence no mês; sem fatura no mês, não há datas.
+  datas: { fechamento: string; vencimento: string } | null;
   anterior: number | null;
   atual: FaturaDoMes | null;
   proximo: number | null;
@@ -80,6 +83,7 @@ export function resumoDosCartoes({
       return {
         id: c.id,
         nome: c.nome,
+        datas: atual ? { fechamento: atual.data_fechamento, vencimento: atual.vencimento } : null,
         anterior: totalDe(faturaDe(c.id, anterior)),
         atual: atual
           ? {

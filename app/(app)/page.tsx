@@ -213,7 +213,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
       supabase.rpc("limites_dos_cartoes"),
       supabase
         .from("fatura")
-        .select("id, cartao_id, mes_referencia, vencimento, status")
+        .select("id, cartao_id, mes_referencia, data_fechamento, vencimento, status")
         .gte("mes_referencia", `${mesVizinho(mes, -1)}-01`)
         .lte("mes_referencia", `${mesVizinho(mes, 1)}-01`)
         .returns<FaturaDoCartao[]>(),
