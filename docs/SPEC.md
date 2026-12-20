@@ -232,7 +232,8 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
 
 ## App (PWA, web e celular)
 
-- Painel de leitura: orçamento, fluxo de caixa, contas a pagar, contas pagas, previstos e caixa de entrada de notificações. Ele é a página inicial.
+- Painel de leitura: orçamento, fluxo de caixa, cartões, contas a pagar, contas pagas, previstos e caixa de entrada de notificações. Ele é a página inicial.
+  - Cartões, do mês escolhido, para cada cartão não arquivado: a fatura que vence no mês (regra 13), paga ou não, em destaque, com a data do pagamento ou do vencimento; a do mês anterior e a do próximo, menores, ao lado; e o limite usado, o disponível (regra 38) e o limite. No computador cabem 3 lado a lado; com mais, ou com mais de 1 no celular, vira slider (decidido em 2026-12-20).
   - Contas a pagar, do mês escolhido: as faturas não pagas do mês da fatura (regra 13), as contas fixas de saída ainda previstas, marcadas como previstas, e as despesas a pagar, mais as atrasadas de meses anteriores. Nada de meses seguintes (decidido em 2026-12-20).
   - Contas pagas, do mês escolhido: só despesas pagas no mês. A paga direto da conta conta na data em que o dinheiro saiu (a do pagamento, no boleto). Quando uma fatura é paga no mês, cada compra dela entra uma a uma, com a data do pagamento da fatura, e o pagamento da fatura em si fica de fora. Estornos ficam de fora (decidido em 2026-12-20).
   - Orçamento em rosca, com o total no meio: as 5 categorias com mais gasto e o resto somado em "Outras" (decidido em 2026-12-20).
