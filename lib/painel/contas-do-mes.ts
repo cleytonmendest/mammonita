@@ -24,15 +24,12 @@ export type ContaAPagar = {
   fechada: boolean;
 };
 
-export type Proximas = { vencimento: string; nomes: string[]; total: number };
-
 const centavos = (valor: number) => Math.round(valor * 100) / 100;
 
 const porVencimento = (a: ContaAPagar, b: ContaAPagar) =>
   a.vencimento.localeCompare(b.vencimento) || a.nome.localeCompare(b.nome, "pt-BR");
 
-// As contas do mês, mais as atrasadas de meses anteriores. Sem nenhuma, o
-// painel mostra as próximas: as que vencem primeiro depois do mês.
+// As contas do mês, mais as atrasadas de meses anteriores.
 export function contasAPagar({
   mes,
   hoje,
@@ -45,7 +42,7 @@ export function contasAPagar({
   faturas: FaturaEmAberto[];
   previstas: PrevistaDeSaida[];
   despesas: DespesaAPagar[];
-}): { doMes: ContaAPagar[]; total: number; proximas: Proximas | null } {
+}): { doMes: ContaAPagar[]; total: number } {
   const todas: ContaAPagar[] = [
     ...faturas.map((f) => ({
       id: f.fatura_id,
@@ -79,26 +76,7 @@ export function contasAPagar({
   const doMes = todas.filter((c) => c.mes === mes || (c.mes < mes && c.vencimento < hoje)).sort(porVencimento);
   const total = centavos(doMes.reduce((soma, c) => soma + c.valor, 0));
 
-  const depois = todas.filter((c) => c.mes > mes).sort(porVencimento);
-  const primeira = depois[0];
-  const proximas = primeira
-    ? (() => {
-        const doDia = depois.filter((c) => c.vencimento === primeira.vencimento);
-        return {
-          vencimento: primeira.vencimento,
-          nomes: doDia.map((c) => c.nome),
-          total: centavos(doDia.reduce((soma, c) => soma + c.valor, 0)),
-        };
-      })()
-    : null;
-
-  return { doMes, total, proximas };
-}
-
-// Os nomes numa frase: "a, b e c".
-export function emFrase(nomes: string[]): string {
-  if (nomes.length <= 1) return nomes[0] ?? "";
-  return `${nomes.slice(0, -1).join(", ")} e ${nomes[nomes.length - 1]}`;
+  return { doMes, total };
 }
 
 export type PagaDaConta = {

@@ -1,7 +1,7 @@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatarValor, valorParaDigitar } from "@/lib/contas/valor";
 import { mesCurto, nomeDoMes } from "@/lib/datas/mes";
-import { barraDaProjecao, colunasDaProjecao, type MesDaProjecao } from "@/lib/painel/projecao";
+import { barraDaProjecao, colunasDaProjecao, parteDaSobra, type MesDaProjecao } from "@/lib/painel/projecao";
 import { cn } from "@/lib/utils";
 import { Valor } from "./blocos";
 
@@ -43,6 +43,66 @@ function mesDaLinha(mes: string) {
   return `${maiuscula(nome)}/${ano.slice(2)}`;
 }
 
+// A barra de um mês: as entradas divididas em faturas, contas fixas e sobra.
+function BarraDoMes({ mes }: { mes: MesDaProjecao }) {
+  const barra = barraDaProjecao(mes);
+  return (
+    <div role="img" aria-label={resumoDoMes(mes)} className="flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-muted">
+      {SERIES.map((s) =>
+        barra[s.chave] > 0 ? <div key={s.chave} className={s.cor} style={{ width: `${barra[s.chave]}%` }} /> : null,
+      )}
+    </div>
+  );
+}
+
+// O slide do mês que vem: a sobra prevista, a barra e de onde vem cada parte.
+export function ProximoMes({
+  mes,
+  quantidades,
+}: {
+  mes: MesDaProjecao;
+  quantidades: { entradas: number; faturas: number; contasFixas: number };
+}) {
+  const parte = parteDaSobra(mes);
+  const nome = nomeDoMes(mes.mes).split(" de ")[0];
+  const linhas = [
+    { rotulo: "Entradas fixas", quantas: quantidades.entradas, valor: mes.entradas, cor: null, positivo: true },
+    { rotulo: "Faturas", quantas: quantidades.faturas, valor: mes.faturas, cor: "bg-serie-faturas", positivo: false },
+    { rotulo: "Contas fixas", quantas: quantidades.contasFixas, valor: mes.contasFixas, cor: "bg-serie-fixas", positivo: false },
+  ];
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-0.5">
+        <p className="text-sm text-muted-foreground">Sobra prevista</p>
+        <p className="text-[22px] leading-7 font-semibold whitespace-nowrap">
+          <Valor valor={mes.sobra} tom="fluxo" />
+        </p>
+        <p className="text-[13px] leading-[18px] text-muted-foreground">
+          {parte === null
+            ? `Nenhuma entrada fixa em ${nome}.`
+            : mes.sobra < 0
+              ? `As saídas passam das entradas fixas de ${nome}.`
+              : `${parte}% das entradas fixas de ${nome}`}
+        </p>
+      </div>
+      <BarraDoMes mes={mes} />
+      <ul className="flex flex-col gap-2">
+        {linhas.map((l) => (
+          <li key={l.rotulo} className="grid grid-cols-[10px_minmax(0,1fr)_auto] items-center gap-2 text-sm">
+            <span aria-hidden className={cn("size-2.5 rounded-[3px]", l.cor)} />
+            <span className="truncate">
+              {l.rotulo} <span className="text-muted-foreground">· {l.quantas}</span>
+            </span>
+            <span className={cn("whitespace-nowrap tabular-nums", l.positivo && l.valor > 0 && "text-positivo")}>
+              {formatarValor(l.valor)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 // O cartão do painel: uma linha por mês, com o mês, a barra das entradas
 // divididas em faturas, contas fixas e sobra, e a sobra sem o "R$".
 export function MesesDaProjecao({ meses }: { meses: MesDaProjecao[] }) {
@@ -50,15 +110,10 @@ export function MesesDaProjecao({ meses }: { meses: MesDaProjecao[] }) {
     <div className="flex flex-col gap-4">
       <ul className="flex flex-col gap-3">
         {meses.map((m) => {
-          const barra = barraDaProjecao(m);
           return (
             <li key={m.mes} className="grid grid-cols-[52px_minmax(0,1fr)_auto] items-center gap-3">
               <span className="text-[13px] leading-[18px] text-muted-foreground">{mesDaLinha(m.mes)}</span>
-              <div role="img" aria-label={resumoDoMes(m)} className="flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-muted">
-                {SERIES.map((s) =>
-                  barra[s.chave] > 0 ? <div key={s.chave} className={s.cor} style={{ width: `${barra[s.chave]}%` }} /> : null,
-                )}
-              </div>
+              <BarraDoMes mes={m} />
               <span
                 className={cn(
                   "min-w-21 text-right font-medium tabular-nums",
