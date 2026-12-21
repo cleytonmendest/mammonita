@@ -146,6 +146,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
     limitesDosCartoes,
     faturasDosCartoes,
     orcamentoDeHoje,
+    metas,
   ] = await Promise.all([
       supabase.from("usuario").select("nome").eq("id", id).maybeSingle(),
       supabase.rpc("saldos"),
@@ -230,6 +231,8 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
         .returns<FaturaDoCartao[]>(),
       // O aviso do orçamento é sempre do mês de hoje.
       mes === mesDeHoje ? null : supabase.rpc("orcamento_do_mes", { mes: `${mesDeHoje}-01` }),
+      // O dinheiro guardado em metas, que está fora do saldo das contas.
+      supabase.rpc("metas_com_progresso").select("guardado"),
     ]);
   if (
     perfil.error ||
@@ -254,7 +257,8 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
     cartoesAtivos.error ||
     limitesDosCartoes.error ||
     faturasDosCartoes.error ||
-    orcamentoDeHoje?.error
+    orcamentoDeHoje?.error ||
+    metas.error
   ) {
     return ERRO;
   }
@@ -318,6 +322,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
     .map((f) => ({ ...f, total: Number(f.total) }))
     .sort((a, b) => a.mes_referencia.localeCompare(b.mes_referencia) || a.vencimento.localeCompare(b.vencimento));
   const totais = totaisDosSaldos(contas);
+  const emMetas = (metas.data as { guardado: number | string }[]).reduce((soma, m) => soma + Number(m.guardado), 0);
   const linhas = linhasDoOrcamento(orcamento.data as Orcamento[]);
   const gastoDoMes = linhas.reduce((soma, l) => soma + l.gasto, 0);
   const avisoDoMes = avisoDoOrcamento(
@@ -465,7 +470,14 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
 
       {/* Saldos e Próximos meses não mudam com o mês escolhido. */}
       <div className={GRADE}>
-        <Secao titulo="Saldos" descricao="Hoje, pela soma dos movimentos realizados.">
+        <Secao
+          titulo="Saldos"
+          descricao={
+            emMetas > 0
+              ? "Hoje, pela soma dos movimentos realizados. O dinheiro guardado em metas fica fora."
+              : "Hoje, pela soma dos movimentos realizados."
+          }
+        >
           <div className="flex flex-col gap-4">
             <div className="flex flex-wrap items-end gap-3">
               <div className="mr-auto">
@@ -477,6 +489,18 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
                   <p className="text-xs text-muted-foreground">Na poupança</p>
                   <Valor valor={totais.poupanca} tom="saldo" className="font-medium" />
                 </Destaque>
+              )}
+              {emMetas > 0 && (
+                <Link
+                  href="/metas"
+                  className="group flex min-h-11 items-center gap-3 rounded-2xl bg-muted py-2 pr-3 pl-4 transition-colors hover:bg-[color-mix(in_oklch,var(--muted),var(--foreground)_5%)]"
+                >
+                  <span>
+                    <span className="block text-xs text-muted-foreground">Em metas</span>
+                    <Valor valor={emMetas} className="font-medium" />
+                  </span>
+                  <ChevronRight aria-hidden className="size-[18px] shrink-0 text-muted-foreground group-hover:text-foreground" />
+                </Link>
               )}
             </div>
             {contas.length === 0 ? (

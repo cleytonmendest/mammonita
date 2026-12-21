@@ -19,6 +19,7 @@ const nomes: Nomes = new Map([
   ["jan", "Latam · jan/2027"],
   ["fev", "Latam · fev/2027"],
   ["aluguel", "Aluguel"],
+  ["viagem", "Viagem"],
 ]);
 
 let proximo = 1;
@@ -181,6 +182,29 @@ describe("resumoDaOperacao", () => {
     expect(resumoDaOperacao([reg("usuario", "UPDATE", perfil, { ...perfil, conta_principal_id: "itau" })], nomes)).toBe(
       "Conta padrão trocada: Nubank conta → Itaú conta",
     );
+  });
+
+  it("metas: guardar, tirar, ajustar, concluir e reabrir", () => {
+    const guardar = { id: "g1", tipo: "guardar_meta", valor: 500, conta_id: "nubank", meta_id: "viagem", descricao: null };
+    const texto = (r: Registro[]) => resumoDaOperacao(r, nomes).replace(/\s/g, " ");
+    expect(texto([reg("movimento", "INSERT", null, guardar)])).toBe("Guardado na meta: Viagem · R$ 500,00");
+    expect(texto([reg("movimento", "INSERT", null, { ...guardar, id: "g2", tipo: "tirar_meta" })])).toBe(
+      "Tirado da meta: Viagem · R$ 500,00",
+    );
+    expect(texto([reg("movimento", "INSERT", null, { ...guardar, id: "g3", tipo: "ajuste", conta_id: null, valor: -20, motivo: "x" })])).toBe(
+      "Ajuste da meta: Viagem · R$ 20,00",
+    );
+    expect(texto([reg("movimento", "DELETE", guardar, null)])).toBe("Lançamento da meta excluído: Viagem · R$ 500,00");
+    expect(descreverRegistro(reg("movimento", "UPDATE", guardar, { ...guardar, valor: 600 }), nomes).titulo).toBe(
+      "Movimento alterado: Nubank conta → Viagem",
+    );
+    const meta = { id: "viagem", nome: "Viagem", valor_alvo: 6000, prazo: null, concluida_em: null };
+    expect(texto([reg("meta", "INSERT", null, meta)])).toBe("Meta criada: Viagem");
+    expect(texto([reg("meta", "UPDATE", meta, { ...meta, concluida_em: "2026-12-21" })])).toBe("Meta concluída: Viagem");
+    expect(texto([reg("meta", "UPDATE", { ...meta, concluida_em: "2026-12-21" }, meta)])).toBe("Meta reaberta: Viagem");
+    expect(mudancas(meta, { ...meta, valor_alvo: 7000 }, nomes).map((m) => m.replace(/\s/g, " "))).toEqual([
+      "valor da meta: R$ 6.000,00 → R$ 7.000,00",
+    ]);
   });
 
   it("caixa de entrada: a leitura e cada decisão", () => {

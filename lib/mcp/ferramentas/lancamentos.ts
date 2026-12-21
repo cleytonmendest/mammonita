@@ -18,7 +18,7 @@ async function salvo(ctx: Contexto, movimentoId: string) {
   return talvez(
     await ctx.ler
       .from("movimento")
-      .select("id, tipo, status, valor, data, data_pagamento, forma, conta_id, cartao_id, fatura_id, categoria_id, descricao, estabelecimento, parcelamento_id, numero_parcela, num_parcelas, estorno_de")
+      .select("id, tipo, status, valor, data, data_pagamento, forma, conta_id, cartao_id, fatura_id, categoria_id, descricao, estabelecimento, parcelamento_id, numero_parcela, num_parcelas, estorno_de, meta_id")
       .eq("id", movimentoId)
       .maybeSingle(),
   );
@@ -228,20 +228,26 @@ export const lancamentos = [
 
   ferramenta({
     nome: "salvar_movimento",
-    titulo: "Lançar ou editar entrada, transferência ou ajuste",
+    titulo: "Lançar ou editar entrada, transferência, ajuste ou dinheiro de meta",
     descricao:
-      "Lança (sem id) ou edita (com id) uma entrada de dinheiro, uma transferência entre contas ou um ajuste de saldo. " +
-      "No ajuste o valor pode ser negativo e o motivo vira a explicação dele. Na entrada, a forma (opcional) diz como o " +
+      "Lança (sem id) ou edita (com id) uma entrada de dinheiro, uma transferência entre contas, um ajuste de saldo, " +
+      "ou o dinheiro de uma meta: guardar_meta tira o valor do saldo da conta e põe na meta; tirar_meta devolve da meta " +
+      "para a conta. O dinheiro guardado em metas fica fora do saldo das contas, não conta no orçamento e não é entrada " +
+      "nem saída do mês. No ajuste o valor pode ser negativo e o motivo vira a explicação dele; com meta_id e sem conta, " +
+      "o ajuste corrige o valor da meta. Na entrada, a forma (opcional) diz como o " +
       "dinheiro chegou: dinheiro só na conta de dinheiro; pix e ted (TED ou depósito), numa conta do banco. Com o id de uma " +
       "entrada prevista de conta fixa, confirma a entrada do mês. Compras e estornos não passam por aqui. " +
       NA_EDICAO,
     entrada: z.object({
       id: id().optional(),
-      tipo: z.enum(["entrada", "transferencia", "ajuste"]).optional(),
+      tipo: z.enum(["entrada", "transferencia", "ajuste", "guardar_meta", "tirar_meta"]).optional(),
       valor: z.number().min(-1e9).max(1e9).refine((v) => v !== 0, "O valor não pode ser zero").optional(),
       data: data().optional().describe("Sem ela, hoje"),
-      conta_id: id().optional().describe("A conta que recebe, ou de onde sai na transferência"),
+      conta_id: id()
+        .optional()
+        .describe("A conta que recebe, ou de onde sai na transferência; na meta, de onde sai ou para onde volta o dinheiro"),
       conta_destino_id: id().nullable().optional().describe("Só na transferência: a conta que recebe"),
+      meta_id: id().optional().describe("Só no guardar_meta, no tirar_meta e no ajuste de uma meta"),
       categoria_id: id().nullable().optional().describe("Categoria de entrada, na entrada"),
       forma: formaDaEntrada().nullable().optional().describe("Só na entrada: pix, ted ou dinheiro; null é sem forma"),
       descricao: z.string().trim().max(200).nullable().optional(),
@@ -249,8 +255,43 @@ export const lancamentos = [
     }),
     escreve: true,
     rodar: async (ctx, a) => {
+      const atual = a.id
+        ? await movimento(ctx, a.id, "tipo, valor, data, conta_id, conta_destino_id, categoria_id, forma, descricao, meta_id")
+        : null;
+      const daMeta = atual ? Boolean(atual.meta_id) : a.tipo === "guardar_meta" || a.tipo === "tirar_meta" || Boolean(a.meta_id);
+
+      // O dinheiro de uma meta vai pela função própria, que confere o tipo, a conta e o saldo da meta.
+      if (daMeta) {
+        if (!atual && a.tipo !== "guardar_meta" && a.tipo !== "tirar_meta" && a.tipo !== "ajuste") {
+          throw new Recusa("meta_id só vale no guardar_meta, no tirar_meta e no ajuste de uma meta.");
+        }
+        if (atual && a.tipo && a.tipo !== atual.tipo) {
+          throw new Recusa("O tipo do lançamento da meta não muda: exclua e lance de novo.");
+        }
+        const tipo = (atual?.tipo ?? a.tipo) as "guardar_meta" | "tirar_meta" | "ajuste";
+        const metaId = a.meta_id ?? (atual?.meta_id as string | undefined);
+        const valor = a.valor ?? (atual ? Number(atual.valor) : undefined);
+        if (!metaId || valor === undefined) throw new Recusa("Para lançar na meta, informe o tipo, o valor e a meta.");
+        const salvoId = dado(
+          await ctx.escrever(a.motivo).rpc("salvar_movimento_da_meta", {
+            movimento_id: a.id ?? null,
+            meta_id: metaId,
+            tipo,
+            valor: centavos(valor),
+            data: a.data ?? (atual?.data as string | undefined) ?? ctx.hoje,
+            conta_id: tipo === "ajuste" ? null : (a.conta_id ?? (atual?.conta_id as string | null | undefined) ?? null),
+            motivo: tipo === "ajuste" ? a.motivo : null,
+            descricao: a.descricao === undefined ? ((atual?.descricao as string | null | undefined) ?? null) : a.descricao,
+          }),
+        ) as string;
+        return await salvo(ctx, salvoId);
+      }
+      if (atual && (a.tipo === "guardar_meta" || a.tipo === "tirar_meta" || a.meta_id)) {
+        throw new Recusa("Um lançamento sem meta não vira lançamento de meta: exclua e lance de novo.");
+      }
+
       const novos = {
-        tipo: a.tipo,
+        tipo: a.tipo as "entrada" | "transferencia" | "ajuste" | undefined,
         valor: a.valor,
         data: a.data,
         conta_id: a.conta_id,
@@ -260,8 +301,7 @@ export const lancamentos = [
         descricao: a.descricao,
       };
       let c;
-      if (a.id) {
-        const atual = await movimento(ctx, a.id, "tipo, valor, data, conta_id, conta_destino_id, categoria_id, forma, descricao");
+      if (atual) {
         c = mesclar(
           {
             tipo: atual.tipo as "entrada" | "transferencia" | "ajuste",
@@ -276,11 +316,11 @@ export const lancamentos = [
           novos,
         );
       } else {
-        if (!a.tipo || a.valor === undefined || !a.conta_id) {
+        if (!novos.tipo || a.valor === undefined || !a.conta_id) {
           throw new Recusa("Para lançar, informe o tipo, o valor e a conta.");
         }
         c = {
-          tipo: a.tipo,
+          tipo: novos.tipo,
           valor: a.valor,
           data: a.data ?? ctx.hoje,
           conta_id: a.conta_id,
@@ -349,7 +389,8 @@ export const lancamentos = [
     nome: "excluir_lancamento",
     titulo: "Excluir um lançamento",
     descricao:
-      "Exclui uma compra, um estorno, uma entrada, uma transferência ou um ajuste. Uma parcela só se exclui com a compra " +
+      "Exclui uma compra, um estorno, uma entrada, uma transferência, um ajuste ou o dinheiro guardado numa meta ou tirado dela " +
+      "(o banco recusa se a meta ficar negativa). Uma parcela só se exclui com a compra " +
       "parcelada inteira: confirme com compra_parcelada_inteira. Previstas de conta fixa se apagam com apagar_prevista; " +
       "compras que vieram de notificação, com reabrir_notificacao ou desfazer_operacao. Dá para desfazer no Histórico.",
     entrada: z.object({

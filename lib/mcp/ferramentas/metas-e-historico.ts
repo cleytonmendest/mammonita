@@ -11,6 +11,9 @@ export const metasEHistorico = [
     titulo: "Criar ou editar meta",
     descricao:
       "Cria (sem id) ou edita (com id) uma meta: reserva de emergência, quitar uma dívida, juntar para uma compra. " +
+      "A meta não é de nenhuma conta: o dinheiro entra nela com salvar_movimento (guardar_meta) e sai com tirar_meta. " +
+      "O alvo pode mudar a qualquer hora, inclusive numa meta já atingida. concluida: true conclui (guarda a data de hoje; " +
+      "o dinheiro fica na meta até ser tirado); false reabre. " +
       "Na edição, campo que não vier fica como está; null apaga o prazo ou a descrição.",
     entrada: z.object({
       id: id().optional(),
@@ -18,6 +21,7 @@ export const metasEHistorico = [
       valor_alvo: z.number().positive().max(1e9).optional(),
       prazo: data().nullable().optional(),
       descricao: z.string().trim().max(500).nullable().optional(),
+      concluida: z.boolean().optional().describe("true conclui a meta; false reabre"),
       motivo: motivo(),
     }),
     escreve: true,
@@ -28,8 +32,9 @@ export const metasEHistorico = [
         ...(a.valor_alvo !== undefined && { valor_alvo: centavos(a.valor_alvo) }),
         ...(a.prazo !== undefined && { prazo: a.prazo }),
         ...(a.descricao !== undefined && { descricao: a.descricao }),
+        ...(a.concluida !== undefined && { concluida_em: a.concluida ? ctx.hoje : null }),
       };
-      const COLUNAS = "id, nome, valor_alvo, prazo, descricao";
+      const COLUNAS = "id, nome, valor_alvo, prazo, descricao, concluida_em";
       if (a.id) {
         if (Object.keys(campos).length === 0) throw new Recusa("Diga o que muda na meta.");
         const linhas = dado(await banco.from("meta").update(campos).eq("id", a.id).select(COLUNAS));
@@ -44,13 +49,14 @@ export const metasEHistorico = [
   ferramenta({
     nome: "excluir_meta",
     titulo: "Excluir meta",
-    descricao: "Exclui uma meta. Dá para desfazer no Histórico.",
+    descricao:
+      "Exclui uma meta que ainda não tem lançamentos. Meta em que já se guardou ou tirou dinheiro não se exclui: " +
+      "conclua com salvar_meta (concluida: true). Dá para desfazer no Histórico.",
     entrada: z.object({ id: id(), motivo: motivo() }),
     escreve: true,
     destrutiva: true,
     rodar: async (ctx, a) => {
-      const linhas = dado(await ctx.escrever(a.motivo).from("meta").delete().eq("id", a.id).select("id"));
-      if (linhas.length === 0) throw new Recusa("Meta não encontrada. Confira o id com ver_cadastros.");
+      dado(await ctx.escrever(a.motivo).rpc("excluir_meta", { meta_id: a.id }));
       return { excluida: a.id };
     },
   }),

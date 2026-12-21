@@ -15,6 +15,7 @@ import {
   PiggyBank,
   Receipt,
   SlidersHorizontal,
+  Target,
   Undo2,
   Wallet,
   Zap,
@@ -193,6 +194,8 @@ export const MARCA_DO_MOVIMENTO: Record<string, { icone: LucideIcon; tom: string
   ajuste: { icone: SlidersHorizontal, tom: TOM_NEUTRO },
   estorno: { icone: Undo2, tom: "bg-positivo/15 text-positivo" },
   pagamento_fatura: { icone: ArrowUpRight, tom: "bg-negativo/15 text-negativo" },
+  guardar_meta: { icone: Target, tom: TOM_NEUTRO },
+  tirar_meta: { icone: Target, tom: TOM_NEUTRO },
 };
 
 export function Marcador({ icone: Icone, tom = TOM_NEUTRO }: { icone: LucideIcon; tom?: string }) {
