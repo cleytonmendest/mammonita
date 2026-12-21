@@ -68,6 +68,8 @@ const ROTULOS: Record<string, string> = {
   instituicao_id: "instituição",
   fatura_id: "fatura",
   conta_fixa_id: "conta fixa",
+  meta_id: "meta",
+  concluida_em: "concluída em",
   descricao: "descrição",
   estabelecimento: "estabelecimento",
   forma: "forma",
@@ -95,11 +97,11 @@ const ROTULOS: Record<string, string> = {
 };
 
 const DINHEIRO = new Set(["valor", "valor_total", "valor_estimado", "valor_alvo", "orcamento_mensal", "cheque_especial", "limite"]);
-const DATAS = new Set(["data_compra", "data", "data_pagamento", "vencimento", "data_fechamento", "prazo"]);
+const DATAS = new Set(["data_compra", "data", "data_pagamento", "vencimento", "data_fechamento", "prazo", "concluida_em"]);
 const MESES = new Set(["mes_referencia", "mes_conta_fixa", "termina_em"]);
 const IDS = new Set([
   "categoria_id", "conta_id", "conta_destino_id", "conta_principal_id", "conta_pagadora_id", "cartao_id",
-  "instituicao_id", "fatura_id", "conta_fixa_id",
+  "instituicao_id", "fatura_id", "conta_fixa_id", "meta_id",
 ]);
 const SITUACOES: Record<string, string> = {
   prevista: "prevista",
@@ -117,6 +119,8 @@ const TIPOS: Record<string, string> = {
   estorno: "estorno",
   ajuste: "ajuste",
   pagamento_fatura: "pagamento de fatura",
+  guardar_meta: "guardar na meta",
+  tirar_meta: "tirar da meta",
   corrente: "corrente",
   cartao: "cartão",
   poupanca: "poupança",
@@ -202,6 +206,12 @@ function quem(tabela: string, linha: Linha, registroId: string, nomes: Nomes): s
   if (tabela === "fatura") return nomes.get(registroId) ?? "fatura";
   // O saldo inicial se reconhece pela conta, não pela descrição, que é sempre a mesma.
   if (tabela === "movimento" && linha.saldo_inicial === true) return formatarCampo("conta_id", linha.conta_id, nomes);
+  // O lançamento da meta se reconhece pela meta e pela conta de onde sai ou para onde volta.
+  if (tabela === "movimento" && linha.meta_id) {
+    const meta = formatarCampo("meta_id", linha.meta_id, nomes);
+    const conta = formatarCampo("conta_id", linha.conta_id, nomes);
+    return linha.tipo === "guardar_meta" ? `${conta} → ${meta}` : linha.tipo === "tirar_meta" ? `${meta} → ${conta}` : meta;
+  }
   if (tabela === "despesa" || tabela === "movimento") {
     const texto = linha.descricao ?? linha.estabelecimento;
     if (typeof texto === "string" && texto) return texto;
@@ -409,6 +419,13 @@ export function resumoDaOperacao(registros: Registro[], nomes: Nomes): string {
       return `${nome} editad${estorno ? "o" : "a"}: ${alvo}`;
     }
     const tipo = String(l.tipo);
+    if (l.meta_id) {
+      const meta = formatarCampo("meta_id", l.meta_id, nomes);
+      if (r.operacao === "DELETE") return `Lançamento da meta excluído: ${meta} · ${valor(r)}`;
+      if (r.operacao === "UPDATE") return `Lançamento da meta editado: ${meta}`;
+      const acao = tipo === "guardar_meta" ? "Guardado na meta" : tipo === "tirar_meta" ? "Tirado da meta" : "Ajuste da meta";
+      return `${acao}: ${meta} · ${valor(r)}`;
+    }
     const nome =
       tipo === "transferencia"
         ? "Transferência"
@@ -458,6 +475,16 @@ export function resumoDaOperacao(registros: Registro[], nomes: Nomes): string {
     if (cartao.antes?.arquivado === false && cartao.depois?.arquivado === true) return `Cartão arquivado: ${nome}`;
     if (cartao.antes?.arquivado === true && cartao.depois?.arquivado === false) return `Cartão reativado: ${nome}`;
     return `Cartão editado: ${nome}`;
+  }
+
+  const meta = de("meta")[0];
+  if (meta) {
+    const nome = String(linha(meta).nome);
+    if (meta.operacao === "INSERT") return `Meta criada: ${nome}`;
+    if (meta.operacao === "DELETE") return `Meta excluída: ${nome}`;
+    if (!meta.antes?.concluida_em && meta.depois?.concluida_em) return `Meta concluída: ${nome}`;
+    if (meta.antes?.concluida_em && !meta.depois?.concluida_em) return `Meta reaberta: ${nome}`;
+    return `Meta editada: ${nome}`;
   }
 
   // O resto: o primeiro registro, como nos detalhes.

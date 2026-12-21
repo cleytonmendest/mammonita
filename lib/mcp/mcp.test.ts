@@ -406,3 +406,101 @@ describe("destino do acesso na tela de autorização", () => {
     expect(destinoDoAcesso("nao é endereço")).toBe("nao é endereço");
   });
 });
+
+// O dinheiro da meta vai pela função própria do banco, nunca pela do movimento comum.
+describe("dinheiro de meta", () => {
+  const META = "44444444-4444-4444-8444-444444444444";
+  const CONTA = "55555555-5555-4555-8555-555555555555";
+  const MOVIMENTO = "66666666-6666-4666-8666-666666666666";
+
+  function contexto(atual: Record<string, unknown> | null = null) {
+    const chamadas: { funcao: string; args: unknown }[] = [];
+    const cliente = {
+      from: () => {
+        const consulta = { select: () => consulta, eq: () => consulta, maybeSingle: async () => ({ data: atual, error: null }) };
+        return consulta;
+      },
+      rpc: async (funcao: string, args: unknown) => {
+        chamadas.push({ funcao, args });
+        return { data: MOVIMENTO, error: null };
+      },
+    } as unknown as SupabaseClient;
+    const ctx: Contexto = { ler: cliente, escrever: () => cliente, hoje: "2026-12-21" };
+    return { ctx, chamadas };
+  }
+
+  const lancar = (ctx: Contexto, argumentos: object) =>
+    chamar(ctx, {
+      method: "tools/call",
+      params: { name: "salvar_movimento", arguments: { motivo: "Você pediu: guardar para a viagem", ...argumentos } },
+    });
+
+  it("guardar tira da conta e põe na meta, com a data de hoje", async () => {
+    const { ctx, chamadas } = contexto();
+    const { result } = await lancar(ctx, { tipo: "guardar_meta", valor: 500.004, meta_id: META, conta_id: CONTA });
+    expect(result?.isError).toBeFalsy();
+    expect(chamadas).toEqual([
+      {
+        funcao: "salvar_movimento_da_meta",
+        args: {
+          movimento_id: null,
+          meta_id: META,
+          tipo: "guardar_meta",
+          valor: 500,
+          data: "2026-12-21",
+          conta_id: CONTA,
+          motivo: null,
+          descricao: null,
+        },
+      },
+    ]);
+  });
+
+  it("o ajuste da meta não leva conta, e o motivo vira a explicação", async () => {
+    const { ctx, chamadas } = contexto();
+    await lancar(ctx, { tipo: "ajuste", valor: -20, meta_id: META, conta_id: CONTA, motivo: "Você pediu: corrigir a meta" });
+    expect(chamadas[0]).toMatchObject({
+      funcao: "salvar_movimento_da_meta",
+      args: { tipo: "ajuste", valor: -20, conta_id: null, motivo: "Você pediu: corrigir a meta" },
+    });
+  });
+
+  it("na edição, o lançamento da meta mantém o tipo, a meta e a conta", async () => {
+    const { ctx, chamadas } = contexto({
+      tipo: "tirar_meta",
+      valor: 300,
+      data: "2026-12-10",
+      conta_id: CONTA,
+      meta_id: META,
+      descricao: null,
+    });
+    await lancar(ctx, { id: MOVIMENTO, valor: 250 });
+    expect(chamadas[0]).toMatchObject({
+      funcao: "salvar_movimento_da_meta",
+      args: { movimento_id: MOVIMENTO, meta_id: META, tipo: "tirar_meta", valor: 250, data: "2026-12-10", conta_id: CONTA },
+    });
+    const outro = contexto({ tipo: "tirar_meta", valor: 300, data: "2026-12-10", conta_id: CONTA, meta_id: META });
+    const { result } = await lancar(outro.ctx, { id: MOVIMENTO, tipo: "guardar_meta" });
+    expect(result?.isError).toBe(true);
+    expect(outro.chamadas).toEqual([]);
+  });
+
+  it("recusa a meta numa entrada e o lançamento comum que viraria de meta", async () => {
+    const nova = contexto();
+    const { result } = await lancar(nova.ctx, { tipo: "entrada", valor: 100, meta_id: META, conta_id: CONTA });
+    expect(result?.isError).toBe(true);
+    const entrada = contexto({ tipo: "entrada", valor: 100, data: "2026-12-10", conta_id: CONTA, meta_id: null });
+    const editada = await lancar(entrada.ctx, { id: MOVIMENTO, tipo: "guardar_meta", meta_id: META });
+    expect(editada.result?.isError).toBe(true);
+    expect([...nova.chamadas, ...entrada.chamadas]).toEqual([]);
+  });
+
+  it("excluir a meta passa pelo banco, que recusa a meta com lançamentos", async () => {
+    const { ctx, chamadas } = contexto();
+    await chamar(ctx, {
+      method: "tools/call",
+      params: { name: "excluir_meta", arguments: { id: META, motivo: "Você pediu: excluir a meta" } },
+    });
+    expect(chamadas).toEqual([{ funcao: "excluir_meta", args: { meta_id: META } }]);
+  });
+});

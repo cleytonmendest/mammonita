@@ -18,6 +18,7 @@ import {
   Receipt,
   Shapes,
   Smartphone,
+  Target,
   WalletCards,
   type LucideIcon,
 } from "lucide-react";
@@ -49,6 +50,7 @@ const GRUPOS: { rotulo?: string; telas: Tela[] }[] = [
       { href: "/movimentos", rotulo: "Movimentos", icone: ArrowLeftRight },
       { href: "/faturas", rotulo: "Faturas", icone: CreditCard },
       { href: "/contas-fixas", rotulo: "Contas fixas", icone: CalendarClock },
+      { href: "/metas", rotulo: "Metas", icone: Target },
     ],
   },
   {

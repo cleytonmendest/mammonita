@@ -4,10 +4,12 @@ import { exigirLoginCompleto } from "@/lib/acesso/sessao";
 import { formatarValor } from "@/lib/contas/valor";
 import { diaEMes, hojeEmSaoPaulo, lerMes, limitesDoMes, mesCurto } from "@/lib/datas/mes";
 import { rotuloDaForma, type TipoDeConta } from "@/lib/despesas/formas";
+import { EditarLancamentoDaMeta } from "../metas/formularios";
 import { EditarMovimento, type MovimentoEditavel } from "./formularios";
 
 type Movimento = Omit<MovimentoEditavel, "tipo"> & {
-  tipo: MovimentoEditavel["tipo"] | "saida" | "estorno" | "pagamento_fatura";
+  tipo: MovimentoEditavel["tipo"] | "saida" | "estorno" | "pagamento_fatura" | "guardar_meta" | "tirar_meta";
+  meta_id: string | null;
   status: "prevista" | "a_pagar" | "na_fatura" | "realizada";
   data_pagamento: string | null;
   estabelecimento: string | null;
@@ -20,17 +22,19 @@ type Movimento = Omit<MovimentoEditavel, "tipo"> & {
 
 // Aqui fica só o que mexe no dinheiro de uma conta: a compra paga fora do
 // crédito, o estorno que voltou para a conta, o pagamento de fatura, a entrada
-// (prevista ou não), a transferência e o ajuste. A compra no crédito, a
-// prevista de saída e o boleto a pagar ficam em Despesas.
-const NA_CONTA = "tipo.in.(entrada,transferencia,ajuste,pagamento_fatura),and(tipo.in.(saida,estorno),status.eq.realizada,conta_id.not.is.null)";
+// (prevista ou não), a transferência, o guardar e o tirar de uma meta e o
+// ajuste da conta. A compra no crédito, a prevista de saída e o boleto a pagar
+// ficam em Despesas; o ajuste de uma meta, que não mexe em conta, fica fora.
+const NA_CONTA =
+  "tipo.in.(entrada,transferencia,pagamento_fatura,guardar_meta,tirar_meta),and(tipo.eq.ajuste,conta_id.not.is.null),and(tipo.in.(saida,estorno),status.eq.realizada,conta_id.not.is.null)";
 const COLUNAS =
-  "id, tipo, valor, data, data_pagamento, forma, conta_id, conta_destino_id, categoria_id, descricao, estabelecimento, motivo, status, estorno_de, conta_fixa_id, saldo_inicial, criado_em, fatura(mes_referencia, cartao_id)";
+  "id, tipo, valor, data, data_pagamento, forma, conta_id, conta_destino_id, categoria_id, descricao, estabelecimento, motivo, status, estorno_de, conta_fixa_id, saldo_inicial, meta_id, criado_em, fatura(mes_referencia, cartao_id)";
 type Conta = { id: string; nome: string; tipo: TipoDeConta; arquivada: boolean };
 type Busca = Promise<{ mes?: string | string[] }>;
 
 export default function PaginaMovimentos({ searchParams }: { searchParams: Busca }) {
   return (
-    <Pagina titulo="Movimentos" descricao="O dinheiro entrando, saindo e mudando de conta. Entradas, transferências e ajustes se lançam pelo botão +; a saída de uma despesa e o estorno nascem em Despesas.">
+    <Pagina titulo="Movimentos" descricao="O dinheiro entrando, saindo e mudando de conta. Entradas, transferências e ajustes se lançam pelo botão +; a saída de uma despesa e o estorno nascem em Despesas, e o guardar e o tirar, em Metas.">
       <Suspense fallback={<p className="text-sm text-muted-foreground">Carregando…</p>}>
         <Conteudo searchParams={searchParams} />
       </Suspense>
@@ -45,6 +49,8 @@ const ROTULO_DO_TIPO: Record<Movimento["tipo"], string> = {
   estorno: "Estorno",
   ajuste: "Ajuste",
   pagamento_fatura: "Saída",
+  guardar_meta: "Meta",
+  tirar_meta: "Meta",
 };
 
 async function Conteudo({ searchParams }: { searchParams: Busca }) {
@@ -54,7 +60,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
   const mes = lerMes(typeof pedido === "string" ? pedido : undefined, hoje);
   const { inicio, fim } = limitesDoMes(mes);
 
-  const [movimentos, contas, cartoes, categorias, perfil] = await Promise.all([
+  const [movimentos, contas, cartoes, categorias, perfil, metas] = await Promise.all([
     supabase
       .from("movimento")
       .select(COLUNAS)
@@ -69,6 +75,8 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
     supabase.from("cartao").select("id, nome"),
     supabase.from("categoria").select("id, nome").eq("tipo", "entrada").order("nome"),
     supabase.from("usuario").select("conta_principal_id").eq("id", id).maybeSingle(),
+    // O nome das metas e quanto cada uma tem, para o guardar e o tirar.
+    supabase.rpc("metas_com_progresso").select("meta_id, nome, guardado"),
   ]);
 
   // O boleto pago tira o dinheiro da conta no dia do pagamento, que pode ser
@@ -91,7 +99,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
 
   if (
     movimentos.error || !boletos || boletos.error || !originais || originais.error ||
-    contas.error || cartoes.error || categorias.error || perfil.error
+    contas.error || cartoes.error || categorias.error || perfil.error || metas.error
   ) {
     return (
       <p role="alert" className="text-sm text-destructive">
@@ -108,6 +116,12 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
   const nomeDaConta = new Map(contas.data.map((c) => [c.id, c.nome]));
   const nomeDoCartao = new Map(cartoes.data.map((c) => [c.id, c.nome]));
   const nomeDaCategoria = new Map(categorias.data.map((c) => [c.id, c.nome]));
+  const metaPorId = new Map(
+    (metas.data as { meta_id: string; nome: string; guardado: number | string }[]).map((m) => [
+      m.meta_id,
+      { meta_id: m.meta_id, nome: m.nome, guardado: Number(m.guardado) },
+    ]),
+  );
   // Cartão de crédito não é conta: o dinheiro dele sai no pagamento da fatura.
   const comSaldo = contas.data.filter((c) => !c.arquivada).map(({ id, nome, tipo }) => ({ id, nome, tipo }));
   const cadastros = {
@@ -131,8 +145,8 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
 
   function valorComSinal(m: Movimento) {
     const valor = Number(m.valor);
-    if (m.tipo === "saida" || m.tipo === "pagamento_fatura") return `− ${formatarValor(valor)}`;
-    if (m.tipo === "entrada" || m.tipo === "estorno") return `+ ${formatarValor(valor)}`;
+    if (m.tipo === "saida" || m.tipo === "pagamento_fatura" || m.tipo === "guardar_meta") return `− ${formatarValor(valor)}`;
+    if (m.tipo === "entrada" || m.tipo === "estorno" || m.tipo === "tirar_meta") return `+ ${formatarValor(valor)}`;
     if (m.tipo === "ajuste") return `${valor < 0 ? "−" : "+"} ${formatarValor(Math.abs(valor))}`;
     return formatarValor(valor);
   }
@@ -142,6 +156,10 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
       return `${nomeDaConta.get(m.conta_id) ?? "conta"} → ${m.conta_destino_id ? (nomeDaConta.get(m.conta_destino_id) ?? "conta") : "conta"}`;
     }
     if (m.tipo === "ajuste") return m.motivo ?? "Ajuste";
+    if (m.tipo === "guardar_meta" || m.tipo === "tirar_meta") {
+      const meta = (m.meta_id ? metaPorId.get(m.meta_id)?.nome : null) ?? "";
+      return `${m.tipo === "guardar_meta" ? "Guardado na meta" : "Tirado da meta"} ${meta}`.trim();
+    }
     if (m.tipo === "pagamento_fatura" && m.fatura) {
       return `Fatura ${nomeDoCartao.get(m.fatura.cartao_id) ?? "do cartão"} de ${mesCurto(m.fatura.mes_referencia)}`;
     }
@@ -168,7 +186,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
       acao={<SetasDoMes mes={mes} caminho="/movimentos" />}
       descricao={
         realizados.length > 0
-          ? `${resumo} neste mês. Transferências e ajustes só mudam o dinheiro de lugar ou corrigem o saldo.`
+          ? `${resumo} neste mês. Transferências e metas só mudam o dinheiro de lugar; ajustes corrigem o saldo.`
           : undefined
       }
     >
@@ -209,7 +227,22 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
                     const bloqueio = motivoSemEdicao(m);
                     return (
                       <li key={m.id} className="py-3">
-                        {bloqueio || m.tipo === "saida" || m.tipo === "estorno" || m.tipo === "pagamento_fatura" ? (
+                        {m.tipo === "guardar_meta" || m.tipo === "tirar_meta" ? (
+                          m.meta_id && metaPorId.has(m.meta_id) ? (
+                            <EditarLancamentoDaMeta
+                              tipo={m.tipo}
+                              meta={metaPorId.get(m.meta_id)!}
+                              lancamento={{ id: m.id, valor: Number(m.valor), data: m.data, conta_id: m.conta_id, motivo: null }}
+                              contas={cadastros.contas}
+                              principalId={cadastros.principalId}
+                              hoje={hoje}
+                            >
+                              {linha}
+                            </EditarLancamentoDaMeta>
+                          ) : (
+                            linha
+                          )
+                        ) : bloqueio || m.tipo === "saida" || m.tipo === "estorno" || m.tipo === "pagamento_fatura" ? (
                           <div className="flex items-start justify-between gap-3">
                             {linha}
                             <span className="shrink-0 text-xs text-muted-foreground">{bloqueio}</span>

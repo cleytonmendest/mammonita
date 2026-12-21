@@ -19,22 +19,33 @@ function situacao(gasto: number | string, orcamento: number | string | null) {
 // Leitura: o que a IA consulta para responder, auditar e analisar. Nenhuma
 // grava nada.
 
-type Nomes = { contas: Map<string, string>; cartoes: Map<string, string>; categorias: Map<string, string> };
+type Nomes = {
+  contas: Map<string, string>;
+  cartoes: Map<string, string>;
+  categorias: Map<string, string>;
+  metas: Map<string, string>;
+};
 
 async function nomes(ctx: Contexto): Promise<Nomes> {
-  const [contas, cartoes, categorias] = await Promise.all([
+  const [contas, cartoes, categorias, metas] = await Promise.all([
     ctx.ler.from("conta").select("id, nome"),
     ctx.ler.from("cartao").select("id, nome"),
     ctx.ler.from("categoria").select("id, nome"),
+    ctx.ler.from("meta").select("id, nome"),
   ]);
   const mapa = (linhas: { id: string; nome: string }[]) => new Map(linhas.map((l) => [l.id, l.nome]));
-  return { contas: mapa(dado(contas)), cartoes: mapa(dado(cartoes)), categorias: mapa(dado(categorias)) };
+  return {
+    contas: mapa(dado(contas)),
+    cartoes: mapa(dado(cartoes)),
+    categorias: mapa(dado(categorias)),
+    metas: mapa(dado(metas)),
+  };
 }
 
 const COLUNAS_DO_MOVIMENTO =
   "id, tipo, status, valor, data, data_pagamento, forma, conta_id, conta_destino_id, cartao_id, fatura_id, " +
   "categoria_id, descricao, estabelecimento, parcelamento_id, numero_parcela, num_parcelas, conta_fixa_id, " +
-  "mes_conta_fixa, estorno_de, motivo, saldo_inicial, criado_em";
+  "mes_conta_fixa, estorno_de, motivo, saldo_inicial, meta_id, criado_em";
 
 type Movimento = {
   id: string;
@@ -42,6 +53,7 @@ type Movimento = {
   conta_destino_id: string | null;
   cartao_id: string | null;
   categoria_id: string | null;
+  meta_id: string | null;
   valor: number;
   [campo: string]: unknown;
 };
@@ -53,10 +65,11 @@ function comNomes(m: Movimento, n: Nomes) {
     conta_destino: m.conta_destino_id ? (n.contas.get(m.conta_destino_id) ?? null) : null,
     cartao: m.cartao_id ? (n.cartoes.get(m.cartao_id) ?? null) : null,
     categoria: m.categoria_id ? (n.categorias.get(m.categoria_id) ?? null) : null,
+    meta: m.meta_id ? (n.metas.get(m.meta_id) ?? null) : null,
   };
 }
 
-const TIPOS = ["saida", "entrada", "transferencia", "pagamento_fatura", "estorno", "ajuste"] as const;
+const TIPOS = ["saida", "entrada", "transferencia", "pagamento_fatura", "estorno", "ajuste", "guardar_meta", "tirar_meta"] as const;
 const STATUS = ["prevista", "a_pagar", "na_fatura", "realizada"] as const;
 
 export const leitura = [
@@ -66,7 +79,9 @@ export const leitura = [
     descricao:
       "Tudo o que está cadastrado, com os ids que as outras ferramentas pedem: contas (com saldo, o disponível com o cheque especial " +
       "e os finais do cartão de débito ou de benefício), " +
-      "cartões (com limite, em aberto e finais), categorias (gasto ou entrada, com orçamento mensal), contas fixas, metas, " +
+      "cartões (com limite, em aberto e finais), categorias (gasto ou entrada, com orçamento mensal), contas fixas, " +
+      "metas (com o guardado, o que falta, quanto guardar por mês até o prazo, o ritmo dos últimos 3 meses e se está concluída; " +
+      "o dinheiro guardado em metas fica fora do saldo das contas), " +
       "instituições e os apps que mandam notificação. Conta, cartão e categoria trazem a cor do marcador nas telas. " +
       "Comece por aqui antes de lançar ou editar.",
     entrada: z.object({}),
@@ -87,7 +102,7 @@ export const leitura = [
             .from("conta_fixa")
             .select("id, nome, direcao, valor_estimado, dia_vencimento, categoria_id, forma, conta_id, cartao_id, ativa, termina_em")
             .order("nome"),
-          ctx.ler.from("meta").select("id, nome, valor_alvo, prazo, descricao").order("nome"),
+          ctx.ler.rpc("metas_com_progresso"),
           ctx.ler.from("instituicao").select("id, nome").order("nome"),
           ctx.ler.from("app_origem").select("id, nome, pacote_android, instituicao_id, ativo").order("nome"),
         ]);
@@ -114,7 +129,7 @@ export const leitura = [
         })),
         categorias: dado(categorias),
         contas_fixas: dado(contasFixas),
-        metas: dado(metas),
+        metas: (dado(metas) as { meta_id: string }[]).map(({ meta_id, ...meta }) => ({ id: meta_id, ...meta })),
         instituicoes: dado(instituicoes),
         apps_de_origem: dado(apps),
       };
@@ -125,15 +140,16 @@ export const leitura = [
     nome: "resumo_do_mes",
     titulo: "Resumo do mês",
     descricao:
-      "O painel de um mês: saldo de cada conta, orçamento por categoria (gasto, previsto e, nas que têm limite, a porcentagem " +
+      "O painel de um mês: saldo de cada conta, o total guardado em metas (fora do saldo das contas), orçamento por categoria (gasto, previsto e, nas que têm limite, a porcentagem " +
       "gasta e a situação: passou, perto ou dentro), entradas e saídas do mês, faturas a pagar e limite dos cartões. " +
       "No crédito, a compra conta no orçamento do mês do vencimento da fatura.",
     entrada: z.object({ mes: mes().optional().describe("AAAA-MM; sem ele, o mês de hoje") }),
     escreve: false,
     rodar: async (ctx, { mes: pedido }) => {
       const alvo = inicioDoMes(pedido ?? ctx.hoje.slice(0, 7));
-      const [saldos, orcamento, fluxo, faturas, limites] = await Promise.all([
+      const [saldos, metas, orcamento, fluxo, faturas, limites] = await Promise.all([
         ctx.ler.rpc("saldos"),
+        ctx.ler.rpc("metas_com_progresso").select("guardado"),
         ctx.ler.rpc("orcamento_do_mes", { mes: alvo }),
         ctx.ler.rpc("fluxo_do_mes", { mes: alvo }),
         ctx.ler.rpc("faturas_a_pagar"),
@@ -142,6 +158,8 @@ export const leitura = [
       return {
         mes: alvo.slice(0, 7),
         saldos: dado(saldos),
+        em_metas:
+          Math.round((dado(metas) as { guardado: number | string }[]).reduce((s, m) => s + Number(m.guardado), 0) * 100) / 100,
         orcamento: (dado(orcamento) as { gasto: number; orcamento: number | null }[]).map((l) => ({
           ...l,
           ...situacao(l.gasto, l.orcamento),
@@ -157,9 +175,11 @@ export const leitura = [
     nome: "buscar_movimentos",
     titulo: "Buscar movimentos",
     descricao:
-      "Lista movimentos com filtros: compras (saida), entradas, transferências, pagamentos de fatura, estornos e ajustes, " +
+      "Lista movimentos com filtros: compras (saida), entradas, transferências, pagamentos de fatura, estornos, ajustes " +
+      "e o dinheiro guardado numa meta (guardar_meta) ou tirado dela (tirar_meta), " +
       "inclusive as previstas das contas fixas e as parcelas futuras. Filtra pela data do movimento (na compra, a data da compra). " +
-      "Sem datas, o mês de hoje. Devolve os nomes de conta, cartão e categoria junto dos ids, a quantidade e a soma dos valores listados.",
+      "Sem datas, o mês de hoje (com meta_id, fatura_id ou parcelamento_id, todas as datas). Devolve os nomes de conta, cartão, " +
+      "categoria e meta junto dos ids, a quantidade e a soma dos valores listados.",
     entrada: z.object({
       desde: data().optional(),
       ate: data().optional(),
@@ -171,12 +191,13 @@ export const leitura = [
       fatura_id: id().optional(),
       parcelamento_id: id().optional().describe("As parcelas de uma compra parcelada"),
       conta_fixa_id: id().optional(),
+      meta_id: id().optional().describe("O guardar, o tirar e os ajustes de uma meta"),
       texto: z.string().trim().min(1).max(80).optional().describe("Procura na descrição e no estabelecimento"),
       limite: z.number().int().min(1).max(500).default(100),
     }),
     escreve: false,
     rodar: async (ctx, f) => {
-      const semDatas = !f.desde && !f.ate && !f.fatura_id && !f.parcelamento_id;
+      const semDatas = !f.desde && !f.ate && !f.fatura_id && !f.parcelamento_id && !f.meta_id;
       const desde = f.desde ?? (semDatas ? inicioDoMes(ctx.hoje.slice(0, 7)) : undefined);
       const ate = f.ate ?? (semDatas ? ctx.hoje : undefined);
 
@@ -191,6 +212,7 @@ export const leitura = [
       if (f.fatura_id) consulta = consulta.eq("fatura_id", f.fatura_id);
       if (f.parcelamento_id) consulta = consulta.eq("parcelamento_id", f.parcelamento_id);
       if (f.conta_fixa_id) consulta = consulta.eq("conta_fixa_id", f.conta_fixa_id);
+      if (f.meta_id) consulta = consulta.eq("meta_id", f.meta_id);
       if (f.texto) {
         // A sintaxe do filtro "or" do PostgREST usa vírgula e parênteses.
         const termo = f.texto.replace(/[,()*%\\]/g, " ").trim();

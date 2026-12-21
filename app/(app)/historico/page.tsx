@@ -56,7 +56,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
   const antes = lerAntes(pedido);
   const { supabase } = await exigirLoginCompleto();
 
-  const [operacoes, contas, cartoes, categorias, faturas, fixas, instituicoes] = await Promise.all([
+  const [operacoes, contas, cartoes, categorias, faturas, fixas, instituicoes, metas] = await Promise.all([
     supabase.rpc("operacoes_do_historico", { antes_de: antes, limite: POR_PAGINA }),
     supabase.from("conta").select("id, nome"),
     supabase.from("cartao").select("id, nome"),
@@ -64,15 +64,19 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
     supabase.from("fatura").select("id, cartao_id, mes_referencia"),
     supabase.from("conta_fixa").select("id, nome"),
     supabase.from("instituicao").select("id, nome"),
+    supabase.from("meta").select("id, nome"),
   ]);
-  if (operacoes.error || contas.error || cartoes.error || categorias.error || faturas.error || fixas.error || instituicoes.error) {
+  if (operacoes.error || contas.error || cartoes.error || categorias.error || faturas.error || fixas.error || instituicoes.error || metas.error) {
     return ERRO;
   }
 
   // O cliente não tem os tipos do banco: a função de leitura volta como lista.
   const lista = operacoes.data as Operacao[];
   const base: Nomes = new Map(
-    [...contas.data, ...cartoes.data, ...categorias.data, ...fixas.data, ...instituicoes.data].map((l) => [l.id, l.nome]),
+    [...contas.data, ...cartoes.data, ...categorias.data, ...fixas.data, ...instituicoes.data, ...metas.data].map((l) => [
+      l.id,
+      l.nome,
+    ]),
   );
   for (const f of faturas.data) {
     base.set(f.id, `${base.get(f.cartao_id) ?? "Cartão"} · ${mesCurto(f.mes_referencia)}`);

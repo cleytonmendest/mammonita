@@ -29,7 +29,8 @@ Não é produto. Não será vendido nem lançado.
 - **Cheque especial:** valor que a conta corrente pode ficar negativa. O disponível da conta é o saldo mais o cheque especial.
 - **Saldo inicial:** o saldo da conta no dia do cadastro. É um ajuste marcado como saldo inicial, e muda na tela da conta.
 - **Despesa:** o que foi gasto ou o que se deve. É um movimento de saída. Alimenta o orçamento.
-- **Movimento:** todo lançamento de dinheiro, numa tabela só. Tipos: saída (a despesa), entrada, transferência, pagamento de fatura, estorno e ajuste. O que entra ou sai de uma conta alimenta o fluxo de caixa.
+- **Movimento:** todo lançamento de dinheiro, numa tabela só. Tipos: saída (a despesa), entrada, transferência, pagamento de fatura, estorno, ajuste, guardar na meta e tirar da meta. O que entra ou sai de uma conta alimenta o fluxo de caixa, menos o dinheiro das metas.
+- **Meta:** um objetivo com valor alvo e, se quiser, um prazo (reserva, quitar dívida, juntar para uma compra). Não é de nenhuma conta nem de nenhum banco: o dinheiro guardado nela fica fora do saldo das contas.
 - **Fatura:** agrupamento das despesas de crédito de um cartão. O mês de referência é o mês do vencimento.
 - **Parcelamento:** compra parcelada. Gera uma despesa por parcela, e as parcelas da mesma compra ficam ligadas entre si.
 - **Conta fixa:** compromisso recorrente, de saída (aluguel, escola) ou de entrada (salário, benefícios).
@@ -178,6 +179,18 @@ Não é produto. Não será vendido nem lançado.
    - A conta padrão e a conta que paga a fatura de um cartão ativo não podem ser arquivadas.
    - Cartão arquivado continua em Faturas enquanto tiver fatura sem pagar.
 
+### Metas (issue #42, decidido em 2026-12-21)
+
+42. A meta nunca é ligada a uma conta ou a um banco: o que importa é quanto foi juntado, não onde o dinheiro está (a caixinha pode mudar de banco sem mexer na meta).
+43. Guardar na meta (`guardar_meta`) tira o valor do saldo de uma conta e põe na meta; tirar da meta (`tirar_meta`) devolve para uma conta. O dinheiro guardado em metas fica fora do saldo das contas e do total "Em contas".
+   - Guardar e tirar não têm categoria, não contam no orçamento e não são entrada nem saída do fluxo de caixa do mês. Em Movimentos aparecem como "Guardado na meta X" e "Tirado da meta X", e se editam ou excluem ali ou na meta.
+   - Guardar e tirar aceitam qualquer conta, inclusive poupança e dinheiro, e não conferem o saldo da conta, como a transferência (decidido em 2026-12-21).
+   - A meta nunca fica negativa: não se tira mais do que ela tem.
+   - O ajuste da meta corrige o valor dela sem mexer em conta: tem a meta, não tem conta, e o motivo é obrigatório.
+44. O guardado é a soma dos lançamentos da meta. O que falta é o alvo menos o guardado. Com prazo, o valor por mês é o que falta dividido pelos meses até o mês do prazo, contando o atual. O mês previsto vem do ritmo: a média do que entrou na meta nos últimos 3 meses.
+45. O alvo pode mudar a qualquer hora, inclusive numa meta que já chegou nele: com o alvo maior, ela volta a ficar em andamento.
+46. Concluir só guarda a data: o dinheiro fica na meta até ser tirado. Meta concluída não recebe mais dinheiro e pode ser reaberta. Só se exclui meta sem lançamentos; com lançamentos, conclui-se.
+
 ## Pipeline de notificações
 
 O problema principal que o projeto resolve: apps de finanças que leem notificações e lançam como gasto coisas que não são gasto (ex.: oferta de empréstimo de R$ 30.000 vira gasto de R$ 30.000).
@@ -231,7 +244,8 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
   - contas fixas: cadastro (com a escolha de começar neste mês), exclusão, editar e apagar a prevista do mês com o alcance, e ligar à prevista o lançamento já feito;
   - cadastros: categorias, contas (saldo inicial, cheque especial, finais, principal, arquivar), cartões (finais, limite, arquivar), instituições e apps de notificação;
   - caixa de entrada: lançar, descartar, marcar duplicata, conferir e reabrir. Para a auditoria, cada dúvida vem com as notificações que podem ser a mesma compra (minutos de diferença e se são da mesma instituição) e as contas e os cartões possíveis, e cada dúvida e não auditada vem com as categorias já usadas no estabelecimento, com quantas compras em cada. Conferir sem categoria mantém a que a compra já tem;
-  - metas e desfazer pelo histórico.
+  - metas: criar, editar o alvo e o prazo, concluir, reabrir e excluir a meta sem lançamentos; guardar, tirar e ajustar pelo mesmo `salvar_movimento` da entrada, com `meta_id`. Os cadastros trazem o progresso de cada meta, e o resumo do mês, o total em metas;
+  - desfazer pelo histórico.
 - Na edição, a ferramenta muda só os campos que a IA mandou; o resto fica como está.
 - Capacidades desejadas:
   - consultas ("quanto gastei com X")
@@ -252,6 +266,7 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
   - Orçamento, do mês escolhido: uma barra para cada categoria com limite, com o gasto, o previsto mais claro na mesma barra e quanto falta ou passou. Perto do limite é a partir de 80% do gasto; passou é acima do limite. O previsto aparece, mas não muda a situação. As que passaram vêm primeiro, depois as perto do limite, depois as outras, cada grupo da maior porcentagem para a menor. O destaque soma só as categorias com limite. Sem nenhum limite, a seção convida a definir os limites em Categorias (decidido em 2026-12-20, issue #41).
   - Embaixo das barras, a rosca com todos os gastos do mês e o total no meio: as 5 categorias com mais gasto e o resto somado em "Outras" (decidido em 2026-12-20).
   - Quando alguma categoria do mês de hoje passa do limite ou chega a 80% dele, um aviso no topo do painel diz quais e leva até o Orçamento. O aviso é sempre do mês de hoje, qualquer que seja o mês escolhido. O limite é um só por categoria: mudar o valor vale para todos os meses, inclusive os passados. Aviso no celular fica para depois, porque pede notificação push (decidido em 2026-12-20, issue #41).
+  - Nos saldos, "Em metas" aparece só quando alguma meta tem dinheiro, e leva à tela Metas.
   - Próximos meses, logo abaixo dos saldos e fora do seletor de mês: para cada um dos 6 meses seguintes, as entradas das contas fixas menos as faturas ainda não pagas do mês (o mês da fatura, regra 13) e as contas fixas de saída, contando só as previstas. Os gastos do dia a dia ficam de fora até haver histórico. "Ver detalhes" abre uma página com destaques, um gráfico por mês e a tabela (decidido em 2026-12-19).
   - O mesmo cartão tem dois slides do mesmo tamanho, trocados pelos pontos embaixo ou deslizando no celular. O primeiro é o Próximo mês: a sobra prevista do mês seguinte e a parte dela nas entradas fixas, a barra e as entradas fixas, faturas e contas fixas, cada uma com quantidade e valor. O segundo são os próximos meses, uma linha por mês (decidido em 2026-12-20).
 - Caixa de entrada, com quatro listas: dúvidas, não auditadas (aprovadas pela regra), resolvidas pela IA e descartadas pela regra.
@@ -264,6 +279,7 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
 - Lançar e editar despesas, entradas, contas fixas e parcelamentos.
   - Despesa, entrada, transferência e ajuste se lançam pelo botão + no canto de toda tela, num modal, sem sair da tela em que você está.
   - Em Contas fixas e em Categorias, o mesmo + também cadastra a conta fixa ou a categoria, no mesmo tipo de modal.
+- Metas, no menu: o total em metas, o guardado no mês, e um cartão por meta com o guardado, o alvo, a barra, quanto falta, quanto guardar por mês até o prazo e o mês previsto pelo ritmo. As que chegaram no alvo vêm primeiro, depois as de prazo mais perto e por fim as sem prazo; as concluídas ficam numa lista à parte. Guardar, tirar e ajustar abrem embaixo do cartão, com a prévia do antes e do depois da conta e da meta. A cor da meta sai do nome.
 - Contas e Cartões têm telas próprias, cada uma com a lista, o cadastro e a edição. Na conta: saldo de hoje, disponível, saldo inicial, cheque especial, os finais (na corrente) e arquivar. No cartão: limite disponível, os finais no próprio cadastro e arquivar. Nas duas listas, os finais aparecem junto do nome.
 - Instalável no Android. Sem internet, mostra o último estado salvo, só para leitura.
   - Cada tela aberta com internet fica salva no aparelho como estava da última vez (cada mês e cada página do histórico contam), até as 60 mais recentes. A cópia se atualiza ao abrir a tela, ao trocar de tela e quando o app vai para segundo plano. Tela nunca aberta mostra que não foi salva.
@@ -295,10 +311,10 @@ Todas as tabelas têm dono (usuário) e permissões por usuário. O schema compl
 | cartao | instituicao, nome, bandeira, limite, dia_fechamento, dia_vencimento, conta_pagadora (corrente; vazio = a padrão), finais (lista de 4 dígitos), arquivado |
 | categoria | nome, tipo (gasto, entrada), orcamento_mensal |
 | fatura | cartao, mes_referencia (mês do vencimento), data_fechamento, vencimento, status |
-| movimento | tipo (saida, entrada, transferencia, pagamento_fatura, estorno, ajuste), status (prevista, a_pagar, na_fatura, realizada), valor, data (da compra, na saída), data_pagamento (só no boleto pago), forma (obrigatória na saída e no estorno; opcional na entrada, regra 21), conta (fora do crédito) ou cartao (no crédito; no pagamento, o cartão da fatura), conta_destino (na transferência), fatura, categoria (de gasto na saída e no estorno, de entrada na entrada), descricao, estabelecimento, parcelamento (identificador comum das parcelas, sem tabela própria), numero_parcela, num_parcelas, conta_fixa, mes_conta_fixa, estorno_de, motivo (obrigatório no ajuste), saldo_inicial (um por conta, só no ajuste) |
+| movimento | tipo (saida, entrada, transferencia, pagamento_fatura, estorno, ajuste, guardar_meta, tirar_meta), meta (no guardar, no tirar e no ajuste da meta, que não tem conta), status (prevista, a_pagar, na_fatura, realizada), valor, data (da compra, na saída), data_pagamento (só no boleto pago), forma (obrigatória na saída e no estorno; opcional na entrada, regra 21), conta (fora do crédito) ou cartao (no crédito; no pagamento, o cartão da fatura), conta_destino (na transferência), fatura, categoria (de gasto na saída e no estorno, de entrada na entrada), descricao, estabelecimento, parcelamento (identificador comum das parcelas, sem tabela própria), numero_parcela, num_parcelas, conta_fixa, mes_conta_fixa, estorno_de, motivo (obrigatório no ajuste), saldo_inicial (um por conta, só no ajuste) |
 | conta_fixa | nome, valor_estimado, dia_vencimento, direcao (saida, entrada), categoria, forma (obrigatória na saída; opcional na entrada), conta (vazio = a padrão) ou cartao (no crédito), ativa, termina_em (último mês, vazio = sem fim), gerada_ate |
 | notificacao | dispositivo, app_origem, pacote_android, texto_original, dados_brutos, recebida_em, chave_idempotencia, extraido, classificacao (transacao, informativo, duvida), status (nova, aprovada, descartada, duplicata), decidido_por (regra, ia, voce), motivo, decidido_em, movimento gerado, duplicata_de |
-| meta | nome, valor_alvo, prazo, descricao |
+| meta | nome, valor_alvo, prazo (mês), descricao, concluida_em |
 | dispositivo | nome, token_hash, ultimo_contato_em, revogado_em |
 | historico | tabela, registro, operacao, antes, depois, autor (regra, ia, voce), motivo, cliente_oauth, desfaz |
 | conexao_ia | cliente (OAuth), autorizacao (o pedido aprovado no app), autorizada_em, sessao (a sessão OAuth liberada), liberada_em, desconectada_em |
