@@ -17,6 +17,7 @@ import {
   Menu,
   Receipt,
   Shapes,
+  ShoppingBag,
   Smartphone,
   Target,
   WalletCards,
@@ -51,6 +52,7 @@ const GRUPOS: { rotulo?: string; telas: Tela[] }[] = [
       { href: "/faturas", rotulo: "Faturas", icone: CreditCard },
       { href: "/contas-fixas", rotulo: "Contas fixas", icone: CalendarClock },
       { href: "/metas", rotulo: "Metas", icone: Target },
+      { href: "/compras", rotulo: "Compras", icone: ShoppingBag },
     ],
   },
   {

@@ -31,6 +31,7 @@ Não é produto. Não será vendido nem lançado.
 - **Despesa:** o que foi gasto ou o que se deve. É um movimento de saída. Alimenta o orçamento.
 - **Movimento:** todo lançamento de dinheiro, numa tabela só. Tipos: saída (a despesa), entrada, transferência, pagamento de fatura, estorno, ajuste, guardar na meta e tirar da meta. O que entra ou sai de uma conta alimenta o fluxo de caixa, menos o dinheiro das metas.
 - **Meta:** um objetivo com valor alvo e, se quiser, um prazo (reserva, quitar dívida, juntar para uma compra). Não é de nenhuma conta nem de nenhum banco: o dinheiro guardado nela fica fora do saldo das contas.
+- **Compra planejada:** um item que se quer comprar, com o preço e, se quiser, prazo e prioridade. A lista de compras diz em que mês ele cabe, à vista ou parcelado.
 - **Fatura:** agrupamento das despesas de crédito de um cartão. O mês de referência é o mês do vencimento.
 - **Parcelamento:** compra parcelada. Gera uma despesa por parcela, e as parcelas da mesma compra ficam ligadas entre si.
 - **Conta fixa:** compromisso recorrente, de saída (aluguel, escola) ou de entrada (salário, benefícios).
@@ -191,6 +192,20 @@ Não é produto. Não será vendido nem lançado.
 45. O alvo pode mudar a qualquer hora, inclusive numa meta que já chegou nele: com o alvo maior, ela volta a ficar em andamento.
 46. Concluir só guarda a data: o dinheiro fica na meta até ser tirado. Meta concluída não recebe mais dinheiro e pode ser reaberta. Só se exclui meta sem lançamentos; com lançamentos, conclui-se.
 
+### Compras planejadas (issue #44, decidido em 2026-12-21)
+
+47. Para a lista, a sobra do mês é entradas fixas menos faturas, contas fixas de saída e o gasto esperado do dia a dia. A lista olha do mês que vem até 11 meses à frente, onde as contas fixas têm previstas; o mês atual fica de fora, como em Próximos meses. A lista não muda o painel nem os Próximos meses.
+48. O gasto esperado do dia a dia é a média de cada categoria nos últimos 3 meses completos. O primeiro mês com gasto não conta, porque quase sempre começa no meio. Até haver um mês completo, cada categoria conta o limite do Orçamento, e a sem limite conta zero. A lista diz qual base usou.
+   - Contas fixas, parcelados e compras da lista ficam fora da média. O mês é o do Orçamento: o crédito conta no mês da fatura, e o estorno desconta.
+   - Num mês à frente, o que já foi lançado nele (a compra no cartão que cai na fatura daquele mês) é parte da média: cada categoria conta a média menos o já lançado, nunca menos que zero.
+49. Os itens pegam a sobra em ordem: os que têm prazo primeiro, pelo prazo; depois pela prioridade (alta, média, baixa); no empate, o cadastrado antes. Cada item gasta a sobra do mês em que cabe, e o próximo vê o que restou.
+50. À vista quando o preço inteiro cabe na sobra de um mês, até o prazo. Parcelado no cartão só quando à vista não cabe:
+   - comprado num mês, a primeira parcela cai no seguinte. A compra tem que ser até o prazo, e cada parcela tem que caber no mês dela;
+   - o cartão é o de maior limite disponível que comporta o total (o cartão sem limite cadastrado serve quando nenhum comporta);
+   - vale o primeiro mês possível e, nele, o menor número de parcelas, até o máximo do item. Quando o parcelado custa mais, a lista mostra a diferença.
+51. O item pode apontar para uma meta, e o que ela já guardou desconta do preço. "Juntar numa meta" cria a meta com o nome, o preço e o prazo do item e liga os dois. Comprar não tira dinheiro da meta.
+52. "Comprei" liga o item ao lançamento da compra (no parcelado, à parcela 1), e o dia vem dele; também dá para marcar como comprado sem lançamento. Se o lançamento for excluído, o item volta para a lista. Excluir a categoria ou a meta só solta o item.
+
 ## Pipeline de notificações
 
 O problema principal que o projeto resolve: apps de finanças que leem notificações e lançam como gasto coisas que não são gasto (ex.: oferta de empréstimo de R$ 30.000 vira gasto de R$ 30.000).
@@ -245,6 +260,7 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
   - cadastros: categorias, contas (saldo inicial, cheque especial, finais, principal, arquivar), cartões (finais, limite, arquivar), instituições e apps de notificação;
   - caixa de entrada: lançar, descartar, marcar duplicata, conferir e reabrir. Para a auditoria, cada dúvida vem com as notificações que podem ser a mesma compra (minutos de diferença e se são da mesma instituição) e as contas e os cartões possíveis, e cada dúvida e não auditada vem com as categorias já usadas no estabelecimento, com quantas compras em cada. Conferir sem categoria mantém a que a compra já tem;
   - metas: criar, editar o alvo e o prazo, concluir, reabrir e excluir a meta sem lançamentos; guardar, tirar e ajustar pelo mesmo `salvar_movimento` da entrada, com `meta_id`. Os cadastros trazem o progresso de cada meta, e o resumo do mês, o total em metas;
+  - compras planejadas: a lista com o mês em que cada item cabe e a sobra de cada mês; criar, editar, marcar como comprado (ligado ao lançamento ou sem ele), voltar para a lista e excluir;
   - desfazer pelo histórico.
 - Na edição, a ferramenta muda só os campos que a IA mandou; o resto fica como está.
 - Capacidades desejadas:
@@ -280,6 +296,7 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
   - Despesa, entrada, transferência e ajuste se lançam pelo botão + no canto de toda tela, num modal, sem sair da tela em que você está.
   - Em Contas fixas e em Categorias, o mesmo + também cadastra a conta fixa ou a categoria, no mesmo tipo de modal.
 - Metas, no menu: o total em metas, o guardado no mês, e um cartão por meta com o guardado, o alvo, a barra, quanto falta, quanto guardar por mês até o prazo e o mês previsto pelo ritmo. As que chegaram no alvo vêm primeiro, depois as de prazo mais perto e por fim as sem prazo; as concluídas ficam numa lista à parte. Guardar, tirar e ajustar abrem embaixo do cartão, com a prévia do antes e do depois da conta e da meta. A cor da meta sai do nome.
+- Compras, no menu: o total da lista e quantos itens cabem, a base do dia a dia (regra 48), os itens a comprar na ordem em que cabem, com a sugestão de cada um (o mês, à vista ou as parcelas e o cartão), a sobra de cada mês antes e depois da lista, e os comprados à parte. Em cada item: Comprei, Editar e Juntar numa meta.
 - Contas e Cartões têm telas próprias, cada uma com a lista, o cadastro e a edição. Na conta: saldo de hoje, disponível, saldo inicial, cheque especial, os finais (na corrente) e arquivar. No cartão: limite disponível, os finais no próprio cadastro e arquivar. Nas duas listas, os finais aparecem junto do nome.
 - Instalável no Android. Sem internet, mostra o último estado salvo, só para leitura.
   - Cada tela aberta com internet fica salva no aparelho como estava da última vez (cada mês e cada página do histórico contam), até as 60 mais recentes. A cópia se atualiza ao abrir a tela, ao trocar de tela e quando o app vai para segundo plano. Tela nunca aberta mostra que não foi salva.
@@ -315,6 +332,7 @@ Todas as tabelas têm dono (usuário) e permissões por usuário. O schema compl
 | conta_fixa | nome, valor_estimado, dia_vencimento, direcao (saida, entrada), categoria, forma (obrigatória na saída; opcional na entrada), conta (vazio = a padrão) ou cartao (no crédito), ativa, termina_em (último mês, vazio = sem fim), gerada_ate |
 | notificacao | dispositivo, app_origem, pacote_android, texto_original, dados_brutos, recebida_em, chave_idempotencia, extraido, classificacao (transacao, informativo, duvida), status (nova, aprovada, descartada, duplicata), decidido_por (regra, ia, voce), motivo, decidido_em, movimento gerado, duplicata_de |
 | meta | nome, valor_alvo, prazo (mês), descricao, concluida_em |
+| compra_planejada | nome, preco (à vista), parcelas_max (2 a 24; vazio = só à vista), preco_parcelado (quando custa mais), prazo (mês), prioridade (alta, media, baixa), categoria (de gasto), meta, descricao, comprada_em, movimento (o lançamento da compra; no parcelado, a parcela 1) |
 | dispositivo | nome, token_hash, ultimo_contato_em, revogado_em |
 | historico | tabela, registro, operacao, antes, depois, autor (regra, ia, voce), motivo, cliente_oauth, desfaz |
 | conexao_ia | cliente (OAuth), autorizacao (o pedido aprovado no app), autorizada_em, sessao (a sessão OAuth liberada), liberada_em, desconectada_em |

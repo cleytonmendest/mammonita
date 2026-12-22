@@ -2,6 +2,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import type { Contexto } from "./base";
 import { registrar, type Ferramenta } from "./ferramenta";
 import { cadastros } from "./ferramentas/cadastros";
+import { compras } from "./ferramentas/compras";
 import { caixa } from "./ferramentas/caixa";
 import { contasFixas } from "./ferramentas/contas-fixas";
 import { faturas } from "./ferramentas/faturas";
@@ -21,6 +22,7 @@ export const FERRAMENTAS = [
   ...cadastros,
   ...caixa,
   ...metasEHistorico,
+  ...compras,
 ] as unknown as Ferramenta[];
 
 const INSTRUCOES = `Mammonita é o controle de gastos pessoal do dono, em reais, no fuso de São Paulo.
@@ -31,6 +33,7 @@ const INSTRUCOES = `Mammonita é o controle de gastos pessoal do dono, em reais,
 - No crédito, a compra entra na fatura do cartão e conta no orçamento do mês do vencimento. Parcelada: salvar_despesa com parcelas.
 - Nas categorias com limite, o orçamento traz a porcentagem gasta e a situação: passou (acima do limite), perto (80% ou mais) ou dentro. O previsto não muda a situação. Ao falar do mês, diga onde ele está apertando e onde dá para cortar.
 - Conta fixa gera uma despesa prevista por mês. Confirmar que foi paga é salvar_despesa (ou salvar_movimento, na entrada) com o id da prevista; se a conta já foi lançada solta, ligar_a_prevista liga o lançamento à prevista.
+- Compras planejadas: ver_compras_planejadas diz em que mês cada item da lista cabe, à vista ou parcelado, já contando o gasto esperado do dia a dia. Ao marcar um item como comprado, ligue ao lançamento da compra (no parcelado, a parcela 1).
 - A caixa de entrada guarda as notificações do celular: em dúvida (decidir), lançadas pela regra (conferir) e descartadas pela regra (reabrir se a regra errou).
 - Auditoria da caixa de entrada (ver_caixa_de_entrada traz, em cada item, a auditoria: candidatas a duplicata, contas e cartões possíveis e as categorias já usadas no estabelecimento). Sem perguntar ao dono, faça só isto:
   1. Compra lançada pela regra com categoria e nada fora do comum: conferir_notificacao sem categoria_id, que mantém a da regra.
