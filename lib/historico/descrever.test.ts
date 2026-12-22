@@ -207,6 +207,37 @@ describe("resumoDaOperacao", () => {
     ]);
   });
 
+  it("lista de compras: pôr, comprar, voltar, juntar numa meta e tirar", () => {
+    const texto = (r: Registro[]) => resumoDaOperacao(r, nomes).replace(/\s/g, " ");
+    const tv = { id: "tv", nome: "Televisão", preco: 3000, parcelas_max: null, preco_parcelado: null, prazo: null, prioridade: "media", categoria_id: null, meta_id: null, comprada_em: null, movimento_id: null };
+    const comprada = { ...tv, comprada_em: "2026-12-21", movimento_id: "d1" };
+    expect(texto([reg("compra_planejada", "INSERT", null, tv)])).toBe("Item posto na lista de compras: Televisão");
+    expect(texto([reg("compra_planejada", "UPDATE", tv, comprada)])).toBe("Compra feita: Televisão");
+    expect(texto([reg("compra_planejada", "UPDATE", comprada, tv)])).toBe("Item de volta à lista de compras: Televisão");
+    expect(texto([reg("compra_planejada", "DELETE", tv, null)])).toBe("Item tirado da lista de compras: Televisão");
+    const meta = { id: "viagem", nome: "Televisão", valor_alvo: 3000, prazo: null, concluida_em: null };
+    expect(texto([reg("meta", "INSERT", null, meta), reg("compra_planejada", "UPDATE", tv, { ...tv, meta_id: "viagem" })])).toBe(
+      "Meta criada para a compra: Televisão",
+    );
+    // Excluir a despesa ligada devolve o item à lista na mesma operação: o resumo é a despesa.
+    expect(texto([reg("compra_planejada", "UPDATE", comprada, tv), reg("movimento", "DELETE", feira, null)])).toBe(
+      "Despesa excluída: Feira · R$ 100,00",
+    );
+    // Excluir a categoria ou a meta solta o item antes: o resumo é a exclusão.
+    const casa = { id: "casa", nome: "Casa", tipo: "gasto", orcamento_mensal: null };
+    expect(texto([reg("compra_planejada", "UPDATE", { ...tv, categoria_id: "casa" }, tv), reg("categoria", "DELETE", casa, null)])).toBe(
+      "Categoria excluída: Casa",
+    );
+    expect(texto([reg("compra_planejada", "UPDATE", { ...tv, meta_id: "viagem" }, tv), reg("meta", "DELETE", meta, null)])).toBe(
+      "Meta excluída: Televisão",
+    );
+    expect(
+      mudancas({ ...tv, prioridade: "media", preco: 3000 }, { ...tv, prioridade: "alta", preco: 2800, parcelas_max: 10 }, nomes).map((m) =>
+        m.replace(/\s/g, " "),
+      ),
+    ).toEqual(["preço: R$ 3.000,00 → R$ 2.800,00", "parcela em até: vazio → 10×", "prioridade: média → alta"]);
+  });
+
   it("caixa de entrada: a leitura e cada decisão", () => {
     const lida = { id: "n1", status: "nova", lida_em: null, decidido_por: null, texto_original: "Compra aprovada\nCompra de…", extraido: null, movimento_id: null };
     const comLoja = { ...lida, lida_em: "2027-01-05T12:00:00Z", extraido: { valor: "100.00", estabelecimento: "PADARIA" } };

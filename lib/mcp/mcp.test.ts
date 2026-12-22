@@ -107,9 +107,9 @@ describe("fraseDoBanco", () => {
 });
 
 describe("ferramentas", () => {
-  it("são as 36 aprovadas, cada uma com um nome", () => {
-    expect(FERRAMENTAS).toHaveLength(36);
-    expect(new Set(FERRAMENTAS.map((f) => f.nome)).size).toBe(36);
+  it("são as 39 aprovadas, cada uma com um nome", () => {
+    expect(FERRAMENTAS).toHaveLength(39);
+    expect(new Set(FERRAMENTAS.map((f) => f.nome)).size).toBe(39);
   });
 
   it("toda escrita pede motivo, e a leitura não", () => {
@@ -138,6 +138,51 @@ describe("ferramentas", () => {
     expect(aceita([])).toBe(true);
     expect(aceita(["4821", "123"])).toBe(false);
     expect(aceita(["1234567812345678"])).toBe(false);
+  });
+});
+
+describe("compras planejadas", () => {
+  // Um banco de mentira para update e insert numa tabela: grava os campos.
+  function salvar(args: Record<string, unknown>) {
+    const pedidos: { acao: string; campos: unknown; motivo: string | null }[] = [];
+    const cliente = (motivo: string | null) =>
+      ({
+        from: () => {
+          const linha = { data: [{ id: "item" }], error: null };
+          const corrente = {
+            update: (campos: unknown) => (pedidos.push({ acao: "update", campos, motivo }), corrente),
+            insert: (campos: unknown) => (pedidos.push({ acao: "insert", campos, motivo }), corrente),
+            eq: () => corrente,
+            select: () => Object.assign(Promise.resolve(linha), { single: async () => ({ data: { id: "item" }, error: null }) }),
+          };
+          return corrente;
+        },
+      }) as unknown as SupabaseClient;
+    const ctx: Contexto = { ler: cliente(null), escrever: (motivo) => cliente(motivo), hoje: "2026-12-21" };
+    const f = FERRAMENTAS.find((x) => x.nome === "salvar_compra_planejada")!;
+    return f.rodar(ctx, f.entrada.parse({ motivo: "Você pediu: lista", ...args })).then(() => pedidos);
+  }
+
+  it("cria com o prazo no primeiro dia do mês e o preço em centavos", async () => {
+    expect(await salvar({ nome: "Geladeira", preco: 3999.999, prazo: "2027-03" })).toEqual([
+      { acao: "insert", campos: { nome: "Geladeira", preco: 4000, prazo: "2027-03-01" }, motivo: "Você pediu: lista" },
+    ]);
+  });
+
+  it("comprei com o lançamento deixa o dia para o banco, que usa o do lançamento", async () => {
+    const id = "6f1d7a8e-2a4b-4c3d-9e8f-0a1b2c3d4e5f";
+    const [pedido] = await salvar({ id, movimento_id: id, comprada_em: "2026-12-01" });
+    expect(pedido.campos).toEqual({ movimento_id: id, comprada_em: null });
+  });
+
+  it("voltar para a lista apaga o lançamento e o dia", async () => {
+    const [pedido] = await salvar({ id: "6f1d7a8e-2a4b-4c3d-9e8f-0a1b2c3d4e5f", movimento_id: null, comprada_em: null });
+    expect(pedido.campos).toEqual({ movimento_id: null, comprada_em: null });
+  });
+
+  it("o prazo é um mês, não um dia", () => {
+    const f = FERRAMENTAS.find((x) => x.nome === "salvar_compra_planejada")!;
+    expect(f.entrada.safeParse({ prazo: "2027-03-01", motivo: "Você pediu: lista" }).success).toBe(false);
   });
 });
 
@@ -223,7 +268,7 @@ describe("servidor MCP", () => {
     const { ctx } = contextoFalso({ data: null, error: null });
     const { result } = await chamar(ctx, { method: "tools/list", params: {} });
     const ferramentas = result?.tools as { name: string; inputSchema: { required?: string[] }; annotations: { readOnlyHint: boolean } }[];
-    expect(ferramentas).toHaveLength(36);
+    expect(ferramentas).toHaveLength(39);
     const desfazer = ferramentas.find((f) => f.name === "desfazer_operacao")!;
     expect(desfazer.inputSchema.required).toEqual(expect.arrayContaining(["historico_id", "motivo"]));
     expect(desfazer.annotations.readOnlyHint).toBe(false);

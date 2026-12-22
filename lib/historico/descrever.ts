@@ -49,6 +49,11 @@ const ROTULOS: Record<string, string> = {
   valor_total: "valor total",
   valor_estimado: "valor estimado",
   valor_alvo: "valor da meta",
+  preco: "preço",
+  preco_parcelado: "preço parcelado",
+  parcelas_max: "parcela em até",
+  prioridade: "prioridade",
+  comprada_em: "comprado em",
   orcamento_mensal: "orçamento mensal",
   data_compra: "data da compra",
   data: "data",
@@ -96,13 +101,16 @@ const ROTULOS: Record<string, string> = {
   pacote_android: "pacote",
 };
 
-const DINHEIRO = new Set(["valor", "valor_total", "valor_estimado", "valor_alvo", "orcamento_mensal", "cheque_especial", "limite"]);
-const DATAS = new Set(["data_compra", "data", "data_pagamento", "vencimento", "data_fechamento", "prazo", "concluida_em"]);
+const DINHEIRO = new Set([
+  "valor", "valor_total", "valor_estimado", "valor_alvo", "orcamento_mensal", "cheque_especial", "limite", "preco", "preco_parcelado",
+]);
+const DATAS = new Set(["data_compra", "data", "data_pagamento", "vencimento", "data_fechamento", "prazo", "concluida_em", "comprada_em"]);
 const MESES = new Set(["mes_referencia", "mes_conta_fixa", "termina_em"]);
 const IDS = new Set([
   "categoria_id", "conta_id", "conta_destino_id", "conta_principal_id", "conta_pagadora_id", "cartao_id",
   "instituicao_id", "fatura_id", "conta_fixa_id", "meta_id",
 ]);
+const PRIORIDADES: Record<string, string> = { alta: "alta", media: "média", baixa: "baixa" };
 const SITUACOES: Record<string, string> = {
   prevista: "prevista",
   a_pagar: "a pagar",
@@ -151,6 +159,8 @@ export function formatarCampo(campo: string, valor: unknown, nomes: Nomes, linha
   if (campo === "forma") return rotuloDaForma(texto as Forma);
   if (campo === "tipo" || campo === "direcao") return TIPOS[texto] ?? texto;
   if (campo === "bandeira") return rotuloDaBandeira(texto as Bandeira);
+  if (campo === "prioridade") return PRIORIDADES[texto] ?? texto;
+  if (campo === "parcelas_max") return `${texto}×`;
   if (campo === "revogado_em") return dataCompleta(texto.slice(0, 10));
   return texto;
 }
@@ -187,6 +197,7 @@ const ENTIDADES: Record<string, { nome: string; feminino: boolean }> = {
   dispositivo: { nome: "Celular", feminino: false },
   notificacao: { nome: "Notificação", feminino: true },
   meta: { nome: "Meta", feminino: true },
+  compra_planejada: { nome: "Item da lista de compras", feminino: false },
 };
 
 function valorDe(linha: Linha): number {
@@ -476,6 +487,21 @@ export function resumoDaOperacao(registros: Registro[], nomes: Nomes): string {
     if (cartao.antes?.arquivado === true && cartao.depois?.arquivado === false) return `Cartão reativado: ${nome}`;
     return `Cartão editado: ${nome}`;
   }
+
+  // A lista de compras. Excluir a categoria ou a meta solta o item na mesma
+  // operação, antes de excluir: aí o resumo é a exclusão.
+  const excluida = registros.find((r) => r.operacao === "DELETE" && ["categoria", "meta"].includes(r.tabela));
+  const compra = de("compra_planejada")[0];
+  if (compra && !excluida) {
+    const nome = String(linha(compra).nome);
+    if (compra.operacao === "INSERT") return `Item posto na lista de compras: ${nome}`;
+    if (compra.operacao === "DELETE") return `Item tirado da lista de compras: ${nome}`;
+    if (de("meta").some((r) => r.operacao === "INSERT")) return `Meta criada para a compra: ${nome}`;
+    if (!compra.antes?.comprada_em && compra.depois?.comprada_em) return `Compra feita: ${nome}`;
+    if (compra.antes?.comprada_em && !compra.depois?.comprada_em) return `Item de volta à lista de compras: ${nome}`;
+    return `Item da lista de compras editado: ${nome}`;
+  }
+  if (excluida?.tabela === "categoria") return descreverRegistro(excluida, nomes).titulo;
 
   const meta = de("meta")[0];
   if (meta) {
