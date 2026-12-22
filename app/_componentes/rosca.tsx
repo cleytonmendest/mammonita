@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { formatarValor } from "@/lib/contas/valor";
 import type { Tom } from "@/lib/cores";
 import { arcosDaRosca, type Fatia } from "@/lib/painel/contas-do-mes";
@@ -50,17 +51,20 @@ function porcentagem(parte: number): string {
 }
 
 // A rosca do Orçamento: uma fatia por categoria, o total no meio e a legenda
-// com o valor e a parte de cada uma.
+// com o valor e a parte de cada uma. Com `enderecoDa`, a linha da legenda leva
+// à página da categoria.
 export function Rosca({
   fatias,
   total,
   rotulo,
   corDa,
+  enderecoDa,
 }: {
   fatias: Fatia[];
   total: number;
   rotulo: string;
   corDa: (fatia: Fatia) => Tom | "outras";
+  enderecoDa?: (fatia: Fatia) => string | null;
 }) {
   const arcos = arcosDaRosca(
     fatias.map((f) => f.parte),
@@ -89,15 +93,32 @@ export function Rosca({
           <span className="text-base font-semibold tabular-nums">{formatarValor(total)}</span>
         </div>
       </div>
-      <ul className="flex min-w-0 flex-[1_1_220px] flex-col gap-2">
-        {fatias.map((f) => (
-          <li key={f.chave} className="grid grid-cols-[10px_minmax(0,1fr)_auto_36px] items-center gap-2 text-sm">
-            <span aria-hidden className={cn("size-2.5 rounded-full", PONTO_DA_FATIA[corDa(f)])} />
-            <span className="truncate">{f.outras > 0 ? `${f.nome} (${f.outras})` : f.nome}</span>
-            <span className="text-right whitespace-nowrap tabular-nums">{formatarValor(f.valor)}</span>
-            <span className="text-right text-muted-foreground tabular-nums">{porcentagem(f.parte)}</span>
-          </li>
-        ))}
+      <ul className="flex min-w-0 flex-[1_1_220px] flex-col">
+        {fatias.map((f) => {
+          const endereco = enderecoDa?.(f) ?? null;
+          const conteudo = (
+            <>
+              <span aria-hidden className={cn("size-2.5 rounded-full", PONTO_DA_FATIA[corDa(f)])} />
+              <span className="truncate">{f.outras > 0 ? `${f.nome} (${f.outras})` : f.nome}</span>
+              <span className="text-right whitespace-nowrap tabular-nums">{formatarValor(f.valor)}</span>
+              <span className="text-right text-muted-foreground tabular-nums">{porcentagem(f.parte)}</span>
+            </>
+          );
+          return (
+            <li key={f.chave}>
+              {endereco ? (
+                <Link
+                  href={endereco}
+                  className="-mx-2 grid grid-cols-[10px_minmax(0,1fr)_auto_36px] items-center gap-2 rounded-xl px-2 py-1 text-sm transition-colors hover:bg-muted"
+                >
+                  {conteudo}
+                </Link>
+              ) : (
+                <div className="grid grid-cols-[10px_minmax(0,1fr)_auto_36px] items-center gap-2 py-1 text-sm">{conteudo}</div>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </div>
   );

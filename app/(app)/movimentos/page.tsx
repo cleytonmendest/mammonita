@@ -1,9 +1,11 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { LINHA_COM_VALOR, MARCA_DO_MOVIMENTO, Marcador, Pagina, Secao, SetasDoMes, TituloDoMes } from "@/app/_componentes/blocos";
 import { exigirLoginCompleto } from "@/lib/acesso/sessao";
 import { formatarValor } from "@/lib/contas/valor";
 import { diaEMes, hojeEmSaoPaulo, lerMes, limitesDoMes, mesCurto } from "@/lib/datas/mes";
 import { rotuloDaForma, type TipoDeConta } from "@/lib/despesas/formas";
+import { entraNoFiltro, lerFiltroDoFluxo, type FiltroDoFluxo } from "@/lib/painel/detalhes";
 import { EditarLancamentoDaMeta } from "../metas/formularios";
 import { EditarMovimento, type MovimentoEditavel } from "./formularios";
 
@@ -30,7 +32,7 @@ const NA_CONTA =
 const COLUNAS =
   "id, tipo, valor, data, data_pagamento, forma, conta_id, conta_destino_id, categoria_id, descricao, estabelecimento, motivo, status, estorno_de, conta_fixa_id, saldo_inicial, meta_id, criado_em, fatura(mes_referencia, cartao_id)";
 type Conta = { id: string; nome: string; tipo: TipoDeConta; arquivada: boolean };
-type Busca = Promise<{ mes?: string | string[] }>;
+type Busca = Promise<{ mes?: string | string[]; tipo?: string | string[] }>;
 
 export default function PaginaMovimentos({ searchParams }: { searchParams: Busca }) {
   return (
@@ -53,12 +55,39 @@ const ROTULO_DO_TIPO: Record<Movimento["tipo"], string> = {
   tirar_meta: "Meta",
 };
 
+// O que o filtro do Fluxo de caixa mostra e a regra de cada número (regra 14).
+const DO_FILTRO: Record<FiltroDoFluxo, { nome: string; quais: string; tipos: Movimento["tipo"][]; regra: string; vazio: string }> = {
+  entrada: {
+    nome: "Entradas",
+    quais: "as entradas",
+    tipos: ["entrada"],
+    regra: "pela data em que o dinheiro entrou na conta.",
+    vazio: "Nenhuma entrada neste mês.",
+  },
+  saida: {
+    nome: "Saídas",
+    quais: "as saídas, com o pagamento de fatura",
+    tipos: ["saida", "pagamento_fatura"],
+    regra: "pela data em que o dinheiro saiu. A compra no crédito entra quando a fatura é paga.",
+    vazio: "Nenhuma saída neste mês.",
+  },
+  estorno: {
+    nome: "Estornos",
+    quais: "os estornos que voltaram para uma conta",
+    tipos: ["estorno"],
+    regra: "pela data em que o dinheiro voltou. O estorno no crédito fica na fatura.",
+    vazio: "Nenhum estorno neste mês.",
+  },
+};
+
 async function Conteudo({ searchParams }: { searchParams: Busca }) {
-  const { mes: pedido } = await searchParams;
+  const { mes: pedido, tipo } = await searchParams;
   const { id, supabase } = await exigirLoginCompleto();
   const hoje = hojeEmSaoPaulo();
   const mes = lerMes(typeof pedido === "string" ? pedido : undefined, hoje);
   const { inicio, fim } = limitesDoMes(mes);
+  // O Fluxo de caixa do painel abre aqui só as entradas, as saídas ou os estornos.
+  const filtro = lerFiltroDoFluxo(typeof tipo === "string" ? tipo : undefined);
 
   const [movimentos, contas, cartoes, categorias, perfil, metas] = await Promise.all([
     supabase
@@ -109,6 +138,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
   }
   // Do mais recente para o mais antigo, pelo dia em que o dinheiro se moveu.
   const lista = [...movimentos.data, ...boletos.data]
+    .filter((m) => entraNoFiltro(filtro, m.tipo))
     .map((m) => ({ ...m, data: m.data_pagamento ?? m.data }))
     .sort((a, b) => b.data.localeCompare(a.data) || b.criado_em.localeCompare(a.criado_em));
   const nomeDaOriginal = new Map(originais.data.map((o) => [o.id, o.estabelecimento ?? o.descricao]));
@@ -179,19 +209,33 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
     .filter(Boolean)
     .join(", ");
   const dias = [...new Set(lista.map((m) => m.data))];
+  const doFiltro = filtro ? DO_FILTRO[filtro] : null;
+  const temPrevista = lista.some((m) => m.status === "prevista");
 
   return (
     <Secao
       titulo={<TituloDoMes mes={mes} />}
-      acao={<SetasDoMes mes={mes} caminho="/movimentos" />}
+      acao={<SetasDoMes mes={mes} caminho="/movimentos" busca={filtro ? `tipo=${filtro}` : undefined} />}
       descricao={
-        realizados.length > 0
-          ? `${resumo} neste mês. Transferências e metas só mudam o dinheiro de lugar; ajustes corrigem o saldo.`
-          : undefined
+        doFiltro
+          ? `${doFiltro.nome} ${formatarValor(soma(...doFiltro.tipos))} neste mês, ${doFiltro.regra}${
+              temPrevista ? " As previstas aparecem marcadas e ficam fora da soma." : ""
+            }`
+          : realizados.length > 0
+            ? `${resumo} neste mês. Transferências e metas só mudam o dinheiro de lugar; ajustes corrigem o saldo.`
+            : undefined
       }
     >
+      {doFiltro && (
+        <p className="-mt-1 mb-4 text-sm">
+          Só {doFiltro.quais}.{" "}
+          <Link href={`/movimentos?mes=${mes}`} className="text-primary underline-offset-4 hover:underline">
+            Ver todos os movimentos
+          </Link>
+        </p>
+      )}
       {lista.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Nenhum movimento neste mês.</p>
+        <p className="text-sm text-muted-foreground">{doFiltro ? doFiltro.vazio : "Nenhum movimento neste mês."}</p>
       ) : (
         <div className="flex flex-col gap-5">
           {dias.map((dia) => (

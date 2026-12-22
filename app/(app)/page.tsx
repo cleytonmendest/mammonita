@@ -20,6 +20,7 @@ import {
   Falha,
   ICONE_DO_TIPO_DE_CONTA,
   Marcador,
+  Numero,
   PONTO_DA_COR,
   Pagina,
   Secao,
@@ -30,6 +31,7 @@ import {
 } from "@/app/_componentes/blocos";
 import { CartaoDoMes } from "@/app/_componentes/cartoes";
 import { Carrossel, FaixaDeCartoes } from "@/app/_componentes/carrossel";
+import { BarraDaCategoria } from "@/app/_componentes/orcamento";
 import { MesesDaProjecao, ProximoMes } from "@/app/_componentes/projecao";
 import { Rosca } from "@/app/_componentes/rosca";
 import { buttonVariants } from "@/components/ui/button";
@@ -48,13 +50,12 @@ import {
 } from "@/lib/painel/cartoes";
 import {
   avisoDoOrcamento,
-  barraDoOrcamento,
   categoriasComLimite,
-  textoDaBarra,
   textoDoOrcamento,
   totaisDosSaldos,
   totalComLimite,
 } from "@/lib/painel/contas";
+import { SEM_CATEGORIA, type FiltroDoFluxo } from "@/lib/painel/detalhes";
 import { contasAPagar, contasPagas, fatiasDoOrcamento } from "@/lib/painel/contas-do-mes";
 import {
   mesesDaProjecao,
@@ -358,6 +359,9 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
     .sort((a, b) => b.gasto - a.gasto || a.nome.localeCompare(b.nome, "pt-BR"));
   const semOrcamento = comLimite.length === 0;
 
+  // A página de cada categoria no mês escolhido.
+  const daCategoria = (categoriaId: string | null) => `/orcamento/${categoriaId ?? SEM_CATEGORIA}?mes=${mes}`;
+
   const fatias = fatiasDoOrcamento(
     comGasto.map((l) => ({ chave: l.categoria_id ?? "sem-categoria", nome: l.nome, gasto: l.gasto })),
   );
@@ -594,19 +598,22 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
         <span className="text-[13px] text-muted-foreground md:text-sm">Os cartões abaixo mostram só este mês.</span>
       </div>
 
-      <Secao titulo="Fluxo de caixa" descricao="Pela data em que o dinheiro entrou ou saiu. Transferências e ajustes ficam de fora.">
+      <Secao
+        titulo="Fluxo de caixa"
+        descricao="Pela data em que o dinheiro entrou ou saiu. Transferências e ajustes ficam de fora. Toque num número para ver de onde ele vem."
+      >
         {/* No computador, três números grandes. */}
         <div className="hidden grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-x-6 gap-y-4 md:grid">
-          <Numero rotulo="Entradas">
+          <NumeroDoFluxo mes={mes} filtro="entrada" rotulo="Entradas">
             <Valor valor={Number(caixa.entradas)} tom="fluxo" />
-          </Numero>
-          <Numero rotulo="Saídas" legenda="Com pagamento de fatura">
+          </NumeroDoFluxo>
+          <NumeroDoFluxo mes={mes} filtro="saida" rotulo="Saídas" legenda="Com pagamento de fatura">
             <Valor valor={Number(caixa.saidas)} />
-          </Numero>
+          </NumeroDoFluxo>
           {Number(caixa.estornos) !== 0 && (
-            <Numero rotulo="Estornos">
+            <NumeroDoFluxo mes={mes} filtro="estorno" rotulo="Estornos">
               <Valor valor={Number(caixa.estornos)} tom="fluxo" />
-            </Numero>
+            </NumeroDoFluxo>
           )}
           <Numero
             rotulo="Resultado"
@@ -617,19 +624,25 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
         </div>
         {/* No celular, as linhas e o resultado embaixo. */}
         <div className="flex flex-col gap-3 md:hidden">
-          <Linha
-            marcador={<Marcador icone={ArrowDownLeft} tom={TOM_DA_COR.emerald} />}
-            titulo="Entradas"
-            valor={<Valor valor={Number(caixa.entradas)} tom="fluxo" />}
-          />
-          <Linha
-            marcador={<Marcador icone={ArrowUpRight} tom={TOM_DA_COR.orange} />}
-            titulo="Saídas"
-            detalhe="Com pagamento de fatura"
-            valor={<Valor valor={Number(caixa.saidas)} />}
-          />
+          <LinhaDoFluxo mes={mes} filtro="entrada">
+            <Linha
+              marcador={<Marcador icone={ArrowDownLeft} tom={TOM_DA_COR.emerald} />}
+              titulo="Entradas"
+              valor={<Valor valor={Number(caixa.entradas)} tom="fluxo" />}
+            />
+          </LinhaDoFluxo>
+          <LinhaDoFluxo mes={mes} filtro="saida">
+            <Linha
+              marcador={<Marcador icone={ArrowUpRight} tom={TOM_DA_COR.orange} />}
+              titulo="Saídas"
+              detalhe="Com pagamento de fatura"
+              valor={<Valor valor={Number(caixa.saidas)} />}
+            />
+          </LinhaDoFluxo>
           {Number(caixa.estornos) !== 0 && (
-            <Linha marcador={<Marcador icone={Undo2} />} titulo="Estornos" valor={<Valor valor={Number(caixa.estornos)} />} />
+            <LinhaDoFluxo mes={mes} filtro="estorno">
+              <Linha marcador={<Marcador icone={Undo2} />} titulo="Estornos" valor={<Valor valor={Number(caixa.estornos)} />} />
+            </LinhaDoFluxo>
           )}
           <Destaque className="flex items-center justify-between gap-3 text-sm">
             <p>Resultado do mês</p>
@@ -645,7 +658,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
               <h2 id="titulo-cartoes" className="text-lg font-medium">
                 Cartões
               </h2>
-              <p className="mt-1 text-sm text-muted-foreground">Fatura de cada cartão: o mês passado, este mês e o próximo.</p>
+              <p className="mt-1 text-sm text-muted-foreground">Fatura de cada cartão: o mês passado, este mês e o próximo. Toque num cartão para ver a fatura dele.</p>
             </div>
             <Link href="/cartoes" className={PILULA}>
               Ver cartões
@@ -807,7 +820,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
         <Secao
           id="orcamento"
           titulo="Orçamento"
-          descricao="Quanto cada categoria já gastou do limite do mês. O crédito conta no mês do vencimento da fatura."
+          descricao="Quanto cada categoria já gastou do limite do mês. O crédito conta no mês do vencimento da fatura. Toque numa categoria para ver o que entrou nela."
           acao={
             !semOrcamento && (
               <Link href="/categorias" className={PILULA}>
@@ -848,8 +861,10 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
                   </Destaque>
                   <ul className="flex flex-col gap-4">
                     {comLimite.map((l) => (
-                      <li key={l.categoria_id ?? "sem-categoria"}>
-                        <BarraDaCategoria linha={l} ponto={PONTO_DA_COR[cores.categoria(l.categoria_id)]} />
+                      <li key={l.categoria_id ?? SEM_CATEGORIA}>
+                        <Link href={daCategoria(l.categoria_id)} className={LINHA_CLICAVEL}>
+                          <BarraDaCategoria linha={l} ponto={PONTO_DA_COR[cores.categoria(l.categoria_id)]} />
+                        </Link>
                       </li>
                     ))}
                   </ul>
@@ -865,6 +880,9 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
                     total={gastoDoMes}
                     rotulo="Gastos do mês"
                     corDa={(f) => (f.chave === "outras" ? "outras" : cores.categoria(f.chave === "sem-categoria" ? null : f.chave))}
+                    enderecoDa={(f) =>
+                      f.chave === "outras" ? null : daCategoria(f.chave === "sem-categoria" ? null : f.chave)
+                    }
                   />
                 )}
               </div>
@@ -876,21 +894,23 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
                     </span>
                     <span className="hidden group-open:inline">Esconder as categorias</span>
                   </summary>
-                  <ul className="mt-2 flex flex-col gap-3">
+                  <ul className="mt-2 flex flex-col gap-1">
                     {comGasto.map((l) => {
                       const passou = l.orcamento !== null && l.gasto + l.previsto > l.orcamento;
                       return (
-                        <li key={l.categoria_id ?? "sem-categoria"} className="flex flex-col gap-0.5">
-                          <div className="flex items-center gap-2.5">
-                            <span aria-hidden className={cn("size-2.5 shrink-0 rounded-full", PONTO_DA_COR[cores.categoria(l.categoria_id)])} />
-                            <span className="min-w-0 flex-1 break-words">{l.nome}</span>
-                            <Valor valor={l.gasto} className="whitespace-nowrap" />
-                          </div>
-                          {l.orcamento !== null && (
-                            <p className={cn("pl-5 text-[13px] leading-[18px]", passou ? "text-negativo" : "text-muted-foreground")}>
-                              {textoDoOrcamento(l)}
-                            </p>
-                          )}
+                        <li key={l.categoria_id ?? SEM_CATEGORIA}>
+                          <Link href={daCategoria(l.categoria_id)} className={cn(LINHA_CLICAVEL, "flex flex-col gap-0.5")}>
+                            <div className="flex items-center gap-2.5">
+                              <span aria-hidden className={cn("size-2.5 shrink-0 rounded-full", PONTO_DA_COR[cores.categoria(l.categoria_id)])} />
+                              <span className="min-w-0 flex-1 break-words">{l.nome}</span>
+                              <Valor valor={l.gasto} className="whitespace-nowrap" />
+                            </div>
+                            {l.orcamento !== null && (
+                              <p className={cn("pl-5 text-[13px] leading-[18px]", passou ? "text-negativo" : "text-muted-foreground")}>
+                                {textoDoOrcamento(l)}
+                              </p>
+                            )}
+                          </Link>
                         </li>
                       );
                     })}
@@ -956,6 +976,8 @@ const GRADE = "grid items-start gap-5 grid-cols-[repeat(auto-fit,minmax(min(100%
 const GRADE_IGUAL = "grid items-stretch gap-5 grid-cols-[repeat(auto-fit,minmax(min(100%,380px),1fr))]";
 
 const PILULA = cn(buttonVariants({ variant: "outline", size: "sm" }), "shrink-0 rounded-full px-3");
+// A linha que abre uma página de detalhe: o fundo muda ao passar o mouse.
+const LINHA_CLICAVEL = "-mx-2 block rounded-2xl px-2 py-1.5 transition-colors hover:bg-muted";
 
 // O cliente não tem os tipos do banco: os números voltam como texto.
 function linhasDoOrcamento(dados: Orcamento[]) {
@@ -966,40 +988,6 @@ function linhasDoOrcamento(dados: Orcamento[]) {
     previsto: Number(o.previsto),
     orcamento: o.orcamento === null ? null : Number(o.orcamento),
   }));
-}
-
-const COR_DA_BARRA = { passou: "bg-negativo", perto: "bg-aviso", dentro: "bg-primary" } as const;
-const COR_DO_TEXTO = { passou: "text-negativo", perto: "text-aviso", dentro: "text-muted-foreground" } as const;
-
-// Uma categoria com limite: o gasto na barra, o previsto mais claro depois dele
-// e, quando passou, a marca de onde o limite termina.
-function BarraDaCategoria({
-  linha,
-  ponto,
-}: {
-  linha: { nome: string; gasto: number; previsto: number; orcamento: number };
-  ponto: string;
-}) {
-  const barra = barraDoOrcamento(linha)!;
-  const { situacao, texto } = textoDaBarra(linha);
-  const rotulo =
-    `${linha.nome}: ${formatarValor(linha.gasto)} gastos de ${formatarValor(linha.orcamento)}` +
-    (linha.previsto !== 0 ? `, mais ${formatarValor(linha.previsto)} previsto` : "");
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-center gap-2.5">
-        <span aria-hidden className={cn("size-2.5 shrink-0 rounded-full", ponto)} />
-        <span className="min-w-0 flex-1 break-words">{linha.nome}</span>
-        <Valor valor={linha.gasto} className="whitespace-nowrap" />
-      </div>
-      <div role="img" aria-label={rotulo} className="relative flex h-2.5 overflow-hidden rounded-full bg-muted">
-        <span className={cn("h-full", COR_DA_BARRA[situacao])} style={{ width: `${barra.gasto}%` }} />
-        {barra.previsto > 0 && <span className="h-full bg-aviso/60" style={{ width: `${barra.previsto}%` }} />}
-        {barra.passou && <span className="absolute inset-y-0 w-0.5 bg-foreground" style={{ left: `${barra.limite}%` }} />}
-      </div>
-      <p className={cn("text-[13px] leading-[18px]", COR_DO_TEXTO[situacao])}>{texto}</p>
-    </div>
-  );
 }
 
 // Linha com marcador: título e detalhe à esquerda, o valor à direita.
@@ -1048,13 +1036,46 @@ function CabecalhoDoSlide({ titulo, descricao }: { titulo: string; descricao: st
   );
 }
 
-// Um dos números grandes do Fluxo de caixa.
-function Numero({ rotulo, legenda, children }: { rotulo: string; legenda?: string; children: ReactNode }) {
+// Um número do Fluxo de caixa, no computador, que abre Movimentos só com ele.
+function NumeroDoFluxo({
+  mes,
+  filtro,
+  rotulo,
+  legenda,
+  children,
+}: {
+  mes: string;
+  filtro: FiltroDoFluxo;
+  rotulo: string;
+  legenda?: string;
+  children: ReactNode;
+}) {
   return (
-    <div className="flex min-w-0 flex-col gap-0.5">
-      <p className="text-sm text-muted-foreground">{rotulo}</p>
-      <p className="text-[22px] leading-7 font-semibold whitespace-nowrap">{children}</p>
-      {legenda && <p className="text-[13px] leading-[18px] text-muted-foreground">{legenda}</p>}
-    </div>
+    <Link href={`/movimentos?mes=${mes}&tipo=${filtro}`} className="group -m-2 rounded-2xl p-2 transition-colors hover:bg-muted">
+      <Numero
+        rotulo={
+          <span className="flex items-center gap-1">
+            {rotulo}
+            <ChevronRight aria-hidden className="size-4 group-hover:text-foreground" />
+          </span>
+        }
+        legenda={legenda}
+      >
+        {children}
+      </Numero>
+    </Link>
+  );
+}
+
+// A mesma coisa no celular, numa linha.
+function LinhaDoFluxo({ mes, filtro, children }: { mes: string; filtro: FiltroDoFluxo; children: ReactNode }) {
+  return (
+    <Link
+      href={`/movimentos?mes=${mes}&tipo=${filtro}`}
+      className="-mx-2 flex items-center gap-1 rounded-2xl px-2 py-1 transition-colors hover:bg-muted"
+    >
+      <div className="min-w-0 flex-1">{children}</div>
+      <ChevronRight aria-hidden className="size-[18px] shrink-0 text-muted-foreground" />
+    </Link>
   );
 }

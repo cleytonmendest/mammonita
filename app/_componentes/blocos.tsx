@@ -245,17 +245,20 @@ export function Item({
 
 const SETA = cn(buttonVariants({ variant: "ghost", size: "icon-lg" }), "rounded-full text-muted-foreground");
 
-function Anterior({ mes, caminho }: { mes: string; caminho: string }) {
+// O endereço de outro mês na mesma tela, com o resto da busca (um filtro).
+const doMes = (caminho: string, mes: string, busca?: string) => `${caminho}?mes=${mes}${busca ? `&${busca}` : ""}`;
+
+function Anterior({ mes, caminho, busca }: { mes: string; caminho: string; busca?: string }) {
   return (
-    <Link href={`${caminho}?mes=${mesVizinho(mes, -1)}`} aria-label="Mês anterior" className={SETA}>
+    <Link href={doMes(caminho, mesVizinho(mes, -1), busca)} aria-label="Mês anterior" className={SETA}>
       <ChevronLeft className="size-5" />
     </Link>
   );
 }
 
-function Seguinte({ mes, caminho }: { mes: string; caminho: string }) {
+function Seguinte({ mes, caminho, busca }: { mes: string; caminho: string; busca?: string }) {
   return (
-    <Link href={`${caminho}?mes=${mesVizinho(mes, 1)}`} aria-label="Mês seguinte" className={SETA}>
+    <Link href={doMes(caminho, mesVizinho(mes, 1), busca)} aria-label="Mês seguinte" className={SETA}>
       <ChevronRight className="size-5" />
     </Link>
   );
@@ -285,17 +288,28 @@ export function SeletorDeMes({
 }
 
 // Só as setas, para o canto de um cartão que tem o mês no título.
-export function SetasDoMes({ mes, caminho }: { mes: string; caminho: string }) {
+export function SetasDoMes({ mes, caminho, busca }: { mes: string; caminho: string; busca?: string }) {
   return (
     <nav aria-label="Mês" className="-mt-1.5 -mr-2 flex shrink-0 items-center">
-      <Anterior mes={mes} caminho={caminho} />
-      <Seguinte mes={mes} caminho={caminho} />
+      <Anterior mes={mes} caminho={caminho} busca={busca} />
+      <Seguinte mes={mes} caminho={caminho} busca={busca} />
     </nav>
   );
 }
 
 export function TituloDoMes({ mes }: { mes: string }) {
   return <span className="block first-letter:uppercase">{nomeDoMes(mes)}</span>;
+}
+
+// Um número grande com o rótulo em cima e a legenda embaixo (o Numero do design system).
+export function Numero({ rotulo, legenda, children }: { rotulo: ReactNode; legenda?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <p className="text-sm text-muted-foreground">{rotulo}</p>
+      <p className="text-[22px] leading-7 font-semibold whitespace-nowrap">{children}</p>
+      {legenda && <p className="text-[13px] leading-[18px] text-muted-foreground">{legenda}</p>}
+    </div>
+  );
 }
 
 export function Vazio({ children }: { children: ReactNode }) {
