@@ -16,6 +16,7 @@
   --color-aviso: var(--aviso);
   --color-serie-faturas: var(--serie-faturas);
   --color-serie-fixas: var(--serie-fixas);
+  --color-serie-dia: var(--serie-dia);
   --color-serie-sobra: var(--serie-sobra);
   --color-serie-outras: var(--serie-outras);
   --color-marcador-sky: #0ea5e9;
@@ -110,6 +111,7 @@
   /* Séries do gráfico de Próximos meses, do design system. */
   --serie-faturas: #e08a3c;
   --serie-fixas: var(--primary);
+  --serie-dia: #c264a8;
   --serie-sobra: #9fd8b4;
   --serie-outras: #a1a1aa;
   /* Ícone dos marcadores: no claro, um tom mais escuro da cor; no escuro, a própria cor, ou um tom mais

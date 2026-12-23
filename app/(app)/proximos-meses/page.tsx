@@ -1,10 +1,11 @@
 import { Suspense, type ReactNode } from "react";
 import { Falha, Pagina, Secao, Valor, Vazio } from "@/app/_componentes/blocos";
-import { GraficoDaProjecao, LegendaDaProjecao, rotuloDoMes } from "@/app/_componentes/projecao";
+import { GraficoDaProjecao, LegendaDaProjecao, rotuloDoMes, temDiaADia } from "@/app/_componentes/projecao";
 import { Voltar } from "@/app/_componentes/voltar";
 import { exigirLoginCompleto } from "@/lib/acesso/sessao";
-import { formatarValor } from "@/lib/contas/valor";
+import { formatarValor, valorParaDigitar } from "@/lib/contas/valor";
 import { hojeEmSaoPaulo, nomeDoMes } from "@/lib/datas/mes";
+import { diaADiaDoMes, lerDiaADia, textoDaBase } from "@/lib/painel/dia-a-dia";
 import {
   maiorAlivio,
   mesesDaProjecao,
@@ -13,6 +14,7 @@ import {
   semNadaPrevisto,
   type MesDaProjecao,
 } from "@/lib/painel/projecao";
+import { cn } from "@/lib/utils";
 
 type Fatura = { fatura_id: string; cartao: string; mes_referencia: string; total: number };
 type Prevista = { tipo: "entrada" | "saida"; valor: number; mes_conta_fixa: string; conta_fixa_id: string };
@@ -29,7 +31,7 @@ export default function ProximosMeses() {
   return (
     <Pagina
       titulo="Próximos meses"
-      descricao="Entradas fixas menos faturas e contas fixas, mês a mês. Gastos do dia a dia ficam de fora até haver histórico."
+      descricao="Entradas fixas menos faturas, contas fixas e o gasto esperado do dia a dia, mês a mês."
       acoes={<Voltar href="/" rotulo="Painel" />}
     >
       <Suspense fallback={<Vazio>Carregando…</Vazio>}>
@@ -47,9 +49,10 @@ const maiuscula = (texto: string) => texto.charAt(0).toUpperCase() + texto.slice
 
 async function Conteudo() {
   const { supabase } = await exigirLoginCompleto();
-  const meses = mesesDaProjecao(hojeEmSaoPaulo());
+  const hoje = hojeEmSaoPaulo();
+  const meses = mesesDaProjecao(hoje);
 
-  const [faturas, previstas, fixas] = await Promise.all([
+  const [faturas, previstas, fixas, esperado] = await Promise.all([
     supabase.rpc("faturas_a_pagar"),
     supabase
       .from("movimento")
@@ -60,11 +63,13 @@ async function Conteudo() {
       .lte("mes_conta_fixa", `${meses[meses.length - 1]}-01`)
       .returns<Prevista[]>(),
     supabase.from("conta_fixa").select("id, nome"),
+    lerDiaADia(supabase, hoje),
   ]);
-  if (faturas.error || previstas.error || fixas.error) return ERRO;
+  if (faturas.error || previstas.error || fixas.error || !esperado) return ERRO;
 
   const aPagar = (faturas.data as Fatura[]).map((f) => ({ ...f, total: Number(f.total) }));
-  const projecao = projetar(meses, previstas.data, aPagar);
+  const projecao = projetar(meses, previstas.data, aPagar, (mes) => diaADiaDoMes(mes, esperado.diaADia, esperado.gastos));
+  const comDiaADia = temDiaADia(projecao);
   if (semNadaPrevisto(projecao)) {
     return <Vazio>Nenhuma conta fixa nem fatura nos próximos meses.</Vazio>;
   }
@@ -115,11 +120,16 @@ async function Conteudo() {
     <>
       <div className="@container">
         <div className="grid gap-5 @2xl:grid-cols-3">
-          <Destaque titulo={`Sobra prevista em ${soOMes(primeiro.mes)}`}>
+          <Destaque titulo={`Sobra ${comDiaADia ? "estimada" : "prevista"} em ${soOMes(primeiro.mes)}`}>
             <Valor valor={primeiro.sobra} tom="fluxo" className="block text-2xl font-semibold tracking-tight" />
             <p className="mt-1 text-sm text-muted-foreground">
               {primeiro.entradas > 0 ? `de ${formatarValor(primeiro.entradas)} que entram` : "Nenhuma entrada prevista"}
             </p>
+            {comDiaADia && (
+              <p className="text-sm text-muted-foreground">
+                Certo até agora: <Valor valor={primeiro.certo} className="font-medium text-foreground" />
+              </p>
+            )}
           </Destaque>
           <Destaque titulo={`Faturas em ${soOMes(primeiro.mes)}`}>
             <Valor valor={primeiro.faturas} className="block text-2xl font-semibold tracking-tight" />
@@ -146,14 +156,22 @@ async function Conteudo() {
       </div>
 
       <Secao titulo="Para onde vai a entrada de cada mês">
-        <LegendaDaProjecao className="-mt-2 mb-5" />
+        <LegendaDaProjecao meses={projecao} className="-mt-2 mb-5" />
         <GraficoDaProjecao meses={projecao} />
       </Secao>
 
-      <Secao titulo="Mês a mês">
+      <Secao
+        titulo="Mês a mês"
+        descricao={
+          comDiaADia
+            ? "Em reais. O certo é o que já está lançado ou previsto; a sobra tira dele o dia a dia estimado."
+            : "Em reais."
+        }
+      >
         <Tabela meses={projecao} />
+        <p className="mt-4 text-sm text-muted-foreground">{textoDaBase(esperado.diaADia.base)}</p>
         {fixasDoPrimeiro.length > 0 && (
-          <p className="mt-4 text-sm text-muted-foreground">
+          <p className="mt-2 text-sm text-muted-foreground">
             {[
               listar("entrada") && `Entram em ${soOMes(primeiro.mes)}: ${listar("entrada")}.`,
               listar("saida") && `Contas fixas de ${soOMes(primeiro.mes)}: ${listar("saida")}.`,
@@ -176,10 +194,14 @@ function Destaque({ titulo, children }: { titulo: string; children: ReactNode })
   );
 }
 
+// Os valores vão sem o "R$", para as sete colunas caberem no computador; no
+// celular a tabela rola para o lado.
 function Tabela({ meses }: { meses: MesDaProjecao[] }) {
+  // Sem o dia a dia, o certo é a própria sobra.
+  const comDiaADia = temDiaADia(meses);
   return (
     <div className="-mx-1 overflow-x-auto px-1">
-      <table className="w-full min-w-[32rem] text-sm tabular-nums">
+      <table className="w-full min-w-[36rem] text-sm whitespace-nowrap tabular-nums">
         <thead>
           <tr className="text-muted-foreground">
             <th scope="col" className="py-2 pr-3 text-left font-medium">
@@ -194,6 +216,16 @@ function Tabela({ meses }: { meses: MesDaProjecao[] }) {
             <th scope="col" className="px-3 py-2 text-right font-medium">
               Contas fixas
             </th>
+            {comDiaADia && (
+              <>
+                <th scope="col" className="px-3 py-2 text-right font-medium">
+                  Certo
+                </th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">
+                  Dia a dia
+                </th>
+              </>
+            )}
             <th scope="col" className="py-2 pl-3 text-right font-medium">
               Sobra
             </th>
@@ -205,11 +237,19 @@ function Tabela({ meses }: { meses: MesDaProjecao[] }) {
               <th scope="row" className="py-2.5 pr-3 text-left font-normal">
                 {maiuscula(rotuloDoMes(m.mes))}
               </th>
-              <td className="px-3 py-2.5 text-right">{formatarValor(m.entradas)}</td>
-              <td className="px-3 py-2.5 text-right">{formatarValor(m.faturas)}</td>
-              <td className="px-3 py-2.5 text-right">{formatarValor(m.contasFixas)}</td>
-              <td className="py-2.5 pl-3 text-right">
-                <Valor valor={m.sobra} tom="fluxo" className="font-medium" />
+              <td className="px-3 py-2.5 text-right">{valorParaDigitar(m.entradas)}</td>
+              <td className="px-3 py-2.5 text-right">{valorParaDigitar(m.faturas)}</td>
+              <td className="px-3 py-2.5 text-right">{valorParaDigitar(m.contasFixas)}</td>
+              {comDiaADia && (
+                <>
+                  <td className="px-3 py-2.5 text-right">{valorParaDigitar(m.certo)}</td>
+                  <td className="px-3 py-2.5 text-right">{valorParaDigitar(m.diaADia)}</td>
+                </>
+              )}
+              <td
+                className={cn("py-2.5 pl-3 text-right font-medium", m.sobra < 0 ? "text-negativo" : m.sobra > 0 && "text-positivo")}
+              >
+                {valorParaDigitar(m.sobra)}
               </td>
             </tr>
           ))}
