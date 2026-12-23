@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Encaixe } from "./encaixe";
-import { deAte, detalheDoComprado, detalheDoItem, linhasDoItem, sugestao, textoDaBase, type ItemDaLista } from "./lista";
+import { detalheDoComprado, detalheDoItem, linhasDoItem, sugestao, type ItemDaLista } from "./lista";
 
 const item: ItemDaLista = {
   id: "g",
@@ -20,12 +20,6 @@ const item: ItemDaLista = {
 const texto = (s: string) => s.replace(/\s/g, " ");
 
 describe("textos da lista de compras", () => {
-  it("de um mês ao outro, no mesmo ano e virando o ano", () => {
-    expect(deAte("2027-01", "2027-01")).toBe("em janeiro de 2027");
-    expect(deAte("2027-01", "2027-02")).toBe("de janeiro a fevereiro de 2027");
-    expect(deAte("2027-12", "2028-03")).toBe("de dezembro de 2027 a março de 2028");
-  });
-
   it("a sugestão de cada encaixe", () => {
     expect(sugestao({ item, guardado: 0, tipo: "a_vista", mes: "2027-02", valor: 450000 }, "2027-11")).toBe(
       "Cabe em fevereiro de 2027, à vista.",
@@ -70,13 +64,5 @@ describe("textos da lista de compras", () => {
       "Comprado em 20/12/2026 · Loja",
     );
     expect(detalheDoComprado({ ...item, comprada_em: "2026-12-20" }, null)).toBe("Comprado em 20/12/2026 · sem lançamento no app");
-  });
-
-  it("a base do dia a dia", () => {
-    expect(textoDaBase({ tipo: "media", meses: ["2026-12"] })).toBe("O dia a dia conta a média de dezembro de 2026.");
-    expect(textoDaBase({ tipo: "media", meses: ["2026-12", "2027-01", "2027-02"] })).toBe(
-      "O dia a dia conta a média de dezembro de 2026 a fevereiro de 2027.",
-    );
-    expect(textoDaBase({ tipo: "limites" })).toMatch(/limites das categorias/);
   });
 });

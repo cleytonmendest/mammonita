@@ -32,7 +32,7 @@ import {
 import { CartaoDoMes } from "@/app/_componentes/cartoes";
 import { Carrossel, FaixaDeCartoes } from "@/app/_componentes/carrossel";
 import { BarraDaCategoria } from "@/app/_componentes/orcamento";
-import { MesesDaProjecao, ProximoMes } from "@/app/_componentes/projecao";
+import { MesesDaProjecao, ProximoMes, temDiaADia } from "@/app/_componentes/projecao";
 import { Rosca } from "@/app/_componentes/rosca";
 import { buttonVariants } from "@/components/ui/button";
 import { exigirLoginCompleto } from "@/lib/acesso/sessao";
@@ -64,6 +64,7 @@ import {
   semNadaPrevisto,
   type PrevistaDaProjecao,
 } from "@/lib/painel/projecao";
+import { diaADiaDoMes, lerDiaADia } from "@/lib/painel/dia-a-dia";
 import { cn } from "@/lib/utils";
 
 type Saldo = {
@@ -148,6 +149,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
     faturasDosCartoes,
     orcamentoDeHoje,
     metas,
+    esperado,
   ] = await Promise.all([
       supabase.from("usuario").select("nome").eq("id", id).maybeSingle(),
       supabase.rpc("saldos"),
@@ -234,6 +236,8 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
       mes === mesDeHoje ? null : supabase.rpc("orcamento_do_mes", { mes: `${mesDeHoje}-01` }),
       // O dinheiro guardado em metas, que está fora do saldo das contas.
       supabase.rpc("metas_com_progresso").select("guardado"),
+      // O gasto esperado do dia a dia, para o Próximo mês e os Próximos meses.
+      lerDiaADia(supabase, hoje),
     ]);
   if (
     perfil.error ||
@@ -259,7 +263,8 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
     limitesDosCartoes.error ||
     faturasDosCartoes.error ||
     orcamentoDeHoje?.error ||
-    metas.error
+    metas.error ||
+    !esperado
   ) {
     return ERRO;
   }
@@ -343,7 +348,9 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
   const aConferir = naoAuditadas.count ?? 0;
 
   const temPoupanca = contas.some((c) => c.tipo === "poupanca");
-  const projecao = projetar(mesesAFrente, previstasAFrente.data, aPagar);
+  const projecao = projetar(mesesAFrente, previstasAFrente.data, aPagar, (m) =>
+    diaADiaDoMes(m, esperado.diaADia, esperado.gastos),
+  );
 
   // Saldos: as três contas com mais saldo, e o resto somado numa linha.
   const porSaldo = [...contas].sort((a, b) => b.saldo - a.saldo || a.nome.localeCompare(b.nome, "pt-BR"));
@@ -549,7 +556,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
         {semNadaPrevisto(projecao) ? (
           <Secao
             titulo="Próximos meses"
-            descricao="Quanto sobra das entradas fixas depois das faturas e contas fixas. Gastos do dia a dia ficam de fora."
+            descricao="Quanto sobra das entradas fixas depois das faturas, das contas fixas e do gasto esperado do dia a dia."
           >
             <Vazio>
               Nenhuma conta fixa nem fatura nos próximos meses. Cadastre em{" "}
@@ -569,7 +576,7 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
                   <div className="flex flex-col gap-4">
                     <CabecalhoDoSlide
                       titulo="Próximo mês"
-                      descricao={`${maiuscula(nomeDoMes(projecao[0].mes))}. O que entra fixo, o que já está comprometido e quanto sobra.`}
+                      descricao={`${maiuscula(nomeDoMes(projecao[0].mes))}. O que entra fixo, o que já está comprometido${projecao[0].diaADia > 0 ? ", o que você costuma gastar" : ""} e quanto sobra.`}
                     />
                     <ProximoMes mes={projecao[0]} quantidades={quantidadesDoMes(projecao[0].mes, previstasAFrente.data, aPagar)} />
                   </div>
@@ -581,7 +588,11 @@ async function Conteudo({ searchParams }: { searchParams: Busca }) {
                   <div className="flex flex-col gap-4">
                     <CabecalhoDoSlide
                       titulo="Próximos meses"
-                      descricao="Quanto sobra das entradas fixas depois das faturas e contas fixas. Gastos do dia a dia ficam de fora."
+                      descricao={
+                        temDiaADia(projecao)
+                          ? "Quanto sobra das entradas fixas depois das faturas, das contas fixas e do gasto esperado do dia a dia."
+                          : "Quanto sobra das entradas fixas depois das faturas e contas fixas."
+                      }
                     />
                     <MesesDaProjecao meses={projecao} />
                   </div>

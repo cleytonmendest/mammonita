@@ -10,10 +10,10 @@ import {
   detalheDoItem,
   lerListaDeCompras,
   linhasDoItem,
-  textoDaBase,
 } from "@/lib/compras/lista";
 import { formatarValor } from "@/lib/contas/valor";
 import { diaEMes, hojeEmSaoPaulo, nomeDoMes } from "@/lib/datas/mes";
+import { textoDaBase } from "@/lib/painel/dia-a-dia";
 import { cn } from "@/lib/utils";
 import { ItemComprado, ItemDaCompra, type CadastrosDaCompra } from "./formularios";
 

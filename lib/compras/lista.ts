@@ -1,14 +1,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { formatarValor } from "@/lib/contas/valor";
 import { dataCompleta, mesCurto, mesVizinho, nomeDoMes } from "@/lib/datas/mes";
+import { deAte, lerDiaADia, type BaseDoDiaADia } from "@/lib/painel/dia-a-dia";
 import { mesesDaProjecao, projetar } from "@/lib/painel/projecao";
 import {
   encaixar,
-  estimarDiaADia,
   MESES_DA_LISTA,
   ordemDaLista,
   sobrasDosMeses,
-  type BaseDoDiaADia,
   type CompraPlanejada,
   type Encaixe,
   type Prioridade,
@@ -49,10 +48,9 @@ type Prevista = { tipo: "entrada" | "saida"; valor: number; mes_conta_fixa: stri
 // Lê o banco e faz a conta. Devolve null se alguma leitura falhar.
 export async function lerListaDeCompras(supabase: SupabaseClient, hoje: string): Promise<ListaDeCompras | null> {
   const meses = mesesDaProjecao(hoje, MESES_DA_LISTA);
-  const [itens, gastos, categorias, faturas, previstas, limites, cartoes, metas] = await Promise.all([
+  const [itens, lido, faturas, previstas, limites, cartoes, metas] = await Promise.all([
     supabase.from("compra_planejada").select(COLUNAS_DO_ITEM),
-    supabase.rpc("gasto_do_dia_a_dia"),
-    supabase.from("categoria").select("id, orcamento_mensal").eq("tipo", "gasto"),
+    lerDiaADia(supabase, hoje),
     supabase.rpc("faturas_a_pagar"),
     supabase
       .from("movimento")
@@ -65,27 +63,15 @@ export async function lerListaDeCompras(supabase: SupabaseClient, hoje: string):
     supabase.from("cartao").select("id, arquivado"),
     supabase.rpc("metas_com_progresso").select("meta_id, nome, guardado, concluida_em"),
   ]);
-  if ([itens, gastos, categorias, faturas, previstas, limites, cartoes, metas].some((r) => r.error)) return null;
+  if (!lido || [itens, faturas, previstas, limites, cartoes, metas].some((r) => r.error)) return null;
 
   const todos = lerItens(itens.data as Record<string, unknown>[]);
-  const doDiaADia = (gastos.data as { mes: string; categoria_id: string | null; gasto: number }[]).map((g) => ({
-    ...g,
-    gasto: Number(g.gasto),
-  }));
-  const diaADia = estimarDiaADia(
-    hoje,
-    doDiaADia,
-    (categorias.data as { id: string; orcamento_mensal: number | null }[]).map((c) => ({
-      categoria_id: c.id,
-      orcamento: c.orcamento_mensal === null ? null : Number(c.orcamento_mensal),
-    })),
-  );
   const projecao = projetar(
     meses,
     (previstas.data as Prevista[]).map((p) => ({ ...p, valor: Number(p.valor) })),
     (faturas.data as { mes_referencia: string; total: number }[]).map((f) => ({ ...f, total: Number(f.total) })),
   );
-  const sobras = sobrasDosMeses(projecao, diaADia, doDiaADia);
+  const sobras = sobrasDosMeses(projecao, lido.diaADia, lido.gastos);
 
   const arquivados = new Set((cartoes.data as { id: string; arquivado: boolean }[]).filter((c) => c.arquivado).map((c) => c.id));
   const ativos = (limites.data as { cartao_id: string; nome: string; limite: number | null; disponivel: number | null }[])
@@ -110,22 +96,13 @@ export async function lerListaDeCompras(supabase: SupabaseClient, hoje: string):
     comprados: todos
       .filter((i) => i.comprada_em !== null)
       .sort((a, b) => (a.comprada_em! < b.comprada_em! ? 1 : a.comprada_em! > b.comprada_em! ? -1 : 0)),
-    base: diaADia.base,
+    base: lido.diaADia.base,
     sobras,
     metas: porMeta,
   };
 }
 
 const reais = (centavos: number) => formatarValor(centavos / 100);
-const soOMes = (mes: string) => nomeDoMes(mes).split(" de ")[0];
-
-// "de março a julho de 2027", ou "de dezembro de 2027 a março de 2028".
-export function deAte(inicio: string, fim: string) {
-  if (inicio === fim) return `em ${nomeDoMes(inicio)}`;
-  return inicio.slice(0, 4) === fim.slice(0, 4)
-    ? `de ${soOMes(inicio)} a ${nomeDoMes(fim)}`
-    : `de ${nomeDoMes(inicio)} a ${nomeDoMes(fim)}`;
-}
 
 // A sugestão de cada item, numa frase.
 export function sugestao(e: Encaixe, ultimoMes: string): string {
@@ -141,21 +118,6 @@ export function sugestao(e: Encaixe, ultimoMes: string): string {
       if (e.item.prazo) return `Não cabe até ${nomeDoMes(e.item.prazo.slice(0, 7))}.`;
       return `Não cabe até ${nomeDoMes(ultimoMes)}.`;
   }
-}
-
-// De onde veio o gasto do dia a dia, para a tela dizer em que a conta se apoia.
-export function textoDaBase(base: BaseDoDiaADia): string {
-  if (base.tipo === "media") {
-    const [primeiro] = base.meses;
-    const ultimo = base.meses[base.meses.length - 1];
-    return base.meses.length === 1
-      ? `O dia a dia conta a média de ${nomeDoMes(primeiro)}.`
-      : `O dia a dia conta a média de ${deAte(primeiro, ultimo).replace(/^de /, "")}.`;
-  }
-  if (base.tipo === "limites") {
-    return "Ainda não há um mês completo de gastos: o dia a dia conta os limites das categorias no Orçamento.";
-  }
-  return "Ainda não há um mês completo de gastos nem limite nas categorias: a conta não inclui o dia a dia.";
 }
 
 export const ROTULO_DA_PRIORIDADE: Record<Prioridade, string> = { alta: "alta", media: "média", baixa: "baixa" };

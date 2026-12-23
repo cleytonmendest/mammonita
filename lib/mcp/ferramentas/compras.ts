@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { sobraDepoisDaLista, type Encaixe } from "@/lib/compras/encaixe";
 import { mesVizinho } from "@/lib/datas/mes";
-import { COLUNAS_DO_ITEM, lerListaDeCompras, sugestao, textoDaBase } from "@/lib/compras/lista";
+import { COLUNAS_DO_ITEM, lerListaDeCompras, sugestao } from "@/lib/compras/lista";
+import { textoDaBase } from "@/lib/painel/dia-a-dia";
 import { centavos, dado, data, id, mes, motivo, Recusa } from "../base";
 import { ferramenta } from "../ferramenta";
 
