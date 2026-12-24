@@ -5,6 +5,7 @@ import type { PostgrestError } from "@supabase/supabase-js";
 import type { EstadoDoFormulario as Estado } from "@/app/_componentes/estado-do-formulario";
 import { exigirLoginCompleto } from "@/lib/acesso/sessao";
 import { lerDespesa } from "@/lib/despesas/ler";
+import { MAXIMO, textoLongo } from "@/lib/formularios/tamanho";
 
 // As decisões da caixa de entrada. Quem decide aqui é você: o histórico grava
 // cada uma, e ela se desfaz por lá. O que a regra decidiu se desfaz aqui, com
@@ -43,6 +44,8 @@ export async function lancarDaNotificacao(notificacaoId: string, _anterior: Esta
 export async function descartarNotificacao(notificacaoId: string, _anterior: Estado, dados: FormData): Promise<Estado> {
   const motivo = campo(dados, "motivo");
   if (!motivo) return { erro: "Diga por que descartar." };
+  const longo = textoLongo(["Motivo", motivo, MAXIMO.longo]);
+  if (longo) return { erro: longo };
   const { supabase } = await exigirLoginCompleto();
   const { error } = await supabase.rpc("descartar_notificacao", { notificacao_id: notificacaoId, motivo });
   if (error) return erroDoBanco(error);

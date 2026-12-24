@@ -3,6 +3,7 @@
 import { refresh } from "next/cache";
 import { exigirLoginCompleto } from "@/lib/acesso/sessao";
 import { linkDePareamento } from "@/lib/celular/link";
+import { MAXIMO, textoLongo } from "@/lib/formularios/tamanho";
 import { ambienteSupabase } from "@/lib/supabase/ambiente";
 
 export type EstadoDoPareamento = { erro: string | null; pareado?: { nome: string; link: string } };
@@ -14,6 +15,8 @@ export async function parearCelular(
 ): Promise<EstadoDoPareamento> {
   const nome = String(formData.get("nome") ?? "").trim();
   if (!nome) return { erro: "Dê um nome ao celular." };
+  const longo = textoLongo(["Nome", nome, MAXIMO.cadastro]);
+  if (longo) return { erro: longo };
 
   const { supabase } = await exigirLoginCompleto();
   // O banco gera o token, guarda só o hash e devolve o token uma única vez.

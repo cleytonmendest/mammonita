@@ -1,5 +1,6 @@
 import { lerValor } from "@/lib/contas/valor";
 import { lerForma, type Forma } from "@/lib/despesas/formas";
+import { MAXIMO, textoLongo } from "@/lib/formularios/tamanho";
 
 // Os campos do formulário de despesa, conferidos antes de ir ao banco. Usado
 // em Despesas e na caixa de entrada. Função pura, testada em ler.test.ts.
@@ -30,6 +31,14 @@ export function lerDespesa(dados: FormData): { erro: string } | { despesa: Despe
   const forma = lerForma(campo(dados, "forma"));
   if (!forma) return { erro: "Escolha a forma de pagamento." };
 
+  const descricao = campo(dados, "descricao") || null;
+  const estabelecimento = campo(dados, "estabelecimento") || null;
+  const longo = textoLongo(
+    ["Descrição", descricao, MAXIMO.lancamento],
+    ["Estabelecimento", estabelecimento, MAXIMO.lancamento],
+  );
+  if (longo) return { erro: longo };
+
   // Boleto: vazio fica a pagar; marcado como pago, o dinheiro sai na data do pagamento.
   let pagoEm: string | null = null;
   if (forma === "boleto" && dados.get("pago") === "on") {
@@ -48,8 +57,8 @@ export function lerDespesa(dados: FormData): { erro: string } | { despesa: Despe
       conta_id: forma === "credito" ? null : escolhida,
       cartao_id: forma === "credito" ? escolhida : null,
       categoria_id: campo(dados, "categoria") || null,
-      descricao: campo(dados, "descricao") || null,
-      estabelecimento: campo(dados, "estabelecimento") || null,
+      descricao,
+      estabelecimento,
       pago_em: pagoEm,
     },
   };

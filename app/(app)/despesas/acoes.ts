@@ -6,6 +6,7 @@ import type { EstadoDoFormulario as Estado } from "@/app/_componentes/estado-do-
 import { exigirLoginCompleto } from "@/lib/acesso/sessao";
 import { lerValor } from "@/lib/contas/valor";
 import { lerDespesa } from "@/lib/despesas/ler";
+import { MAXIMO, textoLongo } from "@/lib/formularios/tamanho";
 import { lerParcelas } from "@/lib/parcelados/parcelas";
 
 const FALHOU = "Não deu para salvar agora. Atualize a página e tente de novo.";
@@ -14,6 +15,17 @@ const DATA = /^\d{4}-\d{2}-\d{2}$/;
 
 function campo(dados: FormData, nome: string) {
   return String(dados.get(nome) ?? "").trim();
+}
+
+// A descrição e o estabelecimento da compra parcelada e da parcela.
+function lerTextos(dados: FormData): { descricao: string | null; estabelecimento: string | null } | { erro: string } {
+  const descricao = campo(dados, "descricao") || null;
+  const estabelecimento = campo(dados, "estabelecimento") || null;
+  const longo = textoLongo(
+    ["Descrição", descricao, MAXIMO.lancamento],
+    ["Estabelecimento", estabelecimento, MAXIMO.lancamento],
+  );
+  return longo ? { erro: longo } : { descricao, estabelecimento };
 }
 
 function erroDoBanco(erro: PostgrestError, frases: Partial<Record<string, string>> = {}): Estado {
@@ -55,6 +67,8 @@ async function gravarParcelamento(
   dataCompra: string,
   dados: FormData,
 ): Promise<Estado> {
+  const textos = lerTextos(dados);
+  if ("erro" in textos) return textos;
   const { supabase } = await exigirLoginCompleto();
   const { error } = await supabase.rpc("salvar_parcelamento", {
     parcelamento_id: parcelamentoId,
@@ -63,8 +77,7 @@ async function gravarParcelamento(
     data_compra: dataCompra,
     cartao_id: campo(dados, "conta") || null,
     categoria_id: campo(dados, "categoria") || null,
-    descricao: campo(dados, "descricao") || null,
-    estabelecimento: campo(dados, "estabelecimento") || null,
+    ...textos,
   });
   if (error) {
     return erroDoBanco(error, {
@@ -91,14 +104,15 @@ export async function salvarParcelamento(parcelamentoId: string, _anterior: Esta
 export async function salvarParcela(despesaId: string, _anterior: Estado, dados: FormData): Promise<Estado> {
   const valor = lerValor(campo(dados, "valor"));
   if (valor === null || valor <= 0) return { erro: "Informe o valor da parcela, como 1.234,56." };
+  const textos = lerTextos(dados);
+  if ("erro" in textos) return textos;
 
   const { supabase } = await exigirLoginCompleto();
   const { error } = await supabase.rpc("salvar_parcela", {
     despesa_id: despesaId,
     valor,
     categoria_id: campo(dados, "categoria") || null,
-    descricao: campo(dados, "descricao") || null,
-    estabelecimento: campo(dados, "estabelecimento") || null,
+    ...textos,
   });
   if (error) return erroDoBanco(error);
   refresh();
@@ -133,6 +147,9 @@ export async function salvarEstorno(
   if (valor === null || valor <= 0) return { erro: "Informe o valor do estorno, como 1.234,56." };
   const data = campo(dados, "data");
   if (!DATA.test(data)) return { erro: "Informe a data do estorno." };
+  const descricao = campo(dados, "descricao") || null;
+  const longo = textoLongo(["Descrição", descricao, MAXIMO.lancamento]);
+  if (longo) return { erro: longo };
 
   const { supabase } = await exigirLoginCompleto();
   const { error } = await supabase.rpc("salvar_estorno", {
@@ -140,7 +157,7 @@ export async function salvarEstorno(
     despesa_id: despesaId,
     valor,
     data,
-    descricao: campo(dados, "descricao") || null,
+    descricao,
   });
   if (error) return erroDoBanco(error);
   refresh();
