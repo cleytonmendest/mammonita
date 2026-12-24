@@ -6,8 +6,9 @@
 //   fica só para leitura (app/_componentes/app-instalavel.tsx).
 // - A página pede para salvar de novo ao trocar de tela e ao ir para segundo
 //   plano, porque a troca de tela dentro do app não passa por aqui como página.
-// - Telas de login nunca são salvas. Tocar em "Sair", ou cair numa tela de
-//   login com internet (login vencido ou revogado), apaga todas as cópias.
+// - Telas de login e a de autorizar uma IA nunca são salvas. Tocar em "Sair",
+//   ou cair numa tela de login com internet (login vencido ou revogado), apaga
+//   todas as cópias.
 // - Arquivos de /_next/static têm o conteúdo no nome: uma vez guardados, valem.
 
 const TELAS = "mammonita-telas";
@@ -20,7 +21,7 @@ const INTERVALO_MINIMO = 10_000;
 
 // Com internet, abrir uma destas mostra que o login não está completo.
 const LOGIN_QUE_APAGA = ["/entrar", "/entrar/codigo"];
-const NUNCA_SALVAR = ["/entrar", "/mfa", "/definir-senha", "/auth", "/sair", "/api"];
+const NUNCA_SALVAR = ["/entrar", "/mfa", "/definir-senha", "/auth", "/oauth", "/sair", "/api"];
 
 const salvasHaPouco = new Map();
 // Muda a cada limpeza: um salvamento que começou antes dela não grava depois.

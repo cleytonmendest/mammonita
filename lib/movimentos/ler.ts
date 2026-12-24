@@ -1,5 +1,6 @@
 import { lerValor } from "@/lib/contas/valor";
 import { lerFormaDaEntrada, type FormaDaEntrada } from "@/lib/despesas/formas";
+import { MAXIMO, textoLongo } from "@/lib/formularios/tamanho";
 
 // Movimentos que se lançam à mão. Saída e estorno nascem da despesa.
 export type TipoManual = "entrada" | "transferencia" | "ajuste";
@@ -52,6 +53,11 @@ export function lerMovimento(dados: FormData): { movimento: MovimentoLido } | { 
     if (!forma) return { erro: "Escolha a forma de recebimento." };
   }
 
+  const descricao = campo(dados, "descricao") || null;
+  const motivo = tipo === "ajuste" ? campo(dados, "motivo") || null : null;
+  const longo = textoLongo(["Descrição", descricao, MAXIMO.lancamento], ["Motivo", motivo, MAXIMO.longo]);
+  if (longo) return { erro: longo };
+
   return {
     movimento: {
       tipo,
@@ -60,8 +66,8 @@ export function lerMovimento(dados: FormData): { movimento: MovimentoLido } | { 
       conta_id: campo(dados, "conta") || null,
       conta_destino_id: tipo === "transferencia" ? campo(dados, "destino") || null : null,
       categoria_id: tipo === "entrada" ? campo(dados, "categoria") || null : null,
-      descricao: campo(dados, "descricao") || null,
-      motivo: tipo === "ajuste" ? campo(dados, "motivo") || null : null,
+      descricao,
+      motivo,
       forma,
     },
   };

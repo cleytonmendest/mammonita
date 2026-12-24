@@ -1,5 +1,6 @@
 import { lerDia, lerValor } from "@/lib/contas/valor";
 import { lerForma, lerFormaDaEntrada, type Forma } from "@/lib/despesas/formas";
+import { MAXIMO, textoLongo } from "@/lib/formularios/tamanho";
 
 // Conta fixa de saída (aluguel, escola) ou de entrada (salário, benefícios).
 export type Direcao = "saida" | "entrada";
@@ -74,6 +75,8 @@ function campo(dados: FormData, nome: string) {
 export function lerContaFixa(dados: FormData): { contaFixa: ContaFixaLida; comecaNesteMes: boolean } | { erro: string } {
   const nome = campo(dados, "nome");
   if (!nome) return { erro: "Informe o nome." };
+  const longo = textoLongo(["Nome", nome, MAXIMO.nome]);
+  if (longo) return { erro: longo };
   const direcao = campo(dados, "direcao");
   if (direcao !== "saida" && direcao !== "entrada") return { erro: "Escolha se é saída ou entrada." };
   const valor = lerValor(campo(dados, "valor"));

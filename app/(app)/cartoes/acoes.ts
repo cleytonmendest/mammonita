@@ -7,6 +7,7 @@ import { exigirLoginCompleto } from "@/lib/acesso/sessao";
 import { lerBandeira } from "@/lib/contas/tipos";
 import { lerCor } from "@/lib/cores";
 import { lerDia, lerFinais, lerValor } from "@/lib/contas/valor";
+import { MAXIMO, textoLongo } from "@/lib/formularios/tamanho";
 
 const FALHOU = "Não deu para salvar agora. Atualize a página e tente de novo.";
 const OK: Estado = { erro: null, ok: true };
@@ -19,6 +20,8 @@ function campo(dados: FormData, nome: string) {
 export async function salvarCartao(cartaoId: string | null, _anterior: Estado, dados: FormData): Promise<Estado> {
   const nome = campo(dados, "nome");
   if (!nome) return { erro: "Dê um nome ao cartão." };
+  const longo = textoLongo(["Nome", nome, MAXIMO.cadastro]);
+  if (longo) return { erro: longo };
   const fechamento = lerDia(campo(dados, "dia_fechamento"));
   const vencimento = lerDia(campo(dados, "dia_vencimento"));
   if (fechamento === null || vencimento === null) {

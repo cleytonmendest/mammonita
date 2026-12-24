@@ -9,6 +9,7 @@ import { lerTipoDeConta } from "@/lib/contas/tipos";
 import { lerFinais, lerValor } from "@/lib/contas/valor";
 import { lerCor, type Cor } from "@/lib/cores";
 import type { TipoDeConta } from "@/lib/despesas/formas";
+import { MAXIMO, textoLongo } from "@/lib/formularios/tamanho";
 
 const FALHOU = "Não deu para salvar agora. Atualize a página e tente de novo.";
 const OK: Estado = { erro: null, ok: true };
@@ -45,6 +46,8 @@ function lerConta(dados: FormData): DadosDaConta | Estado {
   const nome = campo(dados, "nome");
   const tipo = lerTipoDeConta(campo(dados, "tipo"));
   if (!nome) return { erro: "Dê um nome à conta." };
+  const longo = textoLongo(["Nome", nome, MAXIMO.cadastro]);
+  if (longo) return { erro: longo };
   if (!tipo) return { erro: "Escolha o tipo da conta." };
 
   const saldo = valorOpcional(campo(dados, "saldo_inicial"));
@@ -133,6 +136,8 @@ export async function arquivarConta(contaId: string, arquivar: boolean): Promise
 export async function criarInstituicao(_anterior: Estado, dados: FormData): Promise<Estado> {
   const nome = campo(dados, "nome");
   if (!nome) return { erro: "Dê um nome à instituição." };
+  const longo = textoLongo(["Nome", nome, MAXIMO.cadastro]);
+  if (longo) return { erro: longo };
 
   const { supabase } = await exigirLoginCompleto();
   const { error } = await supabase.from("instituicao").insert({ nome });

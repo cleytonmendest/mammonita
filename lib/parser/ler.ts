@@ -58,9 +58,11 @@ const MODELOS: Modelo[] = [
   {
     // LOJA
     // R$ 12,34 com iFood Benefícios ••1234
+    // O nome do cartão termina na última letra antes dos pontos: com (.+?), um
+    // texto só de pontos levava segundos para ser recusado.
     nome: "wallet-compra",
     pacote: PACOTE_WALLET,
-    padrao: new RegExp(String.raw`^(.+)\n${VALOR} com (.+?)\s*•+\s*(\d{4})$`),
+    padrao: new RegExp(String.raw`^(.+)\n${VALOR} com (.*[^\s•])\s*•+\s*(\d{4})$`),
     ler: (m) => ({
       valor: paraValor(m[2]),
       estabelecimento: m[1],

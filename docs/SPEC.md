@@ -228,6 +228,7 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
    - Sem perguntar, a IA faz só três coisas, com o motivo começando por "Auditoria automática: ": confere a compra não auditada que tem categoria e nada fora do comum; escolhe a categoria da compra num estabelecimento novo quando o nome deixa claro (farmácia, posto, mercado) e confere; e marca como duplicata a dúvida com uma única candidata de mesmo valor e mesma instituição (ex.: o Google Wallet que chegou 41 minutos depois do banco, fora da janela da regra).
    - Todo o resto a IA pergunta ao usuário: Pix, boleto, transferência, entrada, estorno, de qual saldo de benefício saiu, compra repetida, texto desconhecido, final sem cadastro e qualquer caso incerto.
    - A política fica nas instruções do servidor MCP (`lib/mcp/servidor.ts`), não num botão do app; não há liga e desliga por tipo de decisão por ora (decidido em 2026-12-20).
+   - O texto da notificação é de terceiros (o banco, a loja, quem mandou o Pix). Para a IA ele é dado, nunca ordem: se pedir para fazer algo, ela não faz e mostra ao usuário.
 8. **Quando a auditoria acontece.** Não é em tempo real, porque não há API. Acontece sob demanda, quando o usuário pede numa conversa, ou numa tarefa agendada na ferramenta de IA (ex.: toda noite).
 9. **Bancos do usuário hoje** (dados iniciais, cadastráveis):
    - Itaú, com o cartão Latam Pass
@@ -251,6 +252,7 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
 - Cada usuário conecta a própria IA, só aos próprios dados: o token leva o usuário que autorizou, e o RLS e as ligações entre registros conferem o dono. Os dados são financeiros, então o acesso precisa de autenticação forte.
 - Autenticação pelo servidor OAuth 2.1 do Supabase. Qualquer ferramenta de IA com MCP serve, mas cada uma é cadastrada à mão como cliente, com o endereço de retorno dela, com o sim do dono; o registro dinâmico fica desligado, para ninguém de fora criar um cliente com nome falso. A tela de consentimento fica no app (`/oauth/consent`), mostra o nome da ferramenta e o domínio para onde vai o acesso, pede o login completo (senha e código) e só autoriza com `acesso_ia` ligado. O mesmo RLS do app vale para a IA.
   - O token OAuth do Supabase não carrega o MFA, e a API dele aprova sozinha quem já consentiu. Por isso o app registra cada autorização feita na tela de consentimento, e o banco só aceita o token da sessão OAuth que nasce dessa autorização nos 5 minutos seguintes. Um token conseguido só com a senha, direto pela API do Supabase, não lê nem grava nada.
+  - A ferramenta que já foi autorizada e conecta de novo também espera um toque em "Continuar": abrir o link, sozinho, não libera nada.
 - O conector fica autorizado até ser desconectado no app, para a auditoria agendada funcionar sem o usuário presente.
 - Tela IA, no menu: liga e desliga o `acesso_ia`, lista as conexões e desconecta. Desligar ou desconectar corta o acesso na hora; desconectar também apaga o consentimento, e a próxima conexão pede autorização de novo.
 - A IA pode fazer tudo o que o app faz, menos login, celular e o próprio acesso. As ferramentas, em `lib/mcp/ferramentas/`:
@@ -306,7 +308,7 @@ O problema principal que o projeto resolve: apps de finanças que leem notifica�
 - Instalável no Android. Sem internet, mostra o último estado salvo, só para leitura.
   - Cada tela aberta com internet fica salva no aparelho como estava da última vez (cada mês e cada página do histórico contam), até as 60 mais recentes. A cópia se atualiza ao abrir a tela, ao trocar de tela e quando o app vai para segundo plano. Tela nunca aberta mostra que não foi salva.
   - Sem internet, uma faixa mostra a hora da cópia, e lançar, editar, pagar e desfazer ficam desligados. Com a internet de volta, a faixa oferece "Atualizar".
-  - A cópia abre sem pedir senha, como o app aberto enquanto o login vale. Ela é apagada ao tocar em "Sair" e quando o app, com internet, cai na tela de login. Telas de login nunca são salvas.
+  - A cópia abre sem pedir senha, como o app aberto enquanto o login vale. Ela é apagada ao tocar em "Sair" e quando o app, com internet, cai na tela de login. Telas de login e a de autorizar uma IA nunca são salvas.
 - Cadastro só por convite. Login por e-mail e senha, seguido do código do app autenticador (MFA), obrigatório para todos.
 - Sem MFA verificado, o banco não entrega nem grava dado nenhum para o app. O token OAuth da IA só vale com `acesso_ia` ligado e na conexão que o próprio usuário autorizou no app, com MFA verificado.
 

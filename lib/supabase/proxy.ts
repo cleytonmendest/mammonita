@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { caminhoDeVolta, COOKIE_DE_VOLTA, destino } from "@/lib/acesso/destino";
 import { estadoDaSessao } from "@/lib/acesso/estado";
 import { ambienteSupabase } from "./ambiente";
+import { COOKIES_DA_SESSAO } from "./cookies";
 
 // Renova a sessão a cada requisição e manda cada estado de login para a tela certa.
 // Segue o modelo da doc do Supabase para Next.js: a resposta que leva os cookies
@@ -12,6 +13,7 @@ export async function atualizarSessao(request: NextRequest) {
   let resposta = NextResponse.next({ request });
 
   const supabase = createServerClient(url, chave, {
+    cookieOptions: COOKIES_DA_SESSAO,
     cookies: {
       getAll() {
         return request.cookies.getAll();

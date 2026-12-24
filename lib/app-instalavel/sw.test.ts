@@ -137,9 +137,11 @@ describe("telas", () => {
     expect(await resposta!.text()).toBe("js");
   });
 
-  it("telas de login nunca são salvas, e um redirecionamento também não", async () => {
+  it("telas de login e a de autorizar uma IA nunca são salvas, e um redirecionamento também não", async () => {
     paginas["/mfa/cadastrar"] = html("<p>QR</p>");
     await abrir("/mfa/cadastrar");
+    paginas["/oauth/consent?authorization_id=x"] = html("<p>Autorizar</p>");
+    await abrir("/oauth/consent?authorization_id=x");
     await abrir("/movimentos");
     expect(await telasSalvas()).toEqual([]);
   });

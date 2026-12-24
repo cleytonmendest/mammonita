@@ -130,6 +130,23 @@ describe("textos reais", () => {
 });
 
 describe("modelos", () => {
+  it("no Google Wallet, o nome do cartão vai até a última letra antes dos pontos", () => {
+    expect(lerNotificacao(PACOTE_WALLET, "LOJA\nR$ 12,34 com Cartão • Azul  •• 1234")).toMatchObject({
+      modelo: "wallet-compra",
+      cartao: "Cartão • Azul",
+      final: "1234",
+    });
+  });
+
+  it("texto feito para travar o modelo do Google Wallet é recusado na hora", () => {
+    const inicio = performance.now();
+    for (const meio of ["•".repeat(19900), "•".repeat(9950) + " ".repeat(9950), "x•".repeat(9950)]) {
+      expect(lerNotificacao(PACOTE_WALLET, `LOJA\nR$ 1,00 com ${meio}x`).tipo).toBe("desconhecido");
+    }
+    // Com o modelo antigo, só o primeiro levava mais de 3 segundos.
+    expect(performance.now() - inicio).toBeLessThan(1000);
+  });
+
   it("lê valor com milhar", () => {
     expect(lerNotificacao(IFOOD, "Compra aprovada\nCompra de R$ 1.234,56 aprovada em LOJA.")).toMatchObject({ valor: "1234.56" });
   });

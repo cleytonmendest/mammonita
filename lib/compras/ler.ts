@@ -1,4 +1,5 @@
 import { lerValor } from "@/lib/contas/valor";
+import { MAXIMO, textoLongo } from "@/lib/formularios/tamanho";
 import type { Prioridade } from "./encaixe";
 
 export type CompraLida = {
@@ -25,6 +26,9 @@ function campo(dados: FormData, nome: string) {
 export function lerCompra(dados: FormData): { compra: CompraLida } | { erro: string } {
   const nome = campo(dados, "nome");
   if (!nome) return { erro: "Dê um nome ao item." };
+  const descricao = campo(dados, "descricao") || null;
+  const longo = textoLongo(["Nome", nome, MAXIMO.nome], ["Descrição", descricao, MAXIMO.longo]);
+  if (longo) return { erro: longo };
   const preco = lerValor(campo(dados, "preco"));
   if (preco === null || preco <= 0) return { erro: "Informe o preço à vista, como 1.234,56." };
 
@@ -59,7 +63,7 @@ export function lerCompra(dados: FormData): { compra: CompraLida } | { erro: str
       prioridade,
       categoria_id: campo(dados, "categoria") || null,
       meta_id: campo(dados, "meta") || null,
-      descricao: campo(dados, "descricao") || null,
+      descricao,
     },
   };
 }

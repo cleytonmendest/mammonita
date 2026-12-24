@@ -5,6 +5,7 @@ import type { EstadoDoFormulario as Estado } from "@/app/_componentes/estado-do-
 import { exigirLoginCompleto } from "@/lib/acesso/sessao";
 import { lerValor } from "@/lib/contas/valor";
 import { lerCor, type Cor } from "@/lib/cores";
+import { MAXIMO, textoLongo } from "@/lib/formularios/tamanho";
 
 const FALHOU = "Não deu para salvar agora. Atualize a página e tente de novo.";
 const OK: Estado = { erro: null, ok: true };
@@ -30,6 +31,8 @@ export async function criarCategoria(_anterior: Estado, dados: FormData): Promis
   const tipo = (["gasto", "entrada"] as const).find((t) => t === campo(dados, "tipo"));
   if (!tipo) return { erro: "Escolha se é categoria de gasto ou de entrada." };
   if (!nome) return { erro: "Dê um nome à categoria." };
+  const longo = textoLongo(["Nome", nome, MAXIMO.cadastro]);
+  if (longo) return { erro: longo };
 
   // Orçamento é só de gasto (regra 21: entradas têm categorias próprias).
   let orcamento: number | null = null;
@@ -60,6 +63,8 @@ export async function editarCategoria(
 ): Promise<Estado> {
   const nome = campo(dados, "nome");
   if (!nome) return { erro: "Dê um nome à categoria." };
+  const longo = textoLongo(["Nome", nome, MAXIMO.cadastro]);
+  if (longo) return { erro: longo };
 
   const cor = lerCor(campo(dados, "cor"));
   if (cor === undefined) return { erro: COR_INVALIDA };

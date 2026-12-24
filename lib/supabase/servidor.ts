@@ -3,6 +3,7 @@ import { createServerClient } from "@supabase/ssr";
 import { io } from "next/cache";
 import { cookies } from "next/headers";
 import { ambienteSupabase } from "./ambiente";
+import { COOKIES_DA_SESSAO } from "./cookies";
 
 // Cliente do Supabase para Server Components, Server Actions e Route Handlers.
 // Um por requisição: ele carrega os cookies da sessão de quem pediu.
@@ -16,6 +17,7 @@ export async function criarClienteServidor() {
   const { url, chave } = ambienteSupabase();
 
   return createServerClient(url, chave, {
+    cookieOptions: COOKIES_DA_SESSAO,
     cookies: {
       getAll() {
         return cookieStore.getAll();
