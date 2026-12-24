@@ -20,6 +20,15 @@ describe("lerLote", () => {
     expect(lerLote({ notificacoes: [{ id: ID, pacote: "com.itau", texto: "x".repeat(20001) }] })).toBeNull();
   });
 
+  it("um item inválido fica de fora, sem derrubar os outros", () => {
+    const boa = { id: ID, pacote: "com.itau", texto: "Aviso sem valor" };
+    const pacoteLongo = { ...boa, pacote: "a".repeat(201) };
+    const textoLongo = { ...boa, texto: "x".repeat(20001) };
+    expect(lerLote({ notificacoes: [pacoteLongo, boa, null, textoLongo] })).toEqual({
+      leituras: [{ id: ID, tipo: "descarte", motivo: "Sem valor em R$." }],
+    });
+  });
+
   it("recusa mais de 100 por pedido", () => {
     const item = { id: ID, pacote: "com.itau", texto: "x" };
     expect(lerLote({ notificacoes: Array(100).fill(item) })).not.toBeNull();

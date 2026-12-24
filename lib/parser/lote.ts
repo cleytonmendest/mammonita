@@ -22,11 +22,16 @@ function ehPedido(item: unknown): item is Pedido {
   );
 }
 
-/** Lê o lote inteiro, ou devolve null se o pedido não tem a forma combinada. */
+/**
+ * Lê o lote, ou devolve null se o pedido não tem a forma combinada. Um item
+ * inválido fica fora da resposta, sem derrubar os outros: o banco tenta de novo
+ * e, na quinta vez, deixa só ele em dúvida (ler_notificacoes).
+ */
 export function lerLote(corpo: unknown): { leituras: (Leitura & { id: string })[] } | null {
   if (typeof corpo !== "object" || corpo === null) return null;
   const notificacoes = (corpo as Record<string, unknown>).notificacoes;
   if (!Array.isArray(notificacoes) || notificacoes.length === 0 || notificacoes.length > MAXIMO_POR_PEDIDO) return null;
-  if (!notificacoes.every(ehPedido)) return null;
-  return { leituras: notificacoes.map((n) => ({ id: n.id, ...lerNotificacao(n.pacote, n.texto) })) };
+  const validas = notificacoes.filter(ehPedido);
+  if (validas.length === 0) return null;
+  return { leituras: validas.map((n) => ({ id: n.id, ...lerNotificacao(n.pacote, n.texto) })) };
 }
